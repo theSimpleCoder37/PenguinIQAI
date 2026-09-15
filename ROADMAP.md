@@ -391,11 +391,11 @@ baad me official PNG `R.drawable.penguin_iq` se swap.
 **Done jab:** generate flow + staged copy + session keying sahi.
 
 ### Phase 13 — History Screen (frontend.md §3.5)
-- [ ] 13.1 TopBar: Back(→goHome) + title "<Tool Label> (History)"
-- [ ] 13.2 Card r24 surface-container e1; rows min-h 64, title `t-body-medium` + date
+- [x] 13.1 TopBar: Back(→goHome) + title "<Tool Label> (History)"
+- [x] 13.2 Card r24 surface-container e1; rows min-h 64, title `t-body-medium` + date
       `t-label-small` muted; hairline dividers; pressed surface-variant
-- [ ] 13.3 Sorted desc; empty "No sessions yet"
-- [ ] 13.4 Row tap = `resume(tool,id)` → tool+session+subject/chapter restore, close overlays,
+- [x] 13.3 Sorted desc; empty "No sessions yet"
+- [x] 13.4 Row tap = `resume(tool,id)` → tool+session+subject/chapter restore, close overlays,
       push screen, save
 
 **Done jab:** history list + resume exactly restore kare.
@@ -467,7 +467,7 @@ baad me official PNG `R.drawable.penguin_iq` se swap.
 | 10 | FilterRow + Picker Flow | ✅ Done |
 | 11 | Chat Screen (Answer + Buddy) | ✅ Done |
 | 12 | Exercise Maker Screen | ✅ Done |
-| 13 | History Screen | ⬜ Pending |
+| 13 | History Screen | ✅ Done |
 | 14 | Session Lifecycle (New Chat/Undo) | ⬜ Pending |
 | 15 | Animations & Motion | ⬜ Pending |
 | 16 | States / Accessibility / Responsive | ⬜ Pending |
@@ -604,5 +604,6 @@ inhe baad me "frontend enhancements" ke roop me add karenge (backend-ready hone 
 | 2026-09-14 | **PHASE 2 COMPLETE** — fonts WOFF2→TTF (`res/font/` me 6 files, usWeightClass verified); `Dimens.kt`/`Color.kt`/`Shape.kt`/`Type.kt`/`Theme.kt` spec-exact; `ThemePref` + `PenguinIQTheme`; user-bubble slot `surfaceContainerHighest` + `LocalPenguinColors`; template `PenguinIQAITheme` removed; `TokenGallery.kt` (dark/light 360×800 previews) + `MainActivity` wiring; `PenguinTokenTest` (14 tests) se saare hexes/dimens/type/shape assert hote hain. Errors fixed live: merged-line syntax (TokenGallery), missing `em` import, CornerSize-vs-Dp assertion, JVM android.graphics "not mocked" (→ `CornerSize.toPx`). |
 
 | 2026-09-15 | **BUGFIX PASS (F0–F12, F14)** — test-branch @ 77a9b41 defect sweep per external analysis: F0 ExerciseScreen call-site 3 missing args (build was broken); F1 Home tool-pill `onToolPillClick` wired (dropdown was dead); F2 two-way drawer sync via `snapshotFlow(targetValue)` (swipe-close stuck scrim); F3+F11 custom scrim removed — M3 built-in token scrims (`colorScheme.scrim`) only; F4 `PenguinMenuPopup` is a real window-level `Popup` (outside-tap dismiss, 4 dp-below anchor, 150 ms fade+scale .95) — Class 11 select fixed; F5 TopBar status-bar spacer + navBarsPadding on chat + theme-aware edge-to-edge icon contrast; F6 `MainActivity` reads persisted `themePref` (theme toggle works); F7 InputBar Enter=send (ImeAction.Send) + draft/attach cleared on tool switch; F8 BackHandler closes top-most overlay; F9 real attach flow (PickVisualMedia ImageOnly → copy to internal storage → file path, name from DISPLAY_NAME); F10 duplicate PickerSheet removed from screens (RootShell owns overlays); F12 ScrimTap/OpenSettings close dropdown; F14 tracker + instructions.md reconciled. `assembleDebug` + `testDebugUnitTest` → BUILD SUCCESSFUL, 30/30 tests. |
+| 2026-09-15 | **M4 + PHASE 13 COMPLETE (13.1–13.4)** — M4: drawer tool headings + session rows ab navigate karte hain (RootShell callbacks `navController.navigate` karte hain `launchSingleTop` ke saath — callback one-shot-safe, LaunchedEffect(historyTool) same-tool re-open par re-fire nahi hota). 13.1 TopBar Back→goHome (`popBackStack(HOME)` + plain-pop fallback), title "<Tool Label> (History)". 13.2 real HistoryScreen — card r24/surface-container/e1, flat SessionRow + 0.5 dp hairline dividers, newest-first; SessionRow typography spec-corrected (titleMedium→**t-body-medium**, subtitle **date-only** — frontend.md §3.5 verbatim). 13.3 sorted desc; empty "No sessions yet". 13.4 `Resume` ab har overlay close karta hai (drawer/settings/info/picker/dropdown) + exercise sessions (messages empty) render hote hain. L3 closed: `MockAi.seedSessions()` placeholder deleted — sessions Room-backed `uiState.sessions` se. +2 JVM tests (37 total).
 | 2026-09-15 | **C1 COMPLETION + PHASE 12 (12.1–12.5 + M1/M2/M3/M5)** — C1: `boot()` no longer re-asserts `splashVisible` (AppUiState default true covers cold start) and RootShell's reconcile effect keys on `(route, splashVisible)` so it self-re-runs — process death on any non-splash route no longer leaves overlays dead. 12: `generate()` rewritten — reducer guard byte-identical to CTA guard (chapter mandatory + tool check, Golden Rule 5), job tracked in `streamingJob` (cancellable by send/NewChat, `finally` clears streaming), 1200 ms TTFT so waiting words actually render (§7 action 17 shared spec). `activeExercise(tool, subject, chapter)` filter-keyed — no stale pane on filter change (M3). ExerciseScreen `navigationBarsPadding()` bottom inset (M5). Staged copy verified verbatim against frontend.md §3.4. +2 JVM tests (35 total).
 | 2026-09-15 | **REGRESSION FIX (R1–R5)** — post-F2 sweep @ ee2ebc8: R1 app content moved INSIDE `ModalNavigationDrawer` content slot (M3 intended pattern) — the floating full-screen `anchoredDraggable` layer above all screens (which consumed DOWN events when `startDragImmediately=isAnimationRunning`) is gone; Settings/Menu clicks restored on every screen, drawer still swipe-openable. R2 `gesturesEnabled = !splashVisible` (no swipe-to-open during splash). R3 reducer guards: OpenDrawer/OpenInfo/OpenDropdown/OpenPicker blocked while splash visible (§7 action 3) + state-contract unit test. R4 ExerciseScreen `FilterRow` restored (accidentally deleted with F10 dedup — Generate CTA was permanently unreachable). R5 removed `foundation-layout 1.12.1` version skew (BOM now pins both foundation artifacts to 1.10.4). `assembleDebug` + `testDebugUnitTest` → BUILD SUCCESSFUL, 31/31 tests. |

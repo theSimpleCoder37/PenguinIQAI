@@ -337,7 +337,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 activeId = it.activeId + (tool to sessionId),
                 subject = session.subject,
                 chapter = session.chapter,
+                // 13.4: "closes overlays" — Resume sheet/picker/dropdown khule hon tab bhi aa sakta hai.
                 drawerOpen = false,
+                settingsOpen = false,
+                infoSheet = null,
+                picker = null,
+                dropdown = null,
             )
         }
         persist()

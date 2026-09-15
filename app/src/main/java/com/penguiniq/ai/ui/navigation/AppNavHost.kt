@@ -141,7 +141,20 @@ fun AppNavHost(
             val tool = Tool.fromId(entry.arguments?.getString("tool") ?: Tool.ANSWER.id) ?: Tool.ANSWER
             HistoryScreen(
                 tool = tool,
-                onBack = { navController.popBackStack() },
+                sessions = uiState.sessions[tool] ?: emptyList(),
+                onResume = { id ->
+                    onEvent(com.penguiniq.ai.ui.state.UiEvent.Resume(tool, id))
+                    when (tool) {
+                        Tool.EXERCISE -> navController.navigate(Routes.EXERCISE) { launchSingleTop = true }
+                        else -> navController.navigate(Routes.chat(tool)) { launchSingleTop = true }
+                    }
+                },
+                onBack = {
+                    // 13.1: Back -> goHome(). HOME stack mein na ho to plain pop fallback.
+                    if (!navController.popBackStack(Routes.HOME, inclusive = false)) {
+                        navController.popBackStack()
+                    }
+                },
             )
         }
     }

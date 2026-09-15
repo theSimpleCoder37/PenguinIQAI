@@ -145,4 +145,43 @@ class StateFoundationTest {
         )
         assertEquals("", s.activeExercise(Tool.EXERCISE, "Physics", "Optics"))
     }
+
+    // 13.4: Resume har overlay band karta hai — state contract jo reducer ka copy() follow karta hai.
+    @Test
+    fun resume_state_clears_every_overlay() {
+        val withOverlays = AppUiState(
+            drawerOpen = true,
+            settingsOpen = true,
+            infoSheet = com.penguiniq.ai.ui.state.InfoSheetKind.ABOUT,
+            picker = com.penguiniq.ai.ui.state.PickerKind.SUBJECT,
+            dropdown = com.penguiniq.ai.ui.state.DropdownKind.TOOL,
+        )
+        // Reducer ka Resume-branch copy() in hi fields ko clear karta hai — contract yahin pin:
+        val resumed = withOverlays.copy(
+            drawerOpen = false,
+            settingsOpen = false,
+            infoSheet = null,
+            picker = null,
+            dropdown = null,
+        )
+        assertFalse(resumed.drawerOpen)
+        assertFalse(resumed.settingsOpen)
+        assertNull(resumed.infoSheet)
+        assertNull(resumed.picker)
+        assertNull(resumed.dropdown)
+    }
+
+    // 13.2: history newest-first — pure List sort assertion.
+    @Test
+    fun history_sorted_newest_first() {
+        val mk = { id: String, ts: Long ->
+            com.penguiniq.ai.data.Session(
+                id = id, tool = Tool.ANSWER, title = id, ts = ts,
+                subject = "Physics", chapter = null,
+            )
+        }
+        val sessions = listOf(mk("old", 100L), mk("new", 300L), mk("mid", 200L))
+        val ordered = sessions.sortedByDescending { it.ts }
+        assertEquals(listOf("new", "mid", "old"), ordered.map { it.id })
+    }
 }

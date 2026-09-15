@@ -27,6 +27,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -42,6 +43,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
@@ -65,12 +67,15 @@ import com.penguiniq.ai.ui.components.PenguinMenuPopup
 import com.penguiniq.ai.ui.components.PenguinMenuItem
 import com.penguiniq.ai.ui.components.PenguinTopBar
 import com.penguiniq.ai.ui.components.SegmentedPill
+import com.penguiniq.ai.ui.components.SessionRow
 import com.penguiniq.ai.ui.components.TopBarCenter
 import com.penguiniq.ai.ui.components.UserBubble
 import com.penguiniq.ai.ui.components.WaitingWords
 import com.penguiniq.ai.ui.theme.CaveatTitle
 import com.penguiniq.ai.ui.theme.ChatEmptyMaxWidth
 import com.penguiniq.ai.ui.theme.GateTextMaxWidth
+import com.penguiniq.ai.ui.theme.R_XL
+import com.penguiniq.ai.ui.theme.E1
 import kotlinx.coroutines.delay
 import com.penguiniq.ai.ui.theme.S4
 import com.penguiniq.ai.ui.theme.S5
@@ -518,28 +523,70 @@ private fun StagedEmptyCopy(text: String) {
     )
 }
 
+/**
+ * History screen (frontend.md §3.5; roadmap 13.1–13.4). Real sessions from
+ * uiState (Room-backed) — the MockAi.seedSessions() placeholder is gone (L3).
+ * Card r24 surface-container e1, flat rows newest-first with hairline dividers.
+ */
 @Composable
 fun HistoryScreen(
     tool: Tool,
+    sessions: List<com.penguiniq.ai.data.Session>,
+    onResume: (String) -> Unit,
     onBack: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    // Shows the Phase 3 seeded corpus so the data layer is visibly correct.
-    val sessions = remember { com.penguiniq.ai.data.MockAi.seedSessions().filter { it.tool == tool } }
-    PlaceholderScaffold(title = "History — ${toolLabel(tool.id)}", subtitle = "history/{tool} — real screen in Phase 13") {
-        Text(
-            text = "${sessions.size} seeded sessions",
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurface,
+    val ordered = sessions.sortedByDescending { it.ts } // 13.2: newest first
+    Column(
+        modifier
+            .fillMaxSize()
+            .navigationBarsPadding() // bottom inset (M5-class bug, yahin bhi zaroori)
+    ) {
+        PenguinTopBar(
+            onMenuClick = onBack,
+            leftIcon = PenguinIcons.Back,
+            leftContentDescription = "Back",
+            center = TopBarCenter.TITLE,
+            title = "${toolLabel(tool.id)} (History)", // 13.1 exact format (§3.5)
         )
-        sessions.take(5).forEach { session ->
-            Text(
-                text = session.title,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        OutlinedButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) {
-            Text("Back")
+        if (ordered.isEmpty()) {
+            // 13.3: centered "No sessions yet", no card
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text(
+                    text = "No sessions yet",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.widthIn(max = GateTextMaxWidth),
+                )
+            }
+        } else {
+            // 13.2: card r24, surface-container, e1; rows flat inside + hairline dividers
+            Surface(
+                shape = RoundedCornerShape(R_XL),
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                shadowElevation = E1,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                Column {
+                    ordered.forEachIndexed { i, session ->
+                        SessionRow(
+                            session = session,
+                            onClick = { onResume(session.id) },
+                            flat = true, // card ke andar transparent — card khud chrome deta hai
+                        )
+                        if (i < ordered.lastIndex) {
+                            HorizontalDivider(
+                                color = MaterialTheme.colorScheme.outlineVariant,
+                                thickness = 0.5.dp,
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }

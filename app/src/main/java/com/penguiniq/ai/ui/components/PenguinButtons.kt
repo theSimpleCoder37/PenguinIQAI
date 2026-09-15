@@ -244,18 +244,16 @@ fun SessionRow(
             Column(Modifier.weight(1f)) {
                 Text(
                     text = session.title,
-                    style = MaterialTheme.typography.titleMedium,
+                    // §3.5/13.2: t-body-medium (titleMedium nahi) — spec-exact row typography.
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    text = listOfNotNull(
-                        fmtDate(session.ts),
-                        session.subject,
-                        session.chapter,
-                    ).joinToString(" · "),
+                    // §3.5: subtitle = DATE ONLY ("date (t-label-small muted)") — subject/chapter nahi.
+                    text = fmtDate(session.ts),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,

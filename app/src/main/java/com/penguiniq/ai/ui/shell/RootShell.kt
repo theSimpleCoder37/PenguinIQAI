@@ -115,8 +115,27 @@ fun RootShell(
     ) {
         PenguinDrawer(
             sessionsByTool = uiState.sessions,
-            onOpenHistory = { viewModel.onEvent(UiEvent.OpenHistory(it)) },
-            onResume = { tool, id -> viewModel.onEvent(UiEvent.Resume(tool, id)) },
+            onOpenHistory = { tool ->
+                // M4: reducer sirf state set karta hai — navigation yahin (NavController ka owner).
+                // Callback-based navigate one-shot-safe hai; LaunchedEffect(historyTool) same-tool
+                // dobara open par re-fire nahi hota.
+                viewModel.onEvent(UiEvent.OpenHistory(tool))
+                navController.navigate(com.penguiniq.ai.ui.navigation.Routes.history(tool)) {
+                    launchSingleTop = true
+                }
+            },
+            onResume = { tool, id ->
+                // M4: drawer session row → resume + screen push (convention: AppNavHost onPickTool jaisa).
+                viewModel.onEvent(UiEvent.Resume(tool, id))
+                when (tool) {
+                    com.penguiniq.ai.data.Tool.EXERCISE -> navController.navigate(
+                        com.penguiniq.ai.ui.navigation.Routes.EXERCISE,
+                    ) { launchSingleTop = true }
+                    else -> navController.navigate(com.penguiniq.ai.ui.navigation.Routes.chat(tool)) {
+                        launchSingleTop = true
+                    }
+                }
+            },
             onOpenInfo = { viewModel.onEvent(UiEvent.OpenInfo(it)) },
             onClose = { viewModel.onEvent(UiEvent.CloseDrawer) },
             drawerState = drawerState,
