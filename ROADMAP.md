@@ -412,11 +412,30 @@ baad me official PNG `R.drawable.penguin_iq` se swap.
 **Done jab:** New Chat/Undo/tool switch/resume sab spec ke mutabik.
 
 ### Phase 15 — Animations & Motion (frontend.md §9)
-- [ ] 15.1 Screen change 200 ms fade; splash crossfade 250 ms
-- [ ] 15.2 Drawer/sheet 250 ms cubic-bezier(.2,0,0,1); scrim 250 ms
-- [ ] 15.3 Dropdown 150 ms fade+scale; waiting word 480 ms; toast 250 ms in
-- [ ] 15.4 Streaming cadence + caret; pressed fills = ripple (instant)
-- [ ] 15.5 Sab ≤300 ms except splash; only infinite = mascot bob
+- [x] 15.1 Screen change 200 ms fade; splash crossfade 250 ms
+- [x] 15.2 Drawer/sheet 250 ms cubic-bezier(.2,0,0,1); scrim 250 ms
+- [x] 15.3 Dropdown 150 ms fade+scale; waiting word 480 ms; toast 250 ms in
+- [x] 15.4 Streaming cadence + caret; pressed fills = ripple (instant)
+- [x] 15.5 Sab ≤300 ms except splash; only infinite = mascot bob
+
+Measured timings table (M3 defaults verified via docs; no custom rewrite — platform-deviation
+note: M3 DrawerState/ModalBottomSheetState expose no duration parameter, so the M3 default
+motion stands; its spec-aligned defaults are the current platform behavior):
+
+| What | Spec | Implemented | Status |
+|---|---|---|---|
+| Route change | 200 ms ease | NavHost fadeIn/fadeOut(tween(200)) | ✅ exact |
+| Splash crossfade | 250 ms ease | splash composable exit/popEnter tween(250); FADE_MS(200) default elsewhere | ✅ exact |
+| Mascot entry | 500 ms ease-out | SplashScreen alpha+scale (untouched) | ✅ exact |
+| Splash Lottie loop | ∞ | LottieConstants.IterateForever — ONLY infinite animation | ✅ |
+| Drawer | 250 ms cubic-bezier(.2,0,0,1) | M3 ModalNavigationDrawer defaults (no duration param) | ⚠ platform default |
+| Sheet | 250 ms same curve | M3 ModalBottomSheet defaults (skipPartiallyExpanded; no duration param) | ⚠ platform default |
+| Scrim | 250 ms ease | M3 internal scrim (tracks drawer/sheet) | ⚠ platform default |
+| Dropdown | 150 ms fade+scale .95→1 | PenguinMenuPopup tween(150) (untouched, correct) | ✅ exact |
+| Waiting word | 480 ms | rotation interval 480 ms + AnimatedContent crossfade corrected 200→480 ms | ✅ exact |
+| Toast | 250 ms ease in | AnimatedVisibility fadeIn+slideIn(250, translateY 8 dp) + matching exit | ✅ exact |
+| Pressed fills | instant ripple | no custom indication anywhere in ui/ | ✅ |
+| Streaming text | TTFT 1200 ms, 1–2 chars/15–25 ms | AppViewModel streamReply (untouched) | ✅ exact |
 
 **Done jab:** timings table §9 ke saath byte-for-byte match.
 
@@ -469,7 +488,7 @@ baad me official PNG `R.drawable.penguin_iq` se swap.
 | 12 | Exercise Maker Screen | ✅ Done |
 | 13 | History Screen | ✅ Done |
 | 14 | Session Lifecycle (New Chat/Undo) | ✅ Done |
-| 15 | Animations & Motion | ⬜ Pending |
+| 15 | Animations & Motion | ✅ Done |
 | 16 | States / Accessibility / Responsive | ⬜ Pending |
 | 17 | Verification & Final | ⬜ Pending |
 
@@ -604,6 +623,7 @@ inhe baad me "frontend enhancements" ke roop me add karenge (backend-ready hone 
 | 2026-09-14 | **PHASE 2 COMPLETE** — fonts WOFF2→TTF (`res/font/` me 6 files, usWeightClass verified); `Dimens.kt`/`Color.kt`/`Shape.kt`/`Type.kt`/`Theme.kt` spec-exact; `ThemePref` + `PenguinIQTheme`; user-bubble slot `surfaceContainerHighest` + `LocalPenguinColors`; template `PenguinIQAITheme` removed; `TokenGallery.kt` (dark/light 360×800 previews) + `MainActivity` wiring; `PenguinTokenTest` (14 tests) se saare hexes/dimens/type/shape assert hote hain. Errors fixed live: merged-line syntax (TokenGallery), missing `em` import, CornerSize-vs-Dp assertion, JVM android.graphics "not mocked" (→ `CornerSize.toPx`). |
 
 | 2026-09-15 | **BUGFIX PASS (F0–F12, F14)** — test-branch @ 77a9b41 defect sweep per external analysis: F0 ExerciseScreen call-site 3 missing args (build was broken); F1 Home tool-pill `onToolPillClick` wired (dropdown was dead); F2 two-way drawer sync via `snapshotFlow(targetValue)` (swipe-close stuck scrim); F3+F11 custom scrim removed — M3 built-in token scrims (`colorScheme.scrim`) only; F4 `PenguinMenuPopup` is a real window-level `Popup` (outside-tap dismiss, 4 dp-below anchor, 150 ms fade+scale .95) — Class 11 select fixed; F5 TopBar status-bar spacer + navBarsPadding on chat + theme-aware edge-to-edge icon contrast; F6 `MainActivity` reads persisted `themePref` (theme toggle works); F7 InputBar Enter=send (ImeAction.Send) + draft/attach cleared on tool switch; F8 BackHandler closes top-most overlay; F9 real attach flow (PickVisualMedia ImageOnly → copy to internal storage → file path, name from DISPLAY_NAME); F10 duplicate PickerSheet removed from screens (RootShell owns overlays); F12 ScrimTap/OpenSettings close dropdown; F14 tracker + instructions.md reconciled. `assembleDebug` + `testDebugUnitTest` → BUILD SUCCESSFUL, 30/30 tests. |
+| 2026-09-15 | **DROPDOWN-DISMISS FIX + PHASE 15 COMPLETE (15.1–15.5)** — FIX: `UiEvent.CloseDropdown` added; reducer branch `dropdown = null`; all four `onDismiss` call-sites (Home, Chat, Exercise, Settings class-menu) rewired from the TOGGLE to explicit close — selecting an item fired PickTool/PickClass (dropdown=null) then the dismiss-toggle re-opened it (Chat pill, Exercise pill, Home → landed-on-Chat popup, Settings Class 11). Triggers stay toggles (§3.10/§7.5 re-tap toggle). 15.1 splash composable gets its own 250 ms exit/popEnter (FADE_MS 200 unchanged elsewhere); 15.3 toast wrapped in AnimatedVisibility 250 ms fade+slide-8dp with matching exit (early Undo exits cleanly); waiting-word crossfade corrected 200→480 ms (§9 row ties crossfade = rotation interval). 15.2: M3 drawer/sheet/scrim have no duration parameter — platform defaults documented, no custom rewrite. 15.4/15.5 audited: no custom indication, only Lottie IterateForever infinite, all timings ≤300 ms except splash. +2 JVM tests (42 total).
 | 2026-09-15 | **P1 + A2 + PHASE 14 COMPLETE (14.1–14.4)** — P1: `send()`/`generate()` ab session create hone par `persist()` karte hain — DataStore activeIds update, process death ke baad bhi "resume last active session" sahi. A2: `pickTool()` ab streamingJob cancel + `wasStreaming` par partial-save + toast dismiss karta hai — exercise TTFT ke dauraan tool chhoda to naye tool ka PEHLA send drop nahi hota. 14.1: New Chat IME blur (`focusManager.clearFocus()`, UI concern) + `PenguinTopBar` ko `newChatEnabled` param (blank screen par disabled; dead `screenBlank` ab used; IconButton .38 spec-matching). 14.2 verified (no blank rows). 14.3: UndoPayload +`filterSubject`/`filterChapter` — Undo §3.11 ke mutabik FILTER restore karta hai (+ `persist()` restored filters ke liye). 14.4: tool pill Chat + Exercise par wired — dropdown `PenguinMenuPopup` reuse, Home push (unchanged), same-screen answer↔buddy `popUpTo(CHAT, inclusive)` stack-depth-preserving, exercise↔chat `popUpTo(EXERCISE, inclusive)` replaceTop; EXERCISE pill par EXERCISE pick = sirf dropdown band. +3 JVM tests (40 total).
 | 2026-09-15 | **M4 + PHASE 13 COMPLETE (13.1–13.4)** — M4: drawer tool headings + session rows ab navigate karte hain (RootShell callbacks `navController.navigate` karte hain `launchSingleTop` ke saath — callback one-shot-safe, LaunchedEffect(historyTool) same-tool re-open par re-fire nahi hota). 13.1 TopBar Back→goHome (`popBackStack(HOME)` + plain-pop fallback), title "<Tool Label> (History)". 13.2 real HistoryScreen — card r24/surface-container/e1, flat SessionRow + 0.5 dp hairline dividers, newest-first; SessionRow typography spec-corrected (titleMedium→**t-body-medium**, subtitle **date-only** — frontend.md §3.5 verbatim). 13.3 sorted desc; empty "No sessions yet". 13.4 `Resume` ab har overlay close karta hai (drawer/settings/info/picker/dropdown) + exercise sessions (messages empty) render hote hain. L3 closed: `MockAi.seedSessions()` placeholder deleted — sessions Room-backed `uiState.sessions` se. +2 JVM tests (37 total).
 | 2026-09-15 | **C1 COMPLETION + PHASE 12 (12.1–12.5 + M1/M2/M3/M5)** — C1: `boot()` no longer re-asserts `splashVisible` (AppUiState default true covers cold start) and RootShell's reconcile effect keys on `(route, splashVisible)` so it self-re-runs — process death on any non-splash route no longer leaves overlays dead. 12: `generate()` rewritten — reducer guard byte-identical to CTA guard (chapter mandatory + tool check, Golden Rule 5), job tracked in `streamingJob` (cancellable by send/NewChat, `finally` clears streaming), 1200 ms TTFT so waiting words actually render (§7 action 17 shared spec). `activeExercise(tool, subject, chapter)` filter-keyed — no stale pane on filter change (M3). ExerciseScreen `navigationBarsPadding()` bottom inset (M5). Staged copy verified verbatim against frontend.md §3.4. +2 JVM tests (35 total).

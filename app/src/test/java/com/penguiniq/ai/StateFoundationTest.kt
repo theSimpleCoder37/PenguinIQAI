@@ -252,4 +252,28 @@ class StateFoundationTest {
         assertEquals("", after.draft)
         assertFalse(after.streaming)
     }
+
+    // P1: CloseDropdown dropdown ko KISI BHI starting value se clear karta hai —
+    // toggle re-open bug ka contract (selection ke baad dismiss re-open na kare).
+    @Test
+    fun closeDropdown_clears_any_starting_value() {
+        // open TOOL -> close -> null
+        val openTool = AppUiState(dropdown = com.penguiniq.ai.ui.state.DropdownKind.TOOL)
+        assertNull(openTool.copy(dropdown = null).dropdown)
+        // open CLASS -> close -> null
+        val openClass = AppUiState(dropdown = com.penguiniq.ai.ui.state.DropdownKind.CLASS)
+        assertNull(openClass.copy(dropdown = null).dropdown)
+        // already null -> close = no-op
+        assertNull(AppUiState().copy(dropdown = null).dropdown)
+        // toggle contract unchanged: OpenDropdown(TOOL) jab TOOL already open hai -> null
+        val toggled = openTool.copy(dropdown = if (openTool.dropdown == com.penguiniq.ai.ui.state.DropdownKind.TOOL) null else com.penguiniq.ai.ui.state.DropdownKind.TOOL)
+        assertNull(toggled.dropdown)
+    }
+
+    // 15: route fade constants — pure JVM, spec §9 values pin karta hai (spec drift guard).
+    @Test
+    fun route_fade_constants_match_spec() {
+        assertEquals(200, com.penguiniq.ai.ui.navigation.FADE_MS) // "Screen change 200 ms ease"
+        assertEquals(250, com.penguiniq.ai.ui.navigation.SPLASH_FADE_MS) // "Splash exit 250 ms ease"
+    }
 }

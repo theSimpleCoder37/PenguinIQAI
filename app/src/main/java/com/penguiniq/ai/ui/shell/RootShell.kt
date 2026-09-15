@@ -164,6 +164,7 @@ fun RootShell(
                         onToggleEye = { viewModel.onEvent(UiEvent.ToggleEye) },
                         onThemeChange = { viewModel.onEvent(UiEvent.SetTheme(it)) },
                         onOpenClassMenu = { viewModel.onEvent(UiEvent.OpenDropdown(DropdownKind.CLASS)) },
+                        onDismissClassMenu = { viewModel.onEvent(UiEvent.CloseDropdown) }, // P1: selection par menu close, toggle nahi
                         classMenuOpen = uiState.dropdown == DropdownKind.CLASS,
                     )
                 }

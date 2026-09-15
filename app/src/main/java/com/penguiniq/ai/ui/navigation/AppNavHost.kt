@@ -45,8 +45,11 @@ object Routes {
     fun history(tool: Tool) = "history/${tool.id}"
 }
 
-/** 200 ms ease fade used for every route transition (frontend.md §15). */
-private const val FADE_MS = 200
+/** 200 ms ease fade used for every route transition (frontend.md §9: "Screen change 200 ms ease"). */
+internal const val FADE_MS = 200
+
+/** 15.1: splash crossfade exception — 250 ms (§9 "Splash exit ... 250 ms ease"; exempt from the 300 ms cap). */
+internal const val SPLASH_FADE_MS = 250
 
 @Composable
 fun AppNavHost(
@@ -64,7 +67,13 @@ fun AppNavHost(
         popEnterTransition = { fadeIn(tween(FADE_MS)) },
         popExitTransition = { fadeOut(tween(FADE_MS)) },
     ) {
-        composable(Routes.SPLASH) {
+        composable(
+            Routes.SPLASH,
+            // 15.1: splash ka apna 250 ms crossfade (generic 200 ms nahi) — exit splash ka fade,
+            // popEnter home ka fade-in. Enter/popExit default 200 par hi theek (sirf crossfade pair spec hai).
+            exitTransition = { fadeOut(tween(SPLASH_FADE_MS)) },
+            popEnterTransition = { fadeIn(tween(SPLASH_FADE_MS)) },
+        ) {
             SplashScreen(
                 onSplashDone = {
                     // §7 action 1 completion — unblocks OpenSettings in the reducer.
@@ -93,7 +102,7 @@ fun AppNavHost(
                         else -> navController.navigate(Routes.chat(tool))
                     }
                 },
-                onDismissDropdown = { onEvent(com.penguiniq.ai.ui.state.UiEvent.OpenDropdown(com.penguiniq.ai.ui.state.DropdownKind.TOOL)) },
+                onDismissDropdown = { onEvent(com.penguiniq.ai.ui.state.UiEvent.CloseDropdown) }, // dismiss = close, toggle NAHI (selection re-open bug)
             )
         }
         composable(
@@ -122,6 +131,7 @@ fun AppNavHost(
                 onOpenSettings = { onEvent(com.penguiniq.ai.ui.state.UiEvent.OpenSettings) }, // H2
                 dropdown = uiState.dropdown,
                 onToggleDropdown = { onEvent(com.penguiniq.ai.ui.state.UiEvent.OpenDropdown(com.penguiniq.ai.ui.state.DropdownKind.TOOL)) },
+                onDismissDropdown = { onEvent(com.penguiniq.ai.ui.state.UiEvent.CloseDropdown) }, // dismiss = close, toggle NAHI
                 onPickTool = { newTool ->
                     // 14.4: same-screen switch = replaceTop (§7 action 6) — stack depth preserved
                     onEvent(com.penguiniq.ai.ui.state.UiEvent.PickTool(newTool))
@@ -148,6 +158,7 @@ fun AppNavHost(
                 onOpenSettings = { onEvent(com.penguiniq.ai.ui.state.UiEvent.OpenSettings) }, // H2
                 dropdown = uiState.dropdown,
                 onToggleDropdown = { onEvent(com.penguiniq.ai.ui.state.UiEvent.OpenDropdown(com.penguiniq.ai.ui.state.DropdownKind.TOOL)) },
+                onDismissDropdown = { onEvent(com.penguiniq.ai.ui.state.UiEvent.CloseDropdown) }, // dismiss = close, toggle NAHI
                 onPickTool = { newTool ->
                     // 14.4: exercise se switch = replaceTop. EXERCISE → EXERCISE PickTool hi
                     // sambhalta hai (dropdown band, koi navigation nahi).

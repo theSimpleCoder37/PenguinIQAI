@@ -275,6 +275,7 @@ fun ChatScreen(
     onOpenSettings: () -> Unit, // H2: Settings icon tha par callback wired hi nahi tha
     dropdown: com.penguiniq.ai.ui.state.DropdownKind?, // 14.4: tool pill dropdown
     onToggleDropdown: () -> Unit,
+    onDismissDropdown: () -> Unit, // P1: dismiss = explicit close (toggle re-open bug)
     onPickTool: (Tool) -> Unit,
 ) {
     val isBuddy = tool == Tool.BUDDY
@@ -323,7 +324,7 @@ fun ChatScreen(
             Box {
                 PenguinMenuPopup(
                     items = Tool.entries.map { t -> PenguinMenuItem(toolLabel(t.id)) { onPickTool(t) } },
-                    onDismiss = onToggleDropdown,
+                    onDismiss = onDismissDropdown, // P1: close, toggle nahi
                     alignment = Alignment.TopCenter,
                 )
             }
@@ -446,6 +447,7 @@ fun ExerciseScreen(
     onOpenSettings: () -> Unit, // H2
     dropdown: com.penguiniq.ai.ui.state.DropdownKind?, // 14.4: tool pill dropdown
     onToggleDropdown: () -> Unit,
+    onDismissDropdown: () -> Unit, // P1: dismiss = explicit close (toggle re-open bug)
     onPickTool: (Tool) -> Unit,
 ) {
     // M5: navigationBarsPadding — CTA 3-button nav ke upar bhi dikhe. statusBarsPadding
@@ -469,7 +471,7 @@ fun ExerciseScreen(
             Box {
                 PenguinMenuPopup(
                     items = Tool.entries.map { t -> PenguinMenuItem(toolLabel(t.id)) { onPickTool(t) } },
-                    onDismiss = onToggleDropdown,
+                    onDismiss = onDismissDropdown, // P1: close, toggle nahi
                     alignment = Alignment.TopCenter,
                 )
             }

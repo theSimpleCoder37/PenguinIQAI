@@ -72,7 +72,9 @@ fun WaitingWords(words: List<String>, modifier: Modifier = Modifier) {
     if (words.isEmpty()) return
     AnimatedContent(
         targetState = words,
-        transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(200)) },
+        // 15.3/§9: "Waiting word | every 480 ms | opacity 0→.45→1 one-shot | 480 ms ease" —
+        // crossfade rotation ke barabar hai, 480 ms; purana 200 ms galat tha.
+        transitionSpec = { fadeIn(tween(480)) togetherWith fadeOut(tween(480)) },
         label = "waiting-words",
         modifier = modifier,
     ) { w ->

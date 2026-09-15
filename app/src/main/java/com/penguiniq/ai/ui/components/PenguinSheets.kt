@@ -128,6 +128,7 @@ fun SettingsSheet(
     onToggleEye: () -> Unit,
     onThemeChange: (ThemePref) -> Unit,
     onOpenClassMenu: () -> Unit,
+    onDismissClassMenu: () -> Unit, // P1: dismiss = explicit close (toggle re-open bug)
     classMenuOpen: Boolean,
     modifier: Modifier = Modifier,
 ) {
@@ -153,7 +154,7 @@ fun SettingsSheet(
                                 PenguinMenuItem("Class 11", note = null, enabled = true) { onPickClass("Class 11") },
                                 PenguinMenuItem("Class 12th", note = "coming soon", enabled = false) {},
                             ),
-                            onDismiss = onOpenClassMenu,
+                            onDismiss = onDismissClassMenu, // P1: close, toggle nahi
                         )
                     }
                 }

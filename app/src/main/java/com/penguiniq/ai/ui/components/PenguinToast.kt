@@ -1,6 +1,13 @@
 package com.penguiniq.ai.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -23,7 +30,10 @@ import com.penguiniq.ai.ui.state.ToastData
  * 16, bottom 88 dp (floats above the input bar), min-h 48, r12, e2; optional
  * trailing Undo; liveRegion semantics (§13 accessibility mapping).
  *
- * Auto-dismiss timing (3000 ms) is driven by RootShell's LaunchedEffect.
+ * 15.3: enter/exit 250 ms — opacity + translateY 8→0 (§9 "Toast show 250 ms
+ * ease, Snackbar enter"). AnimatedVisibility owns the toast lifecycle, so an
+ * early Undo (dismiss) also exits cleanly instead of vanishing. Auto-dismiss
+ * timing (3000 ms) is still driven by RootShell's LaunchedEffect.
  */
 @Composable
 fun PenguinToastHost(
@@ -32,37 +42,49 @@ fun PenguinToastHost(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    if (toast == null) return
-    Box(
+    AnimatedVisibility(
+        visible = toast != null,
+        enter = fadeIn(tween(250)) + slideInVertically(
+            animationSpec = tween(250),
+            initialOffsetY = { it / 16 }, // ~8 dp at the 48 dp min-h toast height
+        ),
+        exit = fadeOut(tween(250)) + slideOutVertically(
+            animationSpec = tween(250),
+            targetOffsetY = { it / 16 },
+        ),
         modifier = modifier.fillMaxSize(),
-        contentAlignment = Alignment.BottomCenter,
     ) {
-        Surface(
-            shape = RoundedCornerShape(12.dp),
-            color = MaterialTheme.colorScheme.inverseSurface,
-            shadowElevation = com.penguiniq.ai.ui.theme.E2,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 16.dp, end = 16.dp, bottom = 88.dp)
-                .semantics { liveRegion = LiveRegionMode.Polite },
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.BottomCenter,
         ) {
-            androidx.compose.foundation.layout.Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(start = 16.dp, top = 4.dp, end = 8.dp, bottom = 4.dp),
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.inverseSurface,
+                shadowElevation = com.penguiniq.ai.ui.theme.E2,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, end = 16.dp, bottom = 88.dp)
+                    .semantics { liveRegion = LiveRegionMode.Polite },
             ) {
-                Text(
-                    text = toast.text,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.inverseOnSurface,
-                    modifier = Modifier.weight(1f),
-                )
-                if (toast.undoPayload != null) {
-                    TextButton(onClick = onUndo) {
-                        Text(
-                            text = "Undo",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.inversePrimary,
-                        )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(start = 16.dp, top = 4.dp, end = 8.dp, bottom = 4.dp),
+                ) {
+                    Text(
+                        text = toast?.text.orEmpty(),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.inverseOnSurface,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (toast?.undoPayload != null) {
+                        TextButton(onClick = onUndo) {
+                            Text(
+                                text = "Undo",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.inversePrimary,
+                            )
+                        }
                     }
                 }
             }

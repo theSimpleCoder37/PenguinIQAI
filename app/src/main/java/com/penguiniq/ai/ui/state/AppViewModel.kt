@@ -119,6 +119,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 if (it.splashVisible) it
                 else it.copy(dropdown = if (it.dropdown == event.kind) null else event.kind)
             }
+            // Selection/dismiss path: explicit close — toggle re-open bug fix karta hai
+            // (PickTool null karta, phir onDismiss toggle phir se set kar deta).
+            UiEvent.CloseDropdown -> _uiState.update { it.copy(dropdown = null) }
             is UiEvent.OpenPicker -> _uiState.update {
                 if (it.splashVisible) it else it.copy(picker = event.kind, pickerQuery = "")
             }

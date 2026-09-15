@@ -18,6 +18,9 @@ sealed class UiEvent {
     data object OpenSettings : UiEvent()      // blocked during splash
     data class OpenInfo(val kind: InfoSheetKind) : UiEvent()
     data class OpenDropdown(val kind: DropdownKind) : UiEvent()   // toggles
+    data object CloseDropdown : UiEvent()   // explicit close — selection/dismiss par toggle
+                                            // re-open kar deta tha (PickTool null karta, phir
+                                            // onDismiss toggle phir se set kar deta)
     data class OpenPicker(val kind: PickerKind) : UiEvent()       // resets pickerQuery
     data object ClearSearch : UiEvent()
     data class SetApiKey(val key: String) : UiEvent()   // persists on change (§3.7)
