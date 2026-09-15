@@ -1,0 +1,54 @@
+package com.penguiniq.ai.ui.state
+
+import com.penguiniq.ai.data.AttachImage
+import com.penguiniq.ai.data.BuddyMode
+import com.penguiniq.ai.data.Tool
+import com.penguiniq.ai.ui.theme.ThemePref
+
+/*
+ * UiEvent — every user action flows through ONE reducer (frontend.md §7,
+ * roadmap task 5.3). Names mirror the web action names 1:1.
+ */
+sealed class UiEvent {
+
+    // --- overlays (§7 actions 2–5, 8, 11) ---
+    data object OpenDrawer : UiEvent()
+    data object CloseDrawer : UiEvent()
+    data object ScrimTap : UiEvent()          // closes drawer AND all sheets
+    data object OpenSettings : UiEvent()      // blocked during splash
+    data class OpenInfo(val kind: InfoSheetKind) : UiEvent()
+    data class OpenDropdown(val kind: DropdownKind) : UiEvent()   // toggles
+    data class OpenPicker(val kind: PickerKind) : UiEvent()       // resets pickerQuery
+    data object ClearSearch : UiEvent()
+    data class SetApiKey(val key: String) : UiEvent()   // persists on change (§3.7)
+    data class SetPickerQuery(val query: String) : UiEvent()
+
+    // --- picks (§7 actions 6–7, 9–10, 12–14) ---
+    data class PickTool(val tool: Tool) : UiEvent()               // push/replaceTop per current screen
+    data class PickClass(val klass: String) : UiEvent()
+    data class PickSubject(val subject: String) : UiEvent()       // chapter = null
+    data class PickChapter(val chapter: String?) : UiEvent()      // null = All chapters
+    data object ToggleEye : UiEvent()
+    data class SetTheme(val pref: ThemePref) : UiEvent()
+    data class SetMode(val mode: BuddyMode) : UiEvent()
+
+    // --- composer (§7 actions 15–16, 20) ---
+    data class SetDraft(val text: String) : UiEvent()
+    data class Attach(val image: AttachImage) : UiEvent()
+    data object RemoveAttach : UiEvent()
+    data object Send : UiEvent()              // chat tools
+    data object Generate : UiEvent()          // exercise
+
+    // --- streaming / session lifecycle (§7 actions 17–19, 22) ---
+    data class Resume(val tool: Tool, val sessionId: String) : UiEvent()
+    data object NewChat : UiEvent()           // cancel stream, clear, Undo snackbar
+    data object ToastUndo : UiEvent()
+    data object DismissToast : UiEvent()
+
+    // --- history (§7 actions 21, 23) ---
+    data class OpenHistory(val tool: Tool) : UiEvent()
+    data object HistoryBack : UiEvent()       // goHome()
+
+    // --- splash (§7 action 1) ---
+    data object SplashFinished : UiEvent()
+}

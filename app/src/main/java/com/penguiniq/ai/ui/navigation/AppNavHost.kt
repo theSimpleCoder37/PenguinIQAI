@@ -1,0 +1,157 @@
+package com.penguiniq.ai.ui.navigation
+
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.navigation.NavHostController
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.navArgument
+import com.penguiniq.ai.data.Tool
+import com.penguiniq.ai.ui.screens.ChatScreen
+import com.penguiniq.ai.ui.screens.ExerciseScreen
+import com.penguiniq.ai.ui.screens.HistoryScreen
+import com.penguiniq.ai.ui.screens.HomeScreen
+import com.penguiniq.ai.ui.screens.SplashScreen
+
+/*
+ * AppNavHost — routes + 200 ms fades (frontend.md §1, §15; roadmap 4.1–4.2).
+ *
+ * Routes (frontend.md §1 table):
+ *   splash          → brand splash (start destination, 2.4 s hold in Phase 8)
+ *   home            → gate / tool entry
+ *   chat/{tool}     → Answer Maker (`answer`) & Learner Buddy (`buddy`)
+ *   exercise        → Exercise Maker
+ *   history/{tool}  → session list for one tool
+ *
+ * Overlays (drawer, sheets, dropdown, toast) are state booleans in AppUiState,
+ * NOT routes — see RootShell for the z-order stack.
+ */
+object Routes {
+    const val SPLASH = "splash"
+    const val HOME = "home"
+    const val CHAT = "chat/{tool}"
+    const val EXERCISE = "exercise"
+    const val HISTORY = "history/{tool}"
+
+    fun chat(tool: Tool) = "chat/${tool.id}"
+    fun history(tool: Tool) = "history/${tool.id}"
+}
+
+/** 200 ms ease fade used for every route transition (frontend.md §15). */
+private const val FADE_MS = 200
+
+@Composable
+fun AppNavHost(
+    navController: NavHostController,
+    modifier: Modifier = Modifier,
+    uiState: com.penguiniq.ai.ui.state.AppUiState = com.penguiniq.ai.ui.state.AppUiState(),
+    onEvent: (com.penguiniq.ai.ui.state.UiEvent) -> Unit = {},
+) {
+    NavHost(
+        navController = navController,
+        startDestination = Routes.SPLASH,
+        modifier = modifier,
+        enterTransition = { fadeIn(tween(FADE_MS)) },
+        exitTransition = { fadeOut(tween(FADE_MS)) },
+        popEnterTransition = { fadeIn(tween(FADE_MS)) },
+        popExitTransition = { fadeOut(tween(FADE_MS)) },
+    ) {
+        composable(Routes.SPLASH) {
+            SplashScreen(
+                onSplashDone = {
+                    // §7 action 1 completion — unblocks OpenSettings in the reducer.
+                    // (Was missing: splashVisible stayed true forever, so the guard
+                    // silently swallowed every OpenSettings after splash.)
+                    onEvent(com.penguiniq.ai.ui.state.UiEvent.SplashFinished)
+                    navController.navigate(Routes.HOME) {
+                        // splash never stays in the stack (spec: crossfade to home)
+                        popUpTo(Routes.SPLASH) { inclusive = true }
+                    }
+                },
+            )
+        }
+        composable(Routes.HOME) {
+            HomeScreen(
+                isSetup = uiState.isSetup,
+                dropdown = uiState.dropdown,
+                onOpenDrawer = { onEvent(com.penguiniq.ai.ui.state.UiEvent.OpenDrawer) },
+                onOpenSettings = { onEvent(com.penguiniq.ai.ui.state.UiEvent.OpenSettings) },
+                onToggleDropdown = { onEvent(com.penguiniq.ai.ui.state.UiEvent.OpenDropdown(com.penguiniq.ai.ui.state.DropdownKind.TOOL)) },
+                onPickTool = { tool ->
+                    onEvent(com.penguiniq.ai.ui.state.UiEvent.PickTool(tool))
+                    // pick-tool stack move (§7 action 6): from home → push
+                    when (tool) {
+                        Tool.EXERCISE -> navController.navigate(Routes.EXERCISE)
+                        else -> navController.navigate(Routes.chat(tool))
+                    }
+                },
+                onDismissDropdown = { onEvent(com.penguiniq.ai.ui.state.UiEvent.OpenDropdown(com.penguiniq.ai.ui.state.DropdownKind.TOOL)) },
+            )
+        }
+        composable(
+            Routes.CHAT,
+            arguments = listOf(navArgument("tool") { type = NavType.StringType }),
+        ) { entry ->
+            val tool = Tool.fromId(entry.arguments?.getString("tool") ?: Tool.ANSWER.id) ?: Tool.ANSWER
+            ChatScreen(
+                tool = tool,
+                subject = uiState.subject,
+                chapter = uiState.chapter,
+                picker = uiState.picker,
+                pickerQuery = uiState.pickerQuery,
+                session = uiState.activeSession(tool),
+                streaming = uiState.streaming,
+                draft = uiState.draft,
+                attached = uiState.attached,
+                buddyMode = uiState.buddyMode,
+                onOpenHistory = { navController.navigate(Routes.history(tool)) },
+                onBack = { navController.popBackStack() },
+                onOpenPicker = { onEvent(com.penguiniq.ai.ui.state.UiEvent.OpenPicker(it)) },
+                onDismissPicker = { onEvent(com.penguiniq.ai.ui.state.UiEvent.ScrimTap) },
+                onQueryChange = { onEvent(com.penguiniq.ai.ui.state.UiEvent.SetPickerQuery(it)) },
+                onPickSubject = { onEvent(com.penguiniq.ai.ui.state.UiEvent.PickSubject(it)) },
+                onPickChapter = { onEvent(com.penguiniq.ai.ui.state.UiEvent.PickChapter(it)) },
+                onClearSearch = { onEvent(com.penguiniq.ai.ui.state.UiEvent.ClearSearch) },
+                onDraftChange = { onEvent(com.penguiniq.ai.ui.state.UiEvent.SetDraft(it)) },
+                onAttach = { onEvent(com.penguiniq.ai.ui.state.UiEvent.Attach(it)) },
+                onRemoveAttach = { onEvent(com.penguiniq.ai.ui.state.UiEvent.RemoveAttach) },
+                onSend = { onEvent(com.penguiniq.ai.ui.state.UiEvent.Send) },
+                onNewChat = { onEvent(com.penguiniq.ai.ui.state.UiEvent.NewChat) },
+                onSetMode = { onEvent(com.penguiniq.ai.ui.state.UiEvent.SetMode(it)) },
+            )
+        }
+        composable(Routes.EXERCISE) {
+            ExerciseScreen(
+                subject = uiState.subject,
+                chapter = uiState.chapter,
+                picker = uiState.picker,
+                pickerQuery = uiState.pickerQuery,
+                onBack = { navController.popBackStack() },
+                onOpenPicker = { onEvent(com.penguiniq.ai.ui.state.UiEvent.OpenPicker(it)) },
+                onDismissPicker = { onEvent(com.penguiniq.ai.ui.state.UiEvent.ScrimTap) },
+                onQueryChange = { onEvent(com.penguiniq.ai.ui.state.UiEvent.SetPickerQuery(it)) },
+                onPickSubject = { onEvent(com.penguiniq.ai.ui.state.UiEvent.PickSubject(it)) },
+                onPickChapter = { onEvent(com.penguiniq.ai.ui.state.UiEvent.PickChapter(it)) },
+                onClearSearch = { onEvent(com.penguiniq.ai.ui.state.UiEvent.ClearSearch) },
+            )
+        }
+        composable(
+            Routes.HISTORY,
+            arguments = listOf(navArgument("tool") { type = NavType.StringType }),
+        ) { entry ->
+            val tool = Tool.fromId(entry.arguments?.getString("tool") ?: Tool.ANSWER.id) ?: Tool.ANSWER
+            HistoryScreen(
+                tool = tool,
+                onBack = { navController.popBackStack() },
+            )
+        }
+    }
+}

@@ -1,58 +1,125 @@
 package com.penguiniq.ai.ui.theme
 
-import android.app.Activity
-import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.Color
 
-private val DarkColorScheme = darkColorScheme(
-    primary = Purple80,
-    secondary = PurpleGrey80,
-    tertiary = Pink80
+/*
+ * Theme — frontend.md §2.2 role tokens → Compose slots.
+ *
+ * Theming is a PURE TOKEN SWAP (roadmap Golden Rule 3): every component reads
+ * MaterialTheme.colorScheme only; there is zero theme-conditional component code.
+ * dynamicColor = false always.
+ */
+
+/** DARK scheme (default) — frontend.md §2.2, DARK column. */
+internal val PenguinDarkColors = darkColorScheme(
+    primary = GlacierIce,
+    onPrimary = Color(0xFF05333E),
+    primaryContainer = FeatherDark,
+    onPrimaryContainer = BellyWhite,
+    inversePrimary = GlacierDeep,          // toast "Undo" (dark)
+    secondary = BeakOrange,
+    onSecondary = Color(0xFF3E2100),
+    secondaryContainer = FeatherMid,
+    onSecondaryContainer = BellyWhite,
+    tertiary = AuroraViolet,
+    onTertiary = Color(0xFF1F1750),
+    tertiaryContainer = FeatherMid,
+    onTertiaryContainer = BellyWhite,
+    background = PolarNight,
+    onBackground = BellyWhite,
+    surface = PolarNight,
+    onSurface = BellyWhite,
+    surfaceVariant = FeatherMid,           // pressed/active fills
+    onSurfaceVariant = MistGrey,           // on-surface-muted
+    surfaceContainer = FeatherDark,        // input bar, cards, drawer rows
+    surfaceContainerHighest = FlipperSlate, // custom user-bubble slot (§2.2 mapping note)
+    outline = Color(0xFF2F3E52),
+    outlineVariant = Color(0xFF2F3E52),    // hairline dividers
+    scrim = ScrimDark,
+    inverseSurface = SnowField,            // toast bg
+    inverseOnSurface = PenguinBack,        // toast text
 )
 
-private val LightColorScheme = lightColorScheme(
-    primary = Purple40,
-    secondary = PurpleGrey40,
-    tertiary = Pink40
-
-    /* Other default colors to override
-    background = Color(0xFFFFFBFE),
-    surface = Color(0xFFFFFBFE),
+/** LIGHT scheme — frontend.md §2.2, LIGHT column. surface-container = pure #FFFFFF. */
+internal val PenguinLightColors = lightColorScheme(
+    primary = GlacierDeep,
     onPrimary = Color.White,
+    primaryContainer = IceMist,
+    onPrimaryContainer = PenguinBack,
+    inversePrimary = GlacierIce,           // toast "Undo" (light)
+    secondary = BeakDeep,
     onSecondary = Color.White,
+    secondaryContainer = IceMist,
+    onSecondaryContainer = PenguinBack,
+    tertiary = AuroraDeep,
     onTertiary = Color.White,
-    onBackground = Color(0xFF1C1B1F),
-    onSurface = Color(0xFF1C1B1F),
-    */
+    tertiaryContainer = IceMist,
+    onTertiaryContainer = PenguinBack,
+    background = SnowField,
+    onBackground = PenguinBack,
+    surface = SnowField,
+    onSurface = PenguinBack,
+    surfaceVariant = IceMist,
+    onSurfaceVariant = StoneGrey,
+    surfaceContainer = Color.White,        // pure #FFFFFF (§12 checklist)
+    surfaceContainerHighest = IceFloe,     // custom user-bubble slot
+    outline = Color(0xFFC0D3DF),
+    outlineVariant = Color(0xFFC0D3DF),
+    scrim = ScrimLight,
+    inverseSurface = PolarNight,
+    inverseOnSurface = BellyWhite,
 )
 
-@Composable
-fun PenguinIQAITheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
-    // Dynamic color is available on Android 12+
-    dynamicColor: Boolean = true,
-    content: @Composable () -> Unit
-) {
-    val colorScheme = when {
-        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            val context = LocalContext.current
-            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        }
+/** Theme preference — persisted as "light" / "dark" / "system" (frontend.md §8). */
+enum class ThemePref { LIGHT, DARK, SYSTEM }
 
-        darkTheme -> DarkColorScheme
-        else -> LightColorScheme
+/**
+ * Local holder for the resolved user-bubble role. frontend.md maps the custom
+ * `--user-bubble` role onto `surfaceContainerHighest` (§2.2); this CompositionLocal
+ * gives components an explicit, theme-safe alias so the mapping is not scattered.
+ */
+data class PenguinColors(val userBubble: Color)
+
+val LocalPenguinColors = staticCompositionLocalOf {
+    PenguinColors(userBubble = FlipperSlate)
+}
+
+/**
+ * Root theme composable. Replaces the template `PenguinIQAITheme`.
+ *
+ * Dynamic color is intentionally NOT a parameter: brand colors are exact tokens
+ * and `dynamicColor = false` always (frontend.md §2.2) — there is no code path
+ * that could ever substitute a Material You palette.
+ *
+ * SYSTEM follows the OS live via [isSystemInDarkTheme] recomposition.
+ */
+@Composable
+fun PenguinIQTheme(
+    themePref: ThemePref = ThemePref.SYSTEM,
+    content: @Composable () -> Unit,
+) {
+    val darkTheme = when (themePref) {
+        ThemePref.LIGHT -> false
+        ThemePref.DARK -> true
+        ThemePref.SYSTEM -> isSystemInDarkTheme()
     }
+    val colorScheme = if (darkTheme) PenguinDarkColors else PenguinLightColors
 
     MaterialTheme(
         colorScheme = colorScheme,
         typography = Typography,
-        content = content
-    )
+        shapes = PenguinShapes,
+    ) {
+        CompositionLocalProvider(
+            LocalPenguinColors provides PenguinColors(userBubble = colorScheme.surfaceContainerHighest),
+            content = content,
+        )
+    }
 }

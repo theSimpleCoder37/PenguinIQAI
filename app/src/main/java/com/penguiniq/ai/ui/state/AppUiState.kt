@@ -1,0 +1,91 @@
+package com.penguiniq.ai.ui.state
+
+import com.penguiniq.ai.data.BuddyMode
+import com.penguiniq.ai.data.AttachImage
+import com.penguiniq.ai.data.Message
+import com.penguiniq.ai.data.Session
+import com.penguiniq.ai.data.Tool
+
+/*
+ * AppUiState — frontend.md §8 field table (roadmap task 5.2).
+ * Immutable (task 5.10); updates only via AppViewModel reducer + copy().
+ *
+ * Persisted = survives process death (DataStore or Room).
+ * Transient = recomposition/memory only (or rememberSaveable for draft on Android).
+ */
+data class AppUiState(
+    // --- navigation (transient; Android uses NavController back stack) ---
+    val splashVisible: Boolean = true,
+    val splashFading: Boolean = false,
+
+    // --- overlays (transient booleans, NOT routes — frontend.md §1) ---
+    val drawerOpen: Boolean = false,
+    val settingsOpen: Boolean = false,
+    val infoSheet: InfoSheetKind? = null,
+    val dropdown: DropdownKind? = null,
+    val picker: PickerKind? = null,
+    val pickerQuery: String = "",
+
+    // --- setup (persisted via DataStore) ---
+    val klass: String? = null,      // setup.klass — null until picked
+    val apiKey: String = "",        // setup.apiKey — raw
+    val showKey: Boolean = false,   // setup.showKey — transient, forced false on load
+
+    // --- prefs (persisted via DataStore) ---
+    val themePref: com.penguiniq.ai.ui.theme.ThemePref = com.penguiniq.ai.ui.theme.ThemePref.SYSTEM,
+    val tool: Tool? = null,
+    val subject: String? = null,
+    val chapter: String? = null,
+    val buddyMode: BuddyMode = BuddyMode.SIMPLE,
+
+    // --- data (persisted via Room) ---
+    val sessions: Map<Tool, List<Session>> = emptyMap(),
+    val activeId: Map<Tool, String?> = emptyMap(),
+
+    // --- history (transient) ---
+    val historyTool: Tool? = null,
+
+    // --- composer (transient; draft = rememberSaveable) ---
+    val draft: String = "",
+    val attached: AttachImage? = null,
+
+    // --- streaming (transient) ---
+    val streaming: Boolean = false,
+    val waitWords: List<String>? = null,
+
+    // --- toast (transient; SnackbarHostState on screen) ---
+    val toast: ToastData? = null,
+) {
+    /** isSetup() — frontend.md §8: `klass != null && apiKey.trim() != ""` (task 5.9). */
+    val isSetup: Boolean
+        get() = klass != null && apiKey.trim().isNotEmpty()
+
+    /** Active session of the current tool, if any. */
+    fun activeSession(tool: Tool): Session? =
+        activeId[tool]?.let { id -> sessions[tool]?.firstOrNull { it.id == id } }
+}
+
+/** Toast payload with optional Undo restore data (§7 action 19). */
+data class ToastData(
+    val text: String,
+    val undoPayload: UndoPayload? = null,
+)
+
+/** Payload restored by toast-undo (§7): the session fields needed to re-materialize a row. */
+data class UndoPayload(
+    val tool: Tool,
+    val sessionId: String,
+    val title: String,
+    val subject: String?,
+    val chapter: String?,
+    val messages: List<Message> = emptyList(),
+)
+
+/** Info bottom sheet kinds (frontend.md §1). */
+enum class InfoSheetKind { ABOUT, TUTORIAL, HELP }
+
+/** Picker sheet kinds. */
+enum class PickerKind { SUBJECT, CHAPTER }
+
+/** Dropdown menu kinds. */
+enum class DropdownKind { TOOL, CLASS }

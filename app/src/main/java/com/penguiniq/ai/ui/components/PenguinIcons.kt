@@ -1,0 +1,41 @@
+package com.penguiniq.ai.ui.components
+
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.AddComment
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.AttachFile
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ChevronLeft
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.ui.graphics.vector.ImageVector
+
+/*
+ * PenguinIcons — the 14-icon inventory (frontend.md §10; roadmap 6.8).
+ * All 24 dp Material filled glyphs; the `.sm` ones render at 18 dp (dropDown,
+ * arrowFwd, close-in-chip). Tints (send/check = primary) are applied by the
+ * composables that use them, per the usage table.
+ */
+object PenguinIcons {
+    val Menu: ImageVector = Icons.Default.Menu                          // topbar left
+    val Settings: ImageVector = Icons.Default.Settings                  // topbar right
+    val Back: ImageVector = Icons.AutoMirrored.Filled.ArrowBack         // history left
+    val ChevronLeft: ImageVector = Icons.Default.ChevronLeft            // drawer close
+    val ArrowFwd: ImageVector = Icons.AutoMirrored.Filled.ArrowForward  // drawer headings (sm)
+    val Attach: ImageVector = Icons.Default.AttachFile                  // input bar
+    val Send: ImageVector = Icons.AutoMirrored.Filled.Send              // input bar (primary tint)
+    val Eye: ImageVector = Icons.Default.Visibility                     // API key toggle
+    val EyeOff: ImageVector = Icons.Default.VisibilityOff
+    val Close: ImageVector = Icons.Default.Close                        // chip remove / picker clear (sm in chip)
+    val DropDown: ImageVector = Icons.Default.ArrowDropDown             // pill + dd-btns (sm)
+    val Search: ImageVector = Icons.Default.Search                      // picker search lead
+    val Check: ImageVector = Icons.Default.Check                        // picker selected (primary)
+    val NewChat: ImageVector = Icons.Default.AddComment                 // topbar action
+}

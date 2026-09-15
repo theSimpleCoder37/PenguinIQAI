@@ -1,0 +1,530 @@
+package com.penguiniq.ai.ui.screens
+
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import com.airbnb.lottie.compose.LottieAnimation
+import com.airbnb.lottie.compose.LottieCompositionSpec
+import com.airbnb.lottie.compose.LottieConstants
+import com.airbnb.lottie.compose.animateLottieCompositionAsState
+import com.airbnb.lottie.compose.rememberLottieComposition
+import com.penguiniq.ai.data.Tool
+import com.penguiniq.ai.data.toolLabel
+import com.penguiniq.ai.ui.components.AttachChip
+import com.penguiniq.ai.ui.components.AiText
+import com.penguiniq.ai.ui.components.FilterRow
+import com.penguiniq.ai.ui.components.PenguinTertiaryButton
+import com.penguiniq.ai.ui.components.InputBar
+import com.penguiniq.ai.ui.components.PenguinIcons
+import com.penguiniq.ai.ui.components.PenguinMenuPopup
+import com.penguiniq.ai.ui.components.PenguinMenuItem
+import com.penguiniq.ai.ui.components.PenguinTopBar
+import com.penguiniq.ai.ui.components.PickerSheet
+import com.penguiniq.ai.ui.components.SegmentedPill
+import com.penguiniq.ai.ui.components.TopBarCenter
+import com.penguiniq.ai.ui.components.UserBubble
+import com.penguiniq.ai.ui.components.WaitingWords
+import com.penguiniq.ai.ui.theme.CaveatTitle
+import com.penguiniq.ai.ui.theme.ChatEmptyMaxWidth
+import com.penguiniq.ai.ui.theme.GateTextMaxWidth
+import kotlinx.coroutines.delay
+import com.penguiniq.ai.ui.theme.S4
+import com.penguiniq.ai.ui.theme.S5
+import kotlinx.coroutines.delay
+
+/*
+ * Placeholder screens — Phase 4 scaffolding only.
+ *
+ * Each screen is a minimal, token-correct shell so routes can be navigated and
+ * verified. Real screens arrive in Phases 8 (Splash), 9 (Home), 11 (Chat),
+ * 12 (Exercise), 13 (History). Edge-to-edge is handled here with
+ * systemBarsPadding + imePadding per roadmap task 4.5.
+ */
+
+@Composable
+private fun PlaceholderScaffold(title: String, subtitle: String, content: @Composable () -> Unit) {
+    Surface(
+        modifier = Modifier
+            .fillMaxSize()
+            .systemBarsPadding()
+            .imePadding(),
+        color = MaterialTheme.colorScheme.background,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = S5, vertical = S4),
+            verticalArrangement = Arrangement.spacedBy(S4),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(text = title, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface)
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+            content()
+        }
+    }
+}
+
+@Composable
+fun SplashScreen(onSplashDone: () -> Unit) {
+    /*
+     * Splash (frontend.md §3.1; roadmap 8.2–8.5) — Lottie mascot + Caveat tagline.
+     * Timing: 2400 ms hold → onSplashDone triggers the 250 ms crossfade handled
+     * by AppNavHost's route transitions. Taps are ignored (no click handlers).
+     * The animation runs 90 frames @ 60 fps (1.5 s) and loops until the hold ends.
+     */
+    val lottieComposition by rememberLottieComposition(
+        LottieCompositionSpec.Asset("splash_penguin.json"),
+    )
+    val progress by animateLottieCompositionAsState(
+        composition = lottieComposition,
+        iterations = LottieConstants.IterateForever,
+        speed = 1f,
+    )
+
+    // Entry: alpha 0→1 + scale .92→1, 500 ms ease-out (spec §3.1 entry).
+    val entered by animateFloatAsState(
+        targetValue = 1f,
+        animationSpec = tween(durationMillis = 500, easing = FastOutSlowInEasing),
+        label = "splash-entry",
+    )
+
+    LaunchedEffect(Unit) {
+        delay(2400)
+        onSplashDone()
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .systemBarsPadding()
+            .graphicsLayer {
+                alpha = entered
+                val s = 0.92f + 0.08f * entered
+                scaleX = s
+                scaleY = s
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            LottieAnimation(
+                composition = lottieComposition,
+                progress = { progress },
+                modifier = Modifier.size(160.dp),
+            )
+            Spacer(Modifier.height(S4))
+            Text(
+                text = "curious minds, clear answers",
+                style = CaveatTitle,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+/**
+ * Home gate (frontend.md §3.2; roadmap 9.1–9.4).
+ * TopBar (Menu, center pill-or-spacer, Settings) + centered gate text.
+ * - Not set up: pill absent; gate + inline [Settings] link → Settings sheet.
+ * - Set up: pill "Select" → tool dropdown; gate "Select a tool from above".
+ * Reactive unlock is free: everything reads uiState, so isSetup flipping inside
+ * the open Settings sheet recomposes home behind it instantly (spec §3.2).
+ */
+@Composable
+fun HomeScreen(
+    isSetup: Boolean,
+    dropdown: com.penguiniq.ai.ui.state.DropdownKind?,
+    onOpenDrawer: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onToggleDropdown: () -> Unit,
+    onPickTool: (Tool) -> Unit,
+    onDismissDropdown: () -> Unit,
+) {
+    val isInDropdown = dropdown == com.penguiniq.ai.ui.state.DropdownKind.TOOL
+
+    Column(Modifier.fillMaxSize()) {
+        Box {
+            PenguinTopBar(
+                onMenuClick = onOpenDrawer,
+                center = if (isSetup) TopBarCenter.TOOL_PILL else TopBarCenter.NONE,
+                tool = null,
+                title = if (isSetup) "Select" else "",
+                onSettingsClick = onOpenSettings,
+            )
+            if (isInDropdown) {
+                PenguinMenuPopup(
+                    items = Tool.entries.map { t ->
+                        PenguinMenuItem(toolLabel(t.id)) { onPickTool(t) }
+                    },
+                    onDismiss = onDismissDropdown,
+                    modifier = Modifier.align(Alignment.TopCenter),
+                )
+            }
+        }
+
+        // Gate text — t-body-medium muted, max-width 260, centered (Box padding 24)
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(24.dp),
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    text = if (isSetup) "Select a tool from above"
+                           else "Please select your class and add your Gemini API key",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.widthIn(max = GateTextMaxWidth),
+                )
+                if (!isSetup) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = "[Settings]",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier
+                            .clickable(onClick = onOpenSettings)
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Chat screen (frontend.md §3.3; roadmap 11.1–11.12) — Answer Maker + Learner Buddy.
+ * Layout: TopBar + FilterRow + (buddy) ModeToggle + chat-scroll + InputBar (+ AttachChip).
+ */
+@Composable
+fun ChatScreen(
+    tool: Tool,
+    subject: String?,
+    chapter: String?,
+    picker: com.penguiniq.ai.ui.state.PickerKind?,
+    pickerQuery: String,
+    session: com.penguiniq.ai.data.Session?,
+    streaming: Boolean,
+    draft: String,
+    attached: com.penguiniq.ai.data.AttachImage?,
+    buddyMode: com.penguiniq.ai.data.BuddyMode,
+    onOpenHistory: () -> Unit,
+    onBack: () -> Unit,
+    onOpenPicker: (com.penguiniq.ai.ui.state.PickerKind) -> Unit,
+    onDismissPicker: () -> Unit,
+    onQueryChange: (String) -> Unit,
+    onPickSubject: (String) -> Unit,
+    onPickChapter: (String?) -> Unit,
+    onClearSearch: () -> Unit,
+    onDraftChange: (String) -> Unit,
+    onAttach: (com.penguiniq.ai.data.AttachImage) -> Unit,
+    onRemoveAttach: () -> Unit,
+    onSend: () -> Unit,
+    onNewChat: () -> Unit,
+    onSetMode: (com.penguiniq.ai.data.BuddyMode) -> Unit,
+) {
+    val isBuddy = tool == Tool.BUDDY
+    val sendEnabled = subject != null && !streaming && (draft.isNotBlank() || attached != null)
+    // §7 action 18: new-chat disabled when screen is blank
+    val screenBlank = remember(session, streaming, draft, attached) {
+        (session?.messages?.isEmpty() ?: true) && !streaming && draft.isEmpty() && attached == null
+    }
+
+    Column(
+        Modifier
+            .fillMaxSize()
+            .imePadding(),
+    ) {
+        PenguinTopBar(
+            onMenuClick = onBack,
+            leftIcon = PenguinIcons.Back,
+            leftContentDescription = "Back",
+            center = TopBarCenter.TOOL_PILL,
+            tool = tool,
+            showNewChat = true,
+            onNewChatClick = onNewChat,
+        )
+        FilterRow(
+            subject = subject,
+            chapter = chapter,
+            onOpenSubjectPicker = { onOpenPicker(com.penguiniq.ai.ui.state.PickerKind.SUBJECT) },
+            onOpenChapterPicker = { onOpenPicker(com.penguiniq.ai.ui.state.PickerKind.CHAPTER) },
+        )
+        if (isBuddy) {
+            // §7 action 14 — mode toggle changes future replies only
+            Row(
+                horizontalArrangement = Arrangement.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+            ) {
+                SegmentedPill(
+                    options = listOf("Simple English", "Hinglish"),
+                    selectedIndex = if (buddyMode == com.penguiniq.ai.data.BuddyMode.HINGLISH) 1 else 0,
+                    onSelect = { onSetMode(if (it == 1) com.penguiniq.ai.data.BuddyMode.HINGLISH else com.penguiniq.ai.data.BuddyMode.SIMPLE) },
+                    modifier = Modifier.widthIn(max = 280.dp),
+                )
+            }
+        }
+
+        // chat-scroll — LazyColumn pinned to bottom while streaming
+        val listState = rememberLazyListState()
+        val messages = session?.messages ?: emptyList()
+        LaunchedEffect(messages.size, messages.lastOrNull()?.text?.length) {
+            if (messages.isNotEmpty()) listState.animateScrollToItem(messages.lastIndex)
+        }
+        if (messages.isEmpty()) {
+            // §3.3 empty-state copy (4 variants, exact)
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Text(
+                    text = when {
+                        subject == null && !isBuddy -> "Pick a subject above, then ask your question."
+                        subject == null -> "Pick a subject above — then ask me anything!"
+                        !isBuddy -> "Ask a question from your syllabus to begin."
+                        else -> "I'm your Learner Buddy — ask me anything!"
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .widthIn(max = ChatEmptyMaxWidth)
+                        .padding(horizontal = 16.dp),
+                )
+            }
+        } else {
+            LazyColumn(
+                state = listState,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
+                modifier = Modifier.weight(1f),
+            ) {
+                items(messages.size) { i ->
+                    val m = messages[i]
+                    when (m.role) {
+                        com.penguiniq.ai.data.MessageRole.USER -> UserBubble(text = m.text, image = m.image)
+                        com.penguiniq.ai.data.MessageRole.AI ->
+                            if (m.pending && m.words != null) PendingWaitingWords(words = m.words)
+                            else AiText(text = m.text)
+                    }
+                }
+            }
+        }
+
+        // AttachChip above the bar (margin 0/16/8); close clears
+        attached?.let { img ->
+            AttachChip(
+                image = img,
+                onRemove = onRemoveAttach,
+                modifier = Modifier.padding(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 0.dp),
+            )
+        }
+        InputBar(
+            draft = draft,
+            onDraftChange = onDraftChange,
+            sendEnabled = sendEnabled,
+            onSend = onSend,
+            onAttach = { onAttach(com.penguiniq.ai.data.AttachImage("image", "")) },
+        )
+        Spacer(Modifier.height(16.dp)) // fixed-bottom padding-bottom 16 (§3.3)
+    }
+
+    picker?.let { kind ->
+        PickerSheet(
+            kind = kind,
+            query = pickerQuery,
+            tool = tool,
+            subject = subject,
+            chapter = chapter,
+            onDismiss = onDismissPicker,
+            onQueryChange = onQueryChange,
+            onPickSubject = onPickSubject,
+            onPickChapter = onPickChapter,
+            onClearSearch = onClearSearch,
+        )
+    }
+}
+
+/** Pending AI row: single waiting-word line, rotated 480 ms by LaunchedEffect. */
+@Composable
+private fun PendingWaitingWords(words: List<String>) {
+    var index by remember { mutableIntStateOf(0) }
+    LaunchedEffect(words) {
+        while (true) {
+            delay(480)
+            index = (index + 1) % words.size
+        }
+    }
+    WaitingWords(listOf(words[index % words.size]), modifier = Modifier.padding(vertical = 4.dp))
+}
+
+/**
+ * Exercise Maker (frontend.md §3.4; roadmap 12.1–12.5).
+ * TopBar + FilterRow (chapter required) + exercise-scroll + full-width CTA.
+ * Staged empty copy (exact): no subject / subject-no-chapter / both-set.
+ * Session reuse keyed subject+chapter (reducer does the keying — §7 action 16).
+ */
+@Composable
+fun ExerciseScreen(
+    subject: String?,
+    chapter: String?,
+    picker: com.penguiniq.ai.ui.state.PickerKind?,
+    pickerQuery: String,
+    exercise: String,
+    streaming: Boolean,
+    onBack: () -> Unit,
+    onOpenPicker: (com.penguiniq.ai.ui.state.PickerKind) -> Unit,
+    onDismissPicker: () -> Unit,
+    onQueryChange: (String) -> Unit,
+    onPickSubject: (String) -> Unit,
+    onPickChapter: (String?) -> Unit,
+    onClearSearch: () -> Unit,
+    onGenerate: () -> Unit,
+) {
+    Column(Modifier.fillMaxSize()) {
+        PenguinTopBar(
+            onMenuClick = onBack,
+            leftIcon = PenguinIcons.Back,
+            leftContentDescription = "Back",
+            center = TopBarCenter.TOOL_PILL,
+            tool = Tool.EXERCISE,
+        )
+        FilterRow(
+            subject = subject,
+            chapter = chapter,
+            onOpenSubjectPicker = { onOpenPicker(com.penguiniq.ai.ui.state.PickerKind.SUBJECT) },
+            onOpenChapterPicker = { onOpenPicker(com.penguiniq.ai.ui.state.PickerKind.CHAPTER) },
+        )
+
+        // exercise-scroll (padding 8/16/16): flat AI text | waiting | staged empty
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 16.dp),
+        ) {
+            when {
+                streaming -> PendingWaitingWords(
+                    words = com.penguiniq.ai.data.MockAi.waitWordsFor(Tool.EXERCISE, hasImage = false),
+                )
+                exercise.isNotEmpty() -> AiText(text = exercise)
+                subject == null -> StagedEmptyCopy(
+                    text = "Select a subject and chapter, then tap Generate Exercise.",
+                )
+                chapter == null -> StagedEmptyCopy(
+                    text = "Now pick a chapter above — then tap Generate Exercise.",
+                )
+                else -> StagedEmptyCopy(
+                    text = "Tap Generate Exercise to build a practice set.",
+                )
+            }
+        }
+
+        // exercise-cta (padding 0/16/16): tertiary h52; disabled unless subject && chapter && !streaming
+        PenguinTertiaryButton(
+            text = "Generate Exercise",
+            onClick = onGenerate,
+            enabled = subject != null && chapter != null && !streaming,
+            busy = streaming,
+            modifier = Modifier.padding(start = 16.dp, top = 0.dp, end = 16.dp, bottom = 16.dp),
+        )
+    }
+
+    picker?.let { kind ->
+        PickerSheet(
+            kind = kind,
+            query = pickerQuery,
+            tool = Tool.EXERCISE, // whole-subject pseudo-item excluded (§3.8)
+            subject = subject,
+            chapter = chapter,
+            onDismiss = onDismissPicker,
+            onQueryChange = onQueryChange,
+            onPickSubject = onPickSubject,
+            onPickChapter = onPickChapter,
+            onClearSearch = onClearSearch,
+        )
+    }
+}
+
+@Composable
+private fun StagedEmptyCopy(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = TextAlign.Center,
+        modifier = Modifier.fillMaxWidth(),
+    )
+}
+
+@Composable
+fun HistoryScreen(
+    tool: Tool,
+    onBack: () -> Unit,
+) {
+    // Shows the Phase 3 seeded corpus so the data layer is visibly correct.
+    val sessions = remember { com.penguiniq.ai.data.MockAi.seedSessions().filter { it.tool == tool } }
+    PlaceholderScaffold(title = "History — ${toolLabel(tool.id)}", subtitle = "history/{tool} — real screen in Phase 13") {
+        Text(
+            text = "${sessions.size} seeded sessions",
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        sessions.take(5).forEach { session ->
+            Text(
+                text = session.title,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        OutlinedButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) {
+            Text("Back")
+        }
+    }
+}

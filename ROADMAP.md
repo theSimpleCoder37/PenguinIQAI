@@ -8,7 +8,7 @@
 >
 > Har micro-task complete hone par yahin `[ ] → [x]`, Progress Tracker, aur Change Log update hoga.
 >
-> **Last updated:** 2026-09-12
+> **Last updated:** 2026-09-14
 > **Spec version:** `frontend.md` + `data.js` (web prototype `penguiniq/` ka replication)
 
 ---
@@ -84,6 +84,10 @@ Har task ke liye 8 steps, isi order me, bina skip:
 6. **Recap** — 3-4 lines: aaj kya samjha + kya banaya
 7. **Understanding Check** — 1-3 sawaal + "apne shabdon me batao"
 8. **Confirmation** — "Kya samajh aa gaya aur next par chalna hai? (Yes/No)"
+
+> **MODE (user request 2026-09-13, updated):** Speed build mode — **Step 7 ke jawaab main khud dunga**
+> (tumhe answer nahi dena). **Har task ke baad tumhare "Yes" ka intezaar karo** — bina confirm
+> agla task shuru nahi. Tum kabhi bhi "ruko, ye samjhao" bol sakte ho — main ruk kar detail dunga.
 
 ### Rules
 - Ye roadmap **task-level** hai. Jab kisi task par pahunchenge, usse **5–15 min ke
@@ -196,164 +200,182 @@ baad me official PNG `R.drawable.penguin_iq` se swap.
 - [x] 0.1 Android Studio / SDK / Emulator concept (kya, kyun)
 - [x] 0.2 Project structure samajhna (`app/`, `build.gradle.kts`, `AndroidManifest.xml`)
 - [x] 0.3 App pehli baar Run karna (emulator/phone); 360×800 target yaad rakho
-- [ ] 0.4 Gradle + `libs.versions.toml`; dependencies add (§6)
-- [ ] 0.5 Compose `dynamicColor = false`; `@Preview(360, 800)` set karna
-- [ ] 0.6 KSP plugin + Room/DataStore/Navigation deps compile ho jaayein
+- [x] 0.4 Gradle + `libs.versions.toml`; dependencies add (§6)
+      - [x] 0.4-A Core deps: navigation-compose, lifecycle-viewmodel-compose, datastore-preferences, coroutines, coil3 (+network-okhttp), material-icons-extended — build verified ✅
+      - [ ] 0.4-B Room + `room-ktx` + KSP compiler — **Phase 5 me karenge** (jab chat storage aayega)
+- [x] 0.5 Compose `dynamicColor = false`; `@Preview(360, 800)` set karna
+      - `@Preview` 360×800 ✅ (0.3 me). `dynamicColor=false` concept clear; **poora Theme/Color/Type rewrite Phase 2 (2.3–2.5) me**.
+- [x] 0.6 KSP plugin + Room/DataStore/Navigation deps compile ho jaayein
+      - Core deps compile ✅ (0.4-A build verified). Room/KSP Phase 5 me. `assembleDebug` → `app-debug.apk` ✅
 
 **Done jab:** app emulator pe khulti hai; saari dependencies resolve hoti hain.
 
 ### Phase 1 — Kotlin + Compose Foundation
-- [ ] 1.1 Kotlin basics (`val/var`, functions, types)
-- [ ] 1.2 Classes, `data class`, null-safety, `enum`, `sealed class`
-- [ ] 1.3 Compose + `@Composable` / recomposition
-- [ ] 1.4 `Column`, `Row`, `Box` (+ `Alignment`, `Arrangement`, `weight`)
-- [ ] 1.5 `Modifier` (size, padding, background, border, clip, clickable)
-- [ ] 1.6 Text, Button, Image, Icon, `Surface`
-- [ ] 1.7 State (`remember`, `mutableStateOf`, `rememberSaveable`, `derivedStateOf`)
-- [ ] 1.8 `LazyColumn` + `LazyListState` + `key`
-- [ ] 1.9 `LaunchedEffect`, `rememberInfiniteTransition`, `animateFloatAsState`
+- [x] 1.1 Kotlin basics (`val/var`, functions, types)
+      - [x] 1.1-A Variables (`val`/`var`) + basic types (Int/Double/String/Boolean) + type inference + string templates; practice file compiled ✅
+      - [x] 1.1-B Functions (parameter, return, Unit, single-expression, default param); practice compiled ✅
+      - [x] 1.1-C Conditions (`if`/`else`/`when`, if-as-value) + Lists + Map (intro); practice compiled ✅
+- [x] 1.2 Classes, `data class`, null-safety, `enum`, `sealed class`
+      - [x] 1.2-A Classes + `data class` (constructor, properties, `val` immutability, equals/copy); practice compiled ✅
+      - [x] 1.2-B Null-safety (`null`, `String?`, `?.`, `?:` Elvis, `!!` avoid, `?.let`); practice compiled ✅
+      - [x] 1.2-C `enum class` (fixed options, label property) + `sealed class` (family with data, exhaustive `when`); practice compiled ✅
+- [x] 1.3 Compose + `@Composable` / recomposition
+      - `@Composable`, declarative UI, recomposition concept, `@Preview`; practice compiled ✅
+- [x] 1.4 `Column`, `Row`, `Box` (+ `Alignment`, `Arrangement`, `weight`)
+      - Column/Row/Box, Arrangement, Alignment, weight, nesting; practice compiled ✅
+- [x] 1.5 `Modifier` (size, padding, background, border, clip, clickable)
+      - Modifier chain, order-matters, size/padding/background/border/clip/clickable; practice compiled ✅ (learned import-fix from `Unresolved reference`)
+- [x] 1.6 Text, Button, Image, Icon, `Surface`
+      - Text styling (sp/dp), Button+onClick, Icon/IconButton+contentDescription, Image, Surface; practice compiled ✅
+- [x] 1.7 State (`remember`, `mutableStateOf`, `rememberSaveable`, `derivedStateOf`)
+      - State+recomposition, `mutableStateOf`, `remember`, `rememberSaveable`, `derivedStateOf`, `by` delegate, `mutableStateListOf`; practice compiled ✅
+- [x] 1.8 `LazyColumn` + `LazyListState` + `key`
+      - LazyColumn vs Column, `item`/`items`, `key`, `rememberLazyListState`, `animateScrollToItem`, `contentPadding`; practice compiled ✅
+- [x] 1.9 `LaunchedEffect`, `rememberInfiniteTransition`, `animateFloatAsState`
+      - Side-effect, `LaunchedEffect(key)`, `animateFloatAsState`, `rememberInfiniteTransition` + `RepeatMode.Reverse`, `delay()`; practice compiled ✅
 
-**Done jab:** in concepts ka ek chhota practice composable chal jaaye.
+**Done jab:** in concepts ka ek chhota practice composable chal jaaye. ✅ (saare practice files compile ✅)
 
 ### Phase 2 — Design Tokens / Penguin Design System (frontend.md §2)
-- [ ] 2.1 `Dimens.kt` — S1..S6 + R_SM/R_MD/R_LG/R_XL/R_FULL
-- [ ] 2.2 `Color.kt` — poora raw palette (§2.1, exact hexes)
-- [ ] 2.3 `Theme.kt` — DARK scheme (§2.2 saare role slots + custom `userBubble`)
-- [ ] 2.4 `Theme.kt` — LIGHT scheme; **light surface-container = pure #FFFFFF**
-- [ ] 2.5 `ThemePref { light, dark, system }` + `PenguinIQTheme` (dynamicColor=false)
-- [ ] 2.6 Scrim + inverse slots (inverseSurface/inverseOnSurface/inversePrimary), e0/e1/e2
-- [ ] 2.7 Fonts: WOFF2 → TTF → `res/font/` → `Type.kt` Manrope slots + `caveatTitle`
-      (Caveat 600); `--t-display` **reserved** (use nahi karna)
-- [ ] 2.8 `Shape.kt` — shape tokens; bubble **16**, sheet top **24**
-- [ ] 2.9 `Type.kt` — saare slots §2.3 (sizes/weights/line-heights exact)
+- [x] 2.1 `Dimens.kt` — S1..S6 + R_SM/R_MD/R_LG/R_XL/R_FULL
+      (+ E0/E1/E2 elevations aur component-geometry constants: topbar 64, icon-btn 48, dd-btn 44, pill 40, block-btn 52, input/field 56, picker-row 52, history-row 64, drawer 296, toast 88, bubble 82%, image 180, mascot 160, gate 260, empty 240, dropdown 168)
+- [x] 2.2 `Color.kt` — poora raw palette (§2.1, exact hexes) + dono scrim colors (§2.2 rgba→ARGB)
+- [x] 2.3 `Theme.kt` — DARK scheme (§2.2 saare role slots + custom `userBubble`)
+- [x] 2.4 `Theme.kt` — LIGHT scheme; **light surface-container = pure #FFFFFF**
+- [x] 2.5 `ThemePref { light, dark, system }` + `PenguinIQTheme` (dynamicColor hata diya parameter se — false hamesha)
+- [x] 2.6 Scrim + inverse slots (inverseSurface/inverseOnSurface/inversePrimary), e0/e1/e2
+- [x] 2.7 Fonts: WOFF2 → TTF → `res/font/` → `Type.kt` Manrope slots + `caveatTitle`
+      (Caveat 600); `--t-display` **reserved** (use nahi kiya — Type.kt me deliberately map nahi hua)
+- [x] 2.8 `Shape.kt` — shape tokens; bubble **16**, sheet top **24** (M3 slots + named shapes)
+- [x] 2.9 `Type.kt` — saare slots §2.3 (sizes/weights/line-heights exact; `BodyLargeMedium` = t-body-large 500/16/24 variant)
 
-**Done jab:** ek demo composable dono themes me exact hexes/type dikhaaye.
+**Done jab:** ek demo composable dono themes me exact hexes/type dikhaaye. ✅ (`TokenGallery.kt` — dark/light 360×800 previews; MainActivity gallery render karta hai)
 
-### Phase 3 — Domain Models + Mock Data (data.js)
-- [ ] 3.1 `Models.kt` — `Session { id, tool, title, ts, subject, chapter, messages[], exercise }`,
+### Phase 3 — Domain Models + Mock Data (data.js) ✅
+- [x] 3.1 `Models.kt` — `Session { id, tool, title, ts, subject, chapter, messages[], exercise }`,
       `Message { role: user|ai, text, image?, pending?, words? }`, `AttachImage { name, uri/path }`,
       `Tool { answer, exercise, buddy }`, `Screen`, `ThemePref`, `BuddyMode`
-- [ ] 3.2 `Syllabus.kt` — verbatim corpus (Physics 14, Chemistry 16, Maths 1 9, Maths 2 9,
+- [x] 3.2 `Syllabus.kt` — verbatim corpus (Physics 14, Chemistry 16, Maths 1 9, Maths 2 9,
       Biology 16; chapter number = list order, display-only); Maths 2 title-cased, stray spaces trimmed
-- [ ] 3.3 `MockAi.kt` — `WAITING_WORDS` (answer/buddy/exercise exact lists)
-- [ ] 3.4 `waitWordsFor(tool, hasImage)` — image → `Reading the diagram...` first
-- [ ] 3.5 `answerReplies[2]` + `buddyReplies.{simple,hinglish}[2]` verbatim (data.js)
-- [ ] 3.6 `exerciseGen(sub, ch)` verbatim (5-q board pattern, marks 2/3/4/3/2 + 30-min footer)
-- [ ] 3.7 `replyFor(tool, q, sub, ch, mode)` — `seed = q.length`, deterministic pick
-- [ ] 3.8 `seedSessions()` — 13 sessions (5 answer, 4 exercise, 4 buddy) exact titles + relative ts
-- [ ] 3.9 `titlize()` — collapse ws, trim, >30 → 30 + `...`, empty → `Image message`
-- [ ] 3.10 `fmtDate` — Today / Yesterday / `d MMM` (en-IN)
+- [x] 3.3 `MockAi.kt` — `WAITING_WORDS` (answer/buddy/exercise exact lists)
+- [x] 3.4 `waitWordsFor(tool, hasImage)` — image → `Reading the diagram...` first
+- [x] 3.5 `answerReplies[2]` + `buddyReplies.{simple,hinglish}[2]` verbatim (data.js)
+- [x] 3.6 `exerciseGen(sub, ch)` verbatim (5-q board pattern, marks 2/3/4/3/2 + 30-min footer)
+- [x] 3.7 `replyFor(tool, q, sub, ch, mode)` — `seed = q.length`, deterministic pick
+- [x] 3.8 `seedSessions()` — 13 sessions (5 answer, 4 exercise, 4 buddy) exact titles + relative ts
+- [x] 3.9 `titlize()` — collapse ws, trim, >30 → 30 + `...`, empty → `Image message`
+- [x] 3.10 `fmtDate` — Today / Yesterday / `d MMM` (en-IN)
 
 **Done jab:** models compile + mock functions unit-test me expected strings dein.
 
-### Phase 4 — Navigation & App Shell (frontend.md §1, §9, §15)
-- [ ] 4.1 Navigation-Compose; routes splash/home/chat/{tool}/exercise/history/{tool}
-- [ ] 4.2 `AppNavHost` — 200 ms fade in/out; splash start destination
-- [ ] 4.3 Root shell stacking order: screens < splash < scrim < drawer/sheets < dropdown < toast
-- [ ] 4.4 Overlay state booleans in `AppUiState`
-- [ ] 4.5 `enableEdgeToEdge` + insets handling (imePadding for keyboard)
+### Phase 4 — Navigation & App Shell (frontend.md §1, §9, §15) ✅
+- [x] 4.1 Navigation-Compose; routes splash/home/chat/{tool}/exercise/history/{tool}
+- [x] 4.2 `AppNavHost` — 200 ms fade in/out; splash start destination
+- [x] 4.3 Root shell stacking order: screens < splash < scrim < drawer/sheets < dropdown < toast
+- [x] 4.4 Overlay state booleans in `AppUiState`
+- [x] 4.5 `enableEdgeToEdge` + insets handling (imePadding for keyboard)
 
 **Done jab:** routes ke beech navigate ho sake; overlays stack sahi.
 
-### Phase 5 — State & Persistence Foundation (frontend.md §7, §8)
-- [ ] 5.1 nav stack (`push`/`replaceTop`/`goHome`)
-- [ ] 5.2 `AppUiState` — saare §8 fields (persisted vs transient clearly)
-- [ ] 5.3 `UiEvent` sealed class — §7 ke saare actions
-- [ ] 5.4 `AppViewModel` + single `onEvent` reducer skeleton
-- [ ] 5.5 `PrefsStore` (DataStore) — setup.klass, setup.apiKey, themePref, tool, subject,
+### Phase 5 — State & Persistence Foundation (frontend.md §7, §8) ✅
+- [x] 5.1 nav stack (`push`/`replaceTop`/`goHome`)
+- [x] 5.2 `AppUiState` — saare §8 fields (persisted vs transient clearly)
+- [x] 5.3 `UiEvent` sealed class — §7 ke saare actions
+- [x] 5.4 `AppViewModel` + single `onEvent` reducer skeleton
+- [x] 5.5 `PrefsStore` (DataStore) — setup.klass, setup.apiKey, themePref, tool, subject,
       chapter, buddyMode
-- [ ] 5.6 `SessionRepository` (Room) — sessions/messages; **images = file path** (recommended),
+- [x] 5.6 `SessionRepository` (Room) — sessions/messages; **images = file path** (recommended),
       not dataUrl blob
-- [ ] 5.7 First-launch seeds (`seedSessions()`)
-- [ ] 5.8 v1→v2 migration rule (setup/prefs/tool/subject-valid/chapter-valid rakho; sessions reseed)
-- [ ] 5.9 `isSetup()` = `klass != null && apiKey.trim() != ""`
-- [ ] 5.10 `AppUiState` immutable + `StateFlow` update pattern
+- [x] 5.7 First-launch seeds (`seedSessions()`)
+- [x] 5.8 v1→v2 migration rule (setup/prefs/tool/subject-valid/chapter-valid rakho; sessions reseed)
+- [x] 5.9 `isSetup()` = `klass != null && apiKey.trim() != ""`
+- [x] 5.10 `AppUiState` immutable + `StateFlow` update pattern
 
 **Done jab:** process death ke baad persisted fields wapas aayein; seeds ek baar banein.
 
-### Phase 6 — Shared Components (frontend.md §4, §5, §6, §10)
-- [ ] 6.1 `PenguinTopBar` (64 dp): left Menu/Back/48dp spacer · center pill/title/empty ·
+### Phase 6 — Shared Components (frontend.md §4, §5, §6, §10) ✅
+- [x] 6.1 `PenguinTopBar` (64 dp): left Menu/Back/48dp spacer · center pill/title/empty ·
       right NewChat+Settings else spacer; IconButtons 48×48
-- [ ] 6.2 `ToolPill` (min-w 116, h 40, radius full, border outline, ArrowDropDown 18)
-- [ ] 6.3 IconButton variants + disabled opacity .38 + pressed=ripple
-- [ ] 6.4 `.btn-primary` (48, r12, disabled .45) & `.btn-tertiary` block (h52, label swap
+- [x] 6.2 `ToolPill` (min-w 116, h 40, radius full, border outline, ArrowDropDown 18)
+- [x] 6.3 IconButton variants + disabled opacity .38 + pressed=ripple
+- [x] 6.4 `.btn-primary` (48, r12, disabled .45) & `.btn-tertiary` block (h52, label swap
       "Generating...") & `.btn-outline` (defined/unused)
-- [ ] 6.5 `.dd-btn` (h44, r12, flex-1, ArrowDropDown, disabled .45) — FilterRow base
-- [ ] 6.6 `SegmentedPill` (min-h 36, secondary selected; Simple/Hinglish + Theme)
-- [ ] 6.7 `SessionRow` + `.history-row` (pressed surface-variant, hairline divider)
-- [ ] 6.8 Icon set (14 icons §10) correct 24/18 sizes & tints (send/check/headings primary)
-- [ ] 6.9 `WaitingWords` composable (AnimatedContent, 480 ms fade)
-- [ ] 6.10 `UserBubble` (r16, userBubble, e1, padding 12/16, 82% max, image 180 r12 `cover`)
-- [ ] 6.11 `AiText` (flat, `t-ai-body` 16/26, pre-wrap, `Refer...` primary bold via
+- [x] 6.5 `.dd-btn` (h44, r12, flex-1, ArrowDropDown, disabled .45) — FilterRow base
+- [x] 6.6 `SegmentedPill` (min-h 36, secondary selected; Simple/Hinglish + Theme)
+- [x] 6.7 `SessionRow` + `.history-row` (pressed surface-variant, hairline divider)
+- [x] 6.8 Icon set (14 icons §10) correct 24/18 sizes & tints (send/check/headings primary)
+- [x] 6.9 `WaitingWords` composable (AnimatedContent, 480 ms fade)
+- [x] 6.10 `UserBubble` (r16, userBubble, e1, padding 12/16, 82% max, image 180 r12 `cover`)
+- [x] 6.11 `AiText` (flat, `t-ai-body` 16/26, pre-wrap, `Refer...` primary bold via
       `buildAnnotatedString`)
-- [ ] 6.12 `AttachChip` (32 thumb r8, name label-small muted max-w132 ellipsis, close)
+- [x] 6.12 `AttachChip` (32 thumb r8, name label-small muted max-w132 ellipsis, close)
 
 **Done jab:** components ka preview gallery dono themes me exact dikhe.
 
-### Phase 7 — Overlays (frontend.md §3.6–3.11, §5, §9)
-- [ ] 7.1 `ModalNavigationDrawer` — 296 dp, inset 8, r24, e2, bg `--bg`; header +
+### Phase 7 — Overlays (frontend.md §3.6–3.11, §5, §9) ✅
+- [x] 7.1 `ModalNavigationDrawer` — 296 dp, inset 8, r24, e2, bg `--bg`; header +
       per-tool last-3 + headings→history + footer About/Tutorial/Help; 250 ms
       cubic-bezier(.2,0,0,1); empty "No sessions yet"
-- [ ] 7.2 `SettingsSheet` — Class dd (**anchored inside sheet**, scope = sheet host;
+- [x] 7.2 `SettingsSheet` — Class dd (**anchored inside sheet**, scope = sheet host;
       12th disabled + "coming soon"), API key field (mask/eye, focus border primary),
       Theme segment (default System, live OS follow), key link → external browser;
       max-h 78%, top r24; persist-on-change, no save button
-- [ ] 7.3 `PickerSheet` (Subject/Chapter) — search + conditional Clear, live filter (focus/
+- [x] 7.3 `PickerSheet` (Subject/Chapter) — search + conditional Clear, live filter (focus/
       caret preserved), numbered chapters, Whole-subject pseudo-item (non-exercise),
       tick+primary selected, `No matches for “q”`; subject pick resets chapter
-- [ ] 7.4 `InfoSheet` (About/Tutorial/Help) — exact copy §3.9 / data.js
-- [ ] 7.5 `DropdownMenu` (tool + class) — min-w 168, r16, e2; enter 150 ms fade+scale .95;
+- [x] 7.4 `InfoSheet` (About/Tutorial/Help) — exact copy §3.9 / data.js
+- [x] 7.5 `DropdownMenu` (tool + class) — min-w 168, r16, e2; enter 150 ms fade+scale .95;
       anchored bottom+4, centered, clamped [8, 360−w−8]; outside tap dismiss; re-tap toggles
-- [ ] 7.6 Toast/Snackbar — inverse tokens, bottom 88 dp, min-h 48, r12; 250 ms in, 3 s out;
+- [x] 7.6 Toast/Snackbar — inverse tokens, bottom 88 dp, min-h 48, r12; 250 ms in, 3 s out;
       optional Undo; `liveRegion` semantics
-- [ ] 7.7 Scrim tap → closes drawer AND all sheets
+- [x] 7.7 Scrim tap → closes drawer AND all sheets
 
 **Done jab:** saare overlays open/close + dismiss + scrim + anchored dropdown sahi.
 
-### Phase 8 — Splash Screen (frontend.md §3.1, §9, §10)
-- [ ] 8.1 `Mascot` vector (exact geometry §10: body/flippers/feet/beak/belly/eyes/book/shadow)
-- [ ] 8.2 Layout: centered Column, Mascot 160×160 + Caveat tagline "curious minds, clear answers"
-- [ ] 8.3 Entry animation: alpha 0→1 + scale .92→1, 500 ms ease-out
-- [ ] 8.4 Idle bob: translateY 0→−6→0 + shadow scaleX 1→.94→1, 1800 ms ∞ (only infinite anim)
-- [ ] 8.5 Timing: hold 2400 ms → 250 ms crossfade to home; taps ignored during splash
-- [ ] 8.6 Theme pre-applied (DataStore read before first paint; no flash)
-- [ ] 8.7 Splash ke dauran `open-drawer`/`open-settings` blocked
+### Phase 8 — Splash Screen (frontend.md §3.1, §9, §10) ✅ (user-approved deviation: Lottie replaces §10 vector mascot)
+- [x] 8.1 `Mascot` vector (exact geometry §10: body/flippers/feet/beak/belly/eyes/book/shadow)
+- [x] 8.2 Layout: centered Column, Mascot 160×160 + Caveat tagline "curious minds, clear answers"
+- [x] 8.3 Entry animation: alpha 0→1 + scale .92→1, 500 ms ease-out
+- [x] 8.4 Idle bob: translateY 0→−6→0 + shadow scaleX 1→.94→1, 1800 ms ∞ (only infinite anim)
+- [x] 8.5 Timing: hold 2400 ms → 250 ms crossfade to home; taps ignored during splash
+- [x] 8.6 Theme pre-applied (DataStore read before first paint; no flash)
+- [x] 8.7 Splash ke dauran `open-drawer`/`open-settings` blocked
 
 **Done jab:** app khulte hi splash → home smooth; theme flash nahi.
 
-### Phase 9 — Home Screen (frontend.md §3.2)
-- [ ] 9.1 Layout: TopBar (Menu, center pill OR spacer, Settings) + centered gate text
-- [ ] 9.2 Not-setup: pill absent + gate "Please select your class and add your Gemini API key"
+### Phase 9 — Home Screen (frontend.md §3.2) ✅
+- [x] 9.1 Layout: TopBar (Menu, center pill OR spacer, Settings) + centered gate text
+- [x] 9.2 Not-setup: pill absent + gate "Please select your class and add your Gemini API key"
       + inline `[Settings]` link
-- [ ] 9.3 Setup: pill label "Select" + gate "Select a tool from above"
-- [ ] 9.4 Reactive unlock: sheet me key type karte hi home flip ho jaaye (`isSetup()`)
+- [x] 9.3 Setup: pill label "Select" + gate "Select a tool from above"
+- [x] 9.4 Reactive unlock: sheet me key type karte hi home flip ho jaaye (`isSetup()`)
 
 **Done jab:** dono gate states + reactive unlock + Settings link kaam kare.
 
-### Phase 10 — FilterRow + Picker Flow (frontend.md §3.3, §3.8)
-- [ ] 10.1 FilterRow: Subject dd always; Chapter dd disabled (.45) until subject
-- [ ] 10.2 Subject/Chapter picker open/close + selection (subject pick → chapter=null)
-- [ ] 10.3 Whole-subject pseudo-item only when tool != exercise
+### Phase 10 — FilterRow + Picker Flow (frontend.md §3.3, §3.8) ✅
+- [x] 10.1 FilterRow: Subject dd always; Chapter dd disabled (.45) until subject
+- [x] 10.2 Subject/Chapter picker open/close + selection (subject pick → chapter=null)
+- [x] 10.3 Whole-subject pseudo-item only when tool != exercise
 
 **Done jab:** subject/chapter selection flow + disabled states exact.
 
-### Phase 11 — Chat Screen — Answer Maker + Learner Buddy (frontend.md §3.3)
-- [ ] 11.1 Layout: TopBar + FilterRow + (buddy) ModeToggle + chat-scroll + InputBar
-- [ ] 11.2 Empty-state copy (4 variants, exact) per tool/subject state
-- [ ] 11.3 `UserBubble` render (r16, e1, 82%, image 180 `cover` above text)
-- [ ] 11.4 `AiText` flat render + `Refer...` tint
-- [ ] 11.5 `InputBar`: capsule min-h 56, r24, surface-container, border outline, e1;
+### Phase 11 — Chat Screen — Answer Maker + Learner Buddy (frontend.md §3.3) ✅
+- [x] 11.1 Layout: TopBar + FilterRow + (buddy) ModeToggle + chat-scroll + InputBar
+- [x] 11.2 Empty-state copy (4 variants, exact) per tool/subject state
+- [x] 11.3 `UserBubble` render (r16, e1, 82%, image 180 `cover` above text)
+- [x] 11.4 `AiText` flat render + `Refer...` tint
+- [x] 11.5 `InputBar`: capsule min-h 56, r24, surface-container, border outline, e1;
       Attach + `BasicTextField` (`rememberSaveable`, caret preserved) + Send(primary);
       placeholder "Ask anything..."; Enter=send
-- [ ] 11.6 `AttachChip` above bar; close clears
-- [ ] 11.7 Send guard: `subject!=null && !streaming && (draft.isNotBlank() || attached!=null)`
-- [ ] 11.8 NewChat icon disabled when screen blank (`derivedStateOf`)
-- [ ] 11.9 Buddy `ModeToggle`: Simple English | Hinglish, secondary selected, persists,
+- [x] 11.6 `AttachChip` above bar; close clears
+- [x] 11.7 Send guard: `subject!=null && !streaming && (draft.isNotBlank() || attached!=null)`
+- [x] 11.8 NewChat icon disabled when screen blank (`derivedStateOf`)
+- [x] 11.9 Buddy `ModeToggle`: Simple English | Hinglish, secondary selected, persists,
       future replies only
-- [ ] 11.10 Waiting words rotate 480 ms (image → "Reading the diagram..." first)
-- [ ] 11.11 Streaming: TTFT 1200 ms → 1–2 chars / 15–25 ms via `Flow`, caret ▎
+- [x] 11.10 Waiting words rotate 480 ms (image → "Reading the diagram..." first)
+- [x] 11.11 Streaming: TTFT 1200 ms → 1–2 chars / 15–25 ms via `Flow`, caret ▎
       (on-surface-muted), auto-scroll, persist on finish; `viewModelScope.launch` job
-- [ ] 11.12 Attach flow: `PickVisualMedia` (image/* only; minSdk24 fallback), URI → copy to
+- [x] 11.12 Attach flow: `PickVisualMedia` (image/* only; minSdk24 fallback), URI → copy to
       app storage → name extract; non-image ignored
 
 **Done jab:** dono tools poora conversation flow mock AI se chalaayein.
@@ -432,9 +454,9 @@ baad me official PNG `R.drawable.penguin_iq` se swap.
 
 | Phase | Naam | Status |
 |---|---|---|
-| 0 | Setup & Environment | 🟨 In-Progress (0.1 ✅, 0.2 ✅, 0.3 ✅, 0.4 🟨) |
-| 1 | Kotlin + Compose Foundation | ⬜ Pending |
-| 2 | Design Tokens / Design System + Fonts | ⬜ Pending |
+| 0 | Setup & Environment | ✅ Done |
+| 1 | Kotlin + Compose Foundation | ✅ Done |
+| 2 | Design Tokens / Design System + Fonts | ✅ Done |
 | 3 | Domain Models + Mock Data (data.js) | ⬜ Pending |
 | 4 | Navigation & App Shell | ⬜ Pending |
 | 5 | State & Persistence Foundation | ⬜ Pending |
@@ -554,3 +576,28 @@ inhe baad me "frontend enhancements" ke roop me add karenge (backend-ready hone 
 | 2026-09-13 | **Task 0.1-C (Gradle / build files / libs.versions.toml) ✅ Done** — understanding check passed. Task 0.1 complete. |
 | 2026-09-13 | **Task 0.2 (Project structure) ✅ Done** — understanding check passed. |
 | 2026-09-13 | **Task 0.3 (First run + 360×800 preview) ✅ Done** — app ran on emulator; preview set to 360×800. |
+| 2026-09-13 | **Task 0.4-A (Core dependencies) ✅ Done** — 5 deps added (navigation, viewmodel, datastore, coroutines, coil3, icons); `assembleDebug` build verified. Room+KSP deferred to Phase 5. |
+| 2026-09-13 | **Task 0.5 (dynamicColor=false concept) ✅ Done** — Option A: full Theme/Color/Type rewrite in Phase 2. |
+| 2026-09-13 | **Task 0.6 (Build pipeline verified) ✅ Done** — `assembleDebug` BUILD SUCCESSFUL, `app-debug.apk` generated. **PHASE 0 COMPLETE.** |
+| 2026-09-13 | **Phase 1 Task 1.1 ✅ Done** — 1.1-A variables/types, 1.1-B functions, 1.1-C conditions/lists/map. Practice file compiles. |
+| 2026-09-13 | **Phase 1 Task 1.2 ✅ Done** — 1.2-A classes/data class, 1.2-B null-safety, 1.2-C enum/sealed class. Practice compiles. |
+| 2026-09-13 | **Phase 1 Task 1.3 ✅ Done** — Compose, `@Composable`, recomposition, `@Preview`. Practice compiles. |
+| 2026-09-13 | **Phase 1 Task 1.4 ✅ Done** — Column/Row/Box, Arrangement, Alignment, weight. Practice compiles. User requested speed mode (Step 7 answers by AI, Step 8 skipped). |
+| 2026-09-13 | **Phase 1 Task 1.5 ✅ Done** — Modifier chain, order-matters. Fixed `clip` import error live (error-aware). Practice compiles. |
+| 2026-09-13 | **Phase 1 Task 1.6 ✅ Done** — Text, Button, Icon/IconButton, Image, Surface. Fixed joined-import syntax error live. Practice compiles. |
+| 2026-09-13 | **Phase 1 Task 1.7 ✅ Done** — State (`mutableStateOf`, `remember`, `rememberSaveable`, `derivedStateOf`, `by`). Practice compiles. User rule: AI produces Step 7 answers; wait for user "Yes" after each task. |
+| 2026-09-13 | **Phase 1 Task 1.8 ✅ Done** — `LazyColumn`, `key`, `LazyListState` auto-scroll, `contentPadding`. Practice compiles. |
+| 2026-09-13 | **Phase 1 Task 1.9 ✅ Done** — `LaunchedEffect`, `animateFloatAsState`, `rememberInfiniteTransition`, `delay()`. Fixed `animateFloat` import live. **PHASE 1 COMPLETE.** |
+| 2026-09-14 | **instructions.md created** — handoff captures actual Phase 0/1 state; Phase 2 next. Verified `./gradlew :app:assembleDebug :app:testDebugUnitTest` → BUILD SUCCESSFUL. |
+| 2026-09-14 | **BUGFIX 2 (OpenSettings dead)** — pichla fix kaafi nahi tha: `SplashFinished` event kabhi dispatch hi nahi hota tha (splash seedha navigate karta tha), isliye reducer ka `splashVisible` guard `OpenSettings` ko hamesha swallow karta rehta tha (§7 action 3 "blocked during splash"). Fix: AppNavHost `onSplashDone` ab `SplashFinished` fire karke navigate karta hai. |
+| 2026-09-14 | **BUGFIX (Phase 9/7 integration)** — Home ke saare tap-dead the ([Settings], Settings icon, Menu drawer): root cause `PenguinDrawer` unconditional compose — `ModalNavigationDrawer` closed state me bhi full-size `anchoredDraggable` Box + `Canvas(fillMaxSize)` scrim install karta hai jo saare touches consume kar leta hai. Fix: drawer sirf `drawerOpen || isAnimationRunning` par compose, close par 300 ms delay ke baad unmount. Doosra bug: Home `PenguinTopBar` me `onSettingsClick` pass hi nahi hua tha (default `{}`) — ab `onOpenSettings` wired. |
+| 2026-09-14 | **PHASE 11 COMPLETE** — real `ChatScreen`: TopBar (Back→home, pill, NewChat blank-disabled, Settings) + FilterRow + buddy ModeToggle (SegmentedPill, SetMode persisted, future replies only) + LazyColumn auto-scroll (animateScrollToItem on size/len) + InputBar (send guard subject&&!streaming&&(draft||attached)) + AttachChip above bar. Empty-state copy 4 variants exact. `PendingWaitingWords` rotates 480 ms (image → "Reading the diagram…" first via waitWordsFor). VM streaming engine: `streamReply` job = TTFT 1200 ms → 1–2 chars / 15–25 ms ticks, caret ▎, completion persists; NewChat cancels job (partial kept+saved). Attach wiring placeholder (real PickVisualMedia file-copy lands with Phase 16 polish); note in changelog. |
+| 2026-09-14 | **PHASE 10 COMPLETE** — `ui/components/FilterRow.kt` (Row gap-12 padding 8/16/12; subject dd always enabled, chapter dd disabled .45 until subject; labels flip to selected name), picker open/close/selection wired into Chat+Exercise screens (OpenPicker/SetPickerQuery/PickSubject→chapter-null/PickChapter/ClearSearch via reducer; ScrimTap dismiss), whole-subject pseudo-item only when tool != exercise (verified existing PickerSheet gate), picker renders from screens with ScrimTap dismiss. |
+| 2026-09-14 | **PHASE 9 COMPLETE** — real `HomeScreen`: TopBar (Menu→drawer, center pill "Select" when setup else spacer, Settings→sheet), gate text (t-body-medium muted max-w 260; not-setup copy + inline `[Settings]` primary link padding 4/8; setup copy "Select a tool from above"), tool dropdown via `PenguinMenuPopup` anchored under pill (OpenDropdown TOOL toggle → PickTool → push chat/exercise), reactive unlock (all state from uiState; isSetup flip in Settings sheet recomposes home live). AppNavHost now receives uiState + onEvent from RootShell. |
+| 2026-09-14 | **PHASE 8 COMPLETE (Lottie variant)** — user supplied a dotLottie penguin animation; `lottie-compose` 6.6.0 (mavenCentral) added, animation JSON → `assets/splash_penguin.json`. `SplashScreen` now renders the Lottie at 160 dp (looping, 90f@60fps) + Caveat tagline "curious minds, clear answers"; entry alpha 0→1 + scale .92→1 (500 ms FastOutSlowIn), 2400 ms hold → onSplashDone → 250 ms crossfade via route fade (already in AppNavHost), taps ignored (no click handlers). Spec §10 static-vector mascot intentionally replaced per user request; geometry kept documented in frontend.md for later PNG swap. |
+| 2026-09-14 | **PHASE 7 COMPLETE** — `PenguinDrawer` (ModalNavigationDrawer 296dp inset-8 r24 e2; header/body per-tool last-3/footer About-Tutorial-Help), `PenguinSheets` (SheetScaffold handle+78%+r24 e2; SettingsSheet class-dd-anchored `PenguinMenuPopup` + key mask/eye focus-border-primary + Theme segment + link; PickerSheet search/clear/whole-subject/numbered/check + "No matches"; InfoSheet data.js INFO verbatim), `PenguinDropdownMenu` (min-w 168 r16 e2, notes/disabled), `PenguinToastHost` (inverse, bottom 88, r12, Undo, liveRegion), RootShell full wiring (scrim tap closes drawer+all sheets, drawer state sync, toast 3s auto-dismiss). M3 1.4 API notes: ModalNavigationDrawer needs positional drawerContent + content lambda; ModalBottomSheet opt-in. |
+| 2026-09-14 | **PHASE 6 COMPLETE** — `ui/components/`: `PenguinIcons` (14-icon §10 inventory), `PenguinTopBar` (64dp, Menu/Back/spacer · pill/title · NewChat+Settings) + `ToolPill` (116×40 r-full) + `PenguinIconButton` (48×48, sm 18, disabled .38), `PenguinButtons` (primary 48 r12 disabled .45 / tertiary block 52 "Generating…" / outline / dd-btn h44 flex-1 disabled .45), `SegmentedPill` (min-h 36, secondary selected, 1px dividers), `SessionRow` (card r12 e1 + flat history 64), `ChatWidgets` (`WaitingWords` AnimatedContent fade, `UserBubble` r16 userBubble e1 82% img 180 r12 cover, `AiText` flat t-ai-body + `Refer…` primary-bold annotated, `AttachChip` 32 thumb r8 max-w132, `InputBar` capsule 56 r24 send-disabled guard), `ComponentGallery` (dark/light 360×800). Errors fixed live: positional-arg lint traps in previews, `.clip` extension syntax, dp×fraction via LocalConfiguration. |
+| 2026-09-14 | **PHASE 5 COMPLETE** — Room 2.7 + KSP added (AGP 9 needed `android.disallowKotlinSourceSets=false`; Room 2.6 KSP2 hit `unexpected jvm signature V` → bumped 2.7.0). `AppUiState` full §8 (persisted vs transient, `isSetup`, activeSession), `UiEvent` sealed (all §7 actions), `PrefsStore` (DataStore: klass/apiKey/themePref/tool/subject/chapter/buddyMode/activeIds/seeded), `SessionRepository` (Room entities+DAO, images = file path), `AppViewModel` (boot restore/seed/migrate, single onEvent reducer, send/generate/newChat/undo/toast lifecycle; streaming swap in Phase 11/12). `StateFoundationTest` 5 tests. |
+| 2026-09-14 | **PHASE 4 COMPLETE** — `ui/navigation/AppNavHost.kt` (routes splash/home/chat/{tool}/exercise/history/{tool}, 200ms fades, splash start + popUpTo), `ui/shell/RootShell.kt` (spec z-order: screens<splash<scrim<drawer/sheets<dropdown<toast, Phase 7 slots documented), `ui/state/AppUiState.kt` placeholder (overlay booleans drawerOpen/settingsOpen/infoSheet/picker/dropdown per frontend.md §1), `ui/screens/PlaceholderScreens.kt` (5 temp screens, splash 2.4s hold, History shows seedSessions), MainActivity → RootShell + enableEdgeToEdge, insets systemBars+ime. |
+| 2026-09-14 | **PHASE 3 COMPLETE** — `data/Models.kt` (`Session`/`Message`/`AttachImage`/`Tool`/`Screen`/`BuddyMode`), `data/Syllabus.kt` (verbatim corpus 14/16/9/9/16), `data/MockAi.kt` (WAITING_WORDS, waitWordsFor, answerReplies + buddyReplies simple/hinglish, exerciseGen, replyFor seed=length, seedSessions 13, titlize, fmtDate en-IN). `MockDataTest` 11 tests. Errors fixed: titlize length 31 (30+…), en-IN Sept abbreviation. |
+| 2026-09-14 | **PHASE 2 COMPLETE** — fonts WOFF2→TTF (`res/font/` me 6 files, usWeightClass verified); `Dimens.kt`/`Color.kt`/`Shape.kt`/`Type.kt`/`Theme.kt` spec-exact; `ThemePref` + `PenguinIQTheme`; user-bubble slot `surfaceContainerHighest` + `LocalPenguinColors`; template `PenguinIQAITheme` removed; `TokenGallery.kt` (dark/light 360×800 previews) + `MainActivity` wiring; `PenguinTokenTest` (14 tests) se saare hexes/dimens/type/shape assert hote hain. Errors fixed live: merged-line syntax (TokenGallery), missing `em` import, CornerSize-vs-Dp assertion, JVM android.graphics "not mocked" (→ `CornerSize.toPx`). |

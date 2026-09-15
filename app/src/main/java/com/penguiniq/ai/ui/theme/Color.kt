@@ -2,10 +2,30 @@ package com.penguiniq.ai.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-val Purple80 = Color(0xFFD0BCFF)
-val PurpleGrey80 = Color(0xFFCCC2DC)
-val Pink80 = Color(0xFFEFB8C8)
+/*
+ * Raw palette — frontend.md §2.1. Constant across both themes; role mapping lives in Theme.kt.
+ * All neutrals share one cold-navy hue (~213°) by design.
+ */
+val PenguinBack = Color(0xFF131B22)   // --penguin-back: feathers; light-theme on-surface text; mascot body
+val BellyWhite = Color(0xFFF4F8FB)    // --belly-white: belly; dark-theme on-surface text; mascot belly/book
+val GlacierIce = Color(0xFF80D3E6)    // --glacier-ice: dark primary; send icon, links, ticks
+val GlacierDeep = Color(0xFF0B7895)   // --glacier-deep: light primary; dark inverse-primary
+val BeakOrange = Color(0xFFF7A44F)    // --beak-orange: dark secondary; selected segment; mascot beak/feet
+val BeakDeep = Color(0xFFB85C00)      // --beak-deep: light secondary
+val AuroraViolet = Color(0xFFBCA6FF)  // --aurora-violet: dark tertiary; Generate Exercise button
+val AuroraDeep = Color(0xFF6651D8)    // --aurora-deep: light tertiary
+val PolarNight = Color(0xFF0C121A)    // --polar-night: dark background; light inverse-bg
+val FeatherDark = Color(0xFF131B26)   // --feather-dark: dark surface-container (input bar, cards, rows)
+val FeatherMid = Color(0xFF1B2634)    // --feather-mid: dark surface-variant (pressed fills)
+val FlipperSlate = Color(0xFF263345)  // --flipper-slate: dark user bubble
+val SnowField = Color(0xFFEFF5F9)     // --snow-field: light background; dark inverse-bg
+val IceMist = Color(0xFFDFEAF2)       // --ice-mist: light surface-variant
+val IceFloe = Color(0xFFC9E1F0)       // --ice-floe: light user bubble
+val MistGrey = Color(0xFF97A7B8)      // --mist-grey: dark on-surface-muted
+val StoneGrey = Color(0xFF4F6579)     // --stone-grey: light on-surface-muted
 
-val Purple40 = Color(0xFF6650a4)
-val PurpleGrey40 = Color(0xFF625b71)
-val Pink40 = Color(0xFF7D5260)
+/*
+ * Scrim role colors — frontend.md §2.2 (rgba → ARGB).
+ */
+val ScrimDark = Color(0x9904080E)     // rgba(4, 8, 14, .60)
+val ScrimLight = Color(0x6B131B22)    // rgba(19, 27, 34, .42)

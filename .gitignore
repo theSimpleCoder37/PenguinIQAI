@@ -4,3 +4,5 @@ app/build/
 .kotlin/
 local.properties
 .idea/
+.fonts-venv/
+.freebuff/

@@ -1,0 +1,306 @@
+package com.penguiniq.ai.ui.components
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import coil3.compose.AsyncImage
+import com.penguiniq.ai.data.AttachImage
+import com.penguiniq.ai.ui.theme.AttachChipNameMaxWidth
+import com.penguiniq.ai.ui.theme.AttachThumbSize
+import com.penguiniq.ai.ui.theme.BubbleShape
+import com.penguiniq.ai.ui.theme.CaveatTitle
+import com.penguiniq.ai.ui.theme.E1
+import com.penguiniq.ai.ui.theme.IconSizeSm
+import com.penguiniq.ai.ui.theme.InputBarMinHeight
+import com.penguiniq.ai.ui.theme.PenguinIQTheme
+import com.penguiniq.ai.ui.theme.R_MD
+import com.penguiniq.ai.ui.theme.R_SM
+import com.penguiniq.ai.ui.theme.S2
+import com.penguiniq.ai.ui.theme.ThemePref
+import com.penguiniq.ai.ui.theme.UserBubbleMaxWidthFraction
+import com.penguiniq.ai.ui.theme.AttachedImageSize
+
+/*
+ * Chat widgets (frontend.md §5/§6 chat section; roadmap 6.9–6.12 + InputBar).
+ */
+
+/** §6.9 WaitingWords — Caveat line, AnimatedContent 480 ms fade swap (one-shot per swap). */
+@Composable
+fun WaitingWords(words: List<String>, modifier: Modifier = Modifier) {
+    // Caller (Phase 11 screen) drives rotation with LaunchedEffect(480 ms);
+    // this composable just crossfades between successive single words.
+    if (words.isEmpty()) return
+    AnimatedContent(
+        targetState = words,
+        transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(200)) },
+        label = "waiting-words",
+        modifier = modifier,
+    ) { w ->
+        Text(
+            text = w.last(),
+            style = CaveatTitle,
+            color = MaterialTheme.colorScheme.primary,
+        )
+    }
+}
+
+/**
+ * §6.10 UserBubble — right-aligned Surface(r16, userBubble, e1), padding 12/16,
+ * t-body-large, pre-wrap, max-width 82 %. Image: 180 dp, r12, margin-bottom 8,
+ * cover semantics, above text inside the same bubble.
+ */
+@Composable
+fun UserBubble(
+    text: String,
+    modifier: Modifier = Modifier,
+    image: AttachImage? = null,
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.End,
+    ) {
+        Surface(
+            shape = BubbleShape,
+            color = MaterialTheme.colorScheme.surfaceContainerHighest,
+            shadowElevation = E1,
+            modifier = Modifier.widthIn(max = maxWidthFractionDp()),
+        ) {
+            Column(Modifier.padding(12.dp)) {
+                if (image != null) {
+                    AsyncImage(
+                        model = image.uri,
+                        contentDescription = "attached image",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .padding(bottom = 8.dp)
+                            .size(AttachedImageSize)
+                            .clip(RoundedCornerShape(R_MD)),
+                    )
+                }
+                Text(
+                    text = text,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * §6.11 AiText — flat full-width Text on bg (NO Surface), t-ai-body 16/26, pre-wrap;
+ * lines matching ^Refer… are primary + bold via buildAnnotatedString.
+ */
+@Composable
+fun AiText(
+    text: String,
+    modifier: Modifier = Modifier,
+) {
+    Text(
+        text = annotateReferLines(text, MaterialTheme.colorScheme.primary),
+        style = MaterialTheme.typography.bodyLarge, // --t-ai-body maps to bodyLarge 16/26
+        color = MaterialTheme.colorScheme.onSurface,
+        modifier = modifier.fillMaxWidth(),
+    )
+}
+
+/** Refer-line styling: every line starting with "Refer" gets primary + bold. */
+internal fun annotateReferLines(text: String, primary: Color): AnnotatedString = buildAnnotatedString {
+    var index = 0
+    text.split('\n').forEachIndexed { i, line ->
+        if (i > 0) append('\n')
+        val start = index + if (i > 0) 1 else 0
+        append(line)
+        if (line.startsWith("Refer")) {
+            addStyle(
+                SpanStyle(color = primary, fontWeight = FontWeight.Bold),
+                start,
+                start + line.length,
+            )
+        }
+        index += line.length
+    }
+}
+
+/** 82 % of screen width (frontend.md §6 user bubble max-width). */
+@Composable
+private fun maxWidthFractionDp() =
+    LocalConfiguration.current.screenWidthDp.dp * UserBubbleMaxWidthFraction
+
+/**
+ * §6.12 AttachChip — 32 thumb r8, name label-small muted max-w 132 ellipsis, close 32×32.
+ */
+@Composable
+fun AttachChip(
+    image: AttachImage,
+    onRemove: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        shape = RoundedCornerShape(R_MD),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        modifier = modifier,
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(4.dp),
+        ) {
+            Box(
+                Modifier
+                    .size(AttachThumbSize)
+                    .clip(RoundedCornerShape(R_SM)),
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = image.name,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.widthIn(max = AttachChipNameMaxWidth),
+            )
+            PenguinIconButton(
+                icon = PenguinIcons.Close,
+                contentDescription = "Remove attachment",
+                onClick = onRemove,
+                small = true,
+            )
+        }
+    }
+}
+
+/**
+ * §6 InputBar capsule — min-h 56, margin 0/16, padding 4, r24, surface-container,
+ * border outline, e1: [Attach icon-btn][TextField flex][Send icon-btn].
+ */
+@Composable
+fun InputBar(
+    draft: String,
+    onDraftChange: (String) -> Unit,
+    sendEnabled: Boolean,
+    onSend: () -> Unit,
+    onAttach: () -> Unit,
+    modifier: Modifier = Modifier,
+    placeholder: String = "Ask anything…",
+) {
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        shadowElevation = E1,
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .heightIn(min = InputBarMinHeight),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(4.dp),
+        ) {
+            PenguinIconButton(
+                icon = PenguinIcons.Attach,
+                contentDescription = "Attach image",
+                onClick = onAttach,
+            )
+            BasicTextField(
+                value = draft,
+                onValueChange = onDraftChange,
+                textStyle = MaterialTheme.typography.bodyLarge.copy(
+                    color = MaterialTheme.colorScheme.onSurface,
+                ),
+                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                decorationBox = { inner ->
+                    Box {
+                        if (draft.isEmpty()) {
+                            Text(
+                                text = placeholder,
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        inner()
+                    }
+                },
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(vertical = 8.dp),
+            )
+            PenguinIconButton(
+                icon = PenguinIcons.Send,
+                contentDescription = "Send",
+                onClick = onSend,
+                enabled = sendEnabled,
+                tint = if (sendEnabled) MaterialTheme.colorScheme.primary
+                       else MaterialTheme.colorScheme.onSurface,
+            )
+        }
+    }
+}
+
+@Preview(name = "Chat widgets — Dark (360×800)", showBackground = true, widthDp = 360, heightDp = 800)
+@Composable
+private fun ChatWidgetsDarkPreview() {
+    PenguinIQTheme(themePref = ThemePref.DARK) {
+        Column(
+            verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp),
+            modifier = Modifier.padding(16.dp),
+        ) {
+            WaitingWords(listOf("Thinking…"))
+            UserBubble("Why does myopia happen?")
+            AiText("Here's the short board-exam version:\n\n1. Definition first, with correct units.\n2. Then the derivation in labelled steps.\n\nRefer Fig 4.2 in your textbook for the diagram.")
+            AttachChip(AttachImage("physics-diagram.jpg", "content://demo"), onRemove = {})
+        }
+    }
+}
+
+@Preview(name = "Chat widgets — Light (360×800)", showBackground = true, widthDp = 360, heightDp = 800)
+@Composable
+private fun ChatWidgetsLightPreview() {
+    PenguinIQTheme(themePref = ThemePref.LIGHT) {
+        Column(
+            verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp),
+            modifier = Modifier.padding(16.dp),
+        ) {
+            UserBubble("Explain Ohm's law with derivation")
+            AiText("Refer Fig 4.2 in your textbook — the labelled diagram carries 1 mark.")
+            InputBar("draft text", {}, sendEnabled = true, onSend = {}, onAttach = {})
+        }
+    }
+}

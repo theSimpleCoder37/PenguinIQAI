@@ -1,0 +1,415 @@
+package com.penguiniq.ai.ui.state
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.penguiniq.ai.data.MockAi
+import com.penguiniq.ai.data.Session
+import com.penguiniq.ai.data.Tool
+import com.penguiniq.ai.data.titlize
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+
+/*
+ * AppViewModel — ONE ViewModel, ONE StateFlow, ONE reducer (frontend.md §7/§8,
+ * roadmap 5.4/5.10). Boot: load persisted prefs → restore/migrate/reseed
+ * sessions → emit state. All mutations go through onEvent(UiEvent).
+ *
+ * Streaming (send/generate) is wired in Phase 11/12 — the reducer guards and
+ * session lifecycle already exist, with mock replies resolved synchronously.
+ */
+class AppViewModel(app: Application) : AndroidViewModel(app) {
+
+    private val prefsStore = PrefsStore(app)
+    private val repository = SessionRepository(AppDatabase.get(app))
+
+    private val _uiState = MutableStateFlow(AppUiState())
+    val uiState: StateFlow<AppUiState> = _uiState.asStateFlow()
+
+    init {
+        viewModelScope.launch { boot() }
+    }
+
+    /** §7 action 1 — Boot: restore persisted; else seed; migrate invalid values. */
+    private suspend fun boot() {
+        val prefs = prefsStore.snapshot()
+
+        // Migration rule (task 5.8): keep setup/prefs/tool/subject-valid/chapter-valid;
+        // reseed sessions with the new corpus when the db is empty (first launch
+        // or a v1→v2-style wipe).
+        val migratedSubject = prefs.subject?.takeIf { it in MockAiSyllabus }
+        val migratedChapter = prefs.chapter
+            .takeIf { PrefsStore.chapterValid(migratedSubject, it) }
+
+        if (repository.isEmpty()) {
+            repository.saveSessions(MockAi.seedSessions())
+        }
+        prefsStore.save(subject = migratedSubject, chapter = migratedChapter, seeded = true)
+
+        val sessions = currentSessions()
+        _uiState.update {
+            it.copy(
+                klass = prefs.klass,
+                apiKey = prefs.apiKey,
+                themePref = prefs.themePref,
+                tool = prefs.tool,
+                subject = migratedSubject,
+                chapter = migratedChapter,
+                buddyMode = prefs.buddyMode,
+                sessions = sessions,
+                activeId = prefs.activeIds,
+                splashVisible = true,   // SplashScreen drives the 2.4 s hold
+            )
+        }
+    }
+
+    private suspend fun currentSessions(): Map<Tool, List<Session>> =
+        repository.sessionsByTool().firstOrNull() ?: emptyMap()
+
+    private val MockAiSyllabus: Set<String>
+        get() = com.penguiniq.ai.data.Syllabus.SUBJECTS.keys
+
+    /** Task 5.1 helpers — the spec nav model; Android maps onto NavController. */
+    fun push() { /* NavController.navigate in RootShell — kept for reducer parity */ }
+    fun replaceTop() { /* popUpTo(current)+navigate — kept for reducer parity */ }
+    fun goHome() { _uiState.update { it.copy(drawerOpen = false) } }
+
+    /** §7 action 6 — pick-tool screen semantics (push/replaceTop decided by UI). */
+    fun onEvent(event: UiEvent) {
+        when (event) {
+            // --- overlays ---
+            UiEvent.OpenDrawer -> _uiState.update { it.copy(drawerOpen = true, dropdown = null) }
+            UiEvent.CloseDrawer -> _uiState.update { it.copy(drawerOpen = false) }
+            UiEvent.ScrimTap -> _uiState.update {
+                it.copy(drawerOpen = false, settingsOpen = false, infoSheet = null, picker = null)
+            }
+            UiEvent.OpenSettings -> _uiState.update {
+                if (it.splashVisible) it // blocked during splash (§7 action 3)
+                else it.copy(drawerOpen = false, settingsOpen = true)
+            }
+            is UiEvent.OpenInfo -> _uiState.update { it.copy(drawerOpen = false, infoSheet = event.kind) }
+            is UiEvent.OpenDropdown -> _uiState.update {
+                it.copy(dropdown = if (it.dropdown == event.kind) null else event.kind)
+            }
+            is UiEvent.OpenPicker -> _uiState.update { it.copy(picker = event.kind, pickerQuery = "") }
+            UiEvent.ClearSearch -> _uiState.update { it.copy(pickerQuery = "") }
+            is UiEvent.SetApiKey -> {
+                _uiState.update { it.copy(apiKey = event.key) }
+                persist(apiKey = event.key)
+            }
+            is UiEvent.SetPickerQuery -> _uiState.update { it.copy(pickerQuery = event.query) }
+
+            // --- picks (persisted) ---
+            is UiEvent.PickTool -> pickTool(event.tool)
+            is UiEvent.PickClass -> {
+                _uiState.update { it.copy(klass = event.klass, dropdown = null) }
+                persist(klass = event.klass)
+            }
+            is UiEvent.PickSubject -> {
+                _uiState.update { it.copy(subject = event.subject, chapter = null, picker = null) }
+                persist(subject = event.subject, chapter = null)
+            }
+            is UiEvent.PickChapter -> {
+                _uiState.update { it.copy(chapter = event.chapter, picker = null) }
+                persist(chapter = event.chapter)
+            }
+            UiEvent.ToggleEye -> _uiState.update { it.copy(showKey = !it.showKey) }
+            is UiEvent.SetTheme -> {
+                _uiState.update { it.copy(themePref = event.pref) }
+                persist(themePref = event.pref)
+            }
+            is UiEvent.SetMode -> {
+                _uiState.update { it.copy(buddyMode = event.mode) }
+                persist(buddyMode = event.mode)
+            }
+
+            // --- composer ---
+            is UiEvent.SetDraft -> _uiState.update { it.copy(draft = event.text) }
+            is UiEvent.Attach -> _uiState.update { it.copy(attached = event.image) }
+            UiEvent.RemoveAttach -> _uiState.update { it.copy(attached = null) }
+
+            // --- send / generate (guards + session lifecycle; streaming in Phase 11/12) ---
+            UiEvent.Send -> send()
+            UiEvent.Generate -> generate()
+
+            // --- session lifecycle ---
+            is UiEvent.Resume -> resume(event.tool, event.sessionId)
+            UiEvent.NewChat -> newChat()
+            UiEvent.ToastUndo -> undo()
+            UiEvent.DismissToast -> _uiState.update { it.copy(toast = null) }
+
+            // --- history ---
+            is UiEvent.OpenHistory -> _uiState.update { it.copy(historyTool = event.tool, drawerOpen = false) }
+            UiEvent.HistoryBack -> goHome()
+
+            // --- splash ---
+            UiEvent.SplashFinished -> _uiState.update { it.copy(splashVisible = false, splashFading = false) }
+        }
+    }
+
+    private fun pickTool(tool: Tool) {
+        _uiState.update { it.copy(tool = tool, dropdown = null) }
+        persist(tool = tool)
+        // Stack move (push/replaceTop) is applied by RootShell navigation reacting
+        // to uiState.tool — Phase 11 wires the actual screens.
+    }
+
+    /** §7 action 15 — send: guards → ensureSession → user msg → pending AI msg. */
+    private fun send() {
+        val s = _uiState.value
+        val tool = s.tool ?: return
+        if (s.streaming) return                       // guard: streaming
+        if (tool == Tool.EXERCISE) return             // send is chat-only
+        if (s.subject == null) return                 // guard: no subject
+        if (s.draft.isBlank() && s.attached == null) return  // guard: empty
+
+        val text = s.draft
+        val image = s.attached
+        _uiState.update {
+            val (sessions, activeId, title) = ensureSession(it, tool, titlize(text))
+            val userMsg = com.penguiniq.ai.data.Message(
+                role = com.penguiniq.ai.data.MessageRole.USER,
+                text = text,
+                image = image,
+            )
+            val pendingMsg = com.penguiniq.ai.data.Message(
+                role = com.penguiniq.ai.data.MessageRole.AI,
+                text = "",
+                pending = true,
+                words = MockAi.waitWordsFor(tool, hasImage = image != null),
+            )
+            val updated = sessions[tool]!!.first { sess -> sess.id == activeId[tool] }
+            val withMessages = updated.copy(messages = updated.messages + userMsg + pendingMsg)
+            val newSessions = sessions + (tool to (sessions[tool]!!.map { if (it.id == withMessages.id) withMessages else it }))
+            it.copy(
+                sessions = newSessions,
+                activeId = activeId,
+                draft = "",
+                attached = null,
+                streaming = true,
+                toast = null,
+            )
+        }
+        // §7 action 17 — streaming engine: TTFT 1200 ms (waiting words already in
+        // the pending message, rotating at 480 ms in the UI), then 1–2 chars per
+        // 15–25 ms tick. Job is cancellable = New Chat cancels (partial kept).
+        val question = text.ifBlank { image?.name ?: "image question" }
+        streamingJob?.cancel()
+        streamingJob = viewModelScope.launch { streamReply(tool, question) }
+    }
+
+    private var streamingJob: kotlinx.coroutines.Job? = null
+
+    /** §7 action 17 — deterministic mock reply, streamed char-tick by char-tick. */
+    private suspend fun streamReply(tool: Tool, question: String) {
+        val s = _uiState.value
+        val subject = s.subject ?: ""
+        val reply = MockAi.replyFor(tool, question, subject, s.chapter, s.buddyMode)
+
+        // TTFT 1200 ms — waiting words show meanwhile.
+        delay(1200)
+        if (!currentCoroutineContext().isActive) return
+
+        // First token: swap pending → text node with the first chunk + caret.
+        var emitted = 0
+        fun patch(aiText: String, caret: Boolean) {
+            _uiState.update {
+                val id = it.activeId[tool] ?: return@update it
+                val list = (it.sessions[tool] ?: emptyList()).map { sess ->
+                    if (sess.id != id) sess
+                    else sess.copy(messages = sess.messages.mapIndexed { i, m ->
+                        if (i == sess.messages.lastIndex && m.role == com.penguiniq.ai.data.MessageRole.AI)
+                            m.copy(text = aiText, pending = false, words = null)
+                        else m
+                    })
+                }
+                it.copy(sessions = it.sessions + (tool to list), streaming = caret)
+            }
+        }
+
+        while (emitted < reply.length) {
+            if (!currentCoroutineContext().isActive) return
+            val chunk = (1..2).random()
+            emitted = (emitted + chunk).coerceAtMost(reply.length)
+            patch(reply.substring(0, emitted) + "▎", caret = true)
+            delay((15..25).random().toLong())
+        }
+        // Completion: drop caret, streaming=false, save.
+        patch(reply, caret = false)
+        persistSessions()
+    }
+
+    /** §7 action 16 — generate: reuse-or-create exercise session keyed by subject+chapter. */
+    private fun generate() {
+        val s = _uiState.value
+        if (s.streaming || s.subject == null) return
+        val chapter = s.chapter
+        val subject = s.subject!!
+        val existing = (s.sessions[Tool.EXERCISE] ?: emptyList()).firstOrNull { sess ->
+            sess.subject == subject && sess.chapter == chapter
+        }
+        val session = existing ?: Session(
+            id = newSessionId(),
+            tool = Tool.EXERCISE,
+            title = "Exercise — ${chapter ?: subject}",
+            ts = System.currentTimeMillis(),
+            subject = subject,
+            chapter = chapter,
+        )
+        _uiState.update {
+            val list = it.sessions[Tool.EXERCISE] ?: emptyList()
+            it.copy(
+                sessions = it.sessions + (Tool.EXERCISE to (if (existing != null) list else list + session)),
+                activeId = it.activeId + (Tool.EXERCISE to session.id),
+                streaming = true,
+            )
+        }
+        viewModelScope.launch {
+            val reply = MockAi.exerciseGen(subject, chapter ?: subject)
+            _uiState.update {
+                val list = (it.sessions[Tool.EXERCISE] ?: emptyList()).map { sess ->
+                    if (sess.id == session.id) sess.copy(exercise = reply) else sess
+                }
+                it.copy(sessions = it.sessions + (Tool.EXERCISE to list), streaming = false)
+            }
+            persistSessions()
+        }
+    }
+
+    private fun resume(tool: Tool, sessionId: String) {
+        val s = _uiState.value
+        val session = s.sessions[tool]?.firstOrNull { it.id == sessionId } ?: return
+        _uiState.update {
+            it.copy(
+                tool = tool,
+                activeId = it.activeId + (tool to sessionId),
+                subject = session.subject,
+                chapter = session.chapter,
+                drawerOpen = false,
+            )
+        }
+        persist(tool = tool, subject = session.subject, chapter = session.chapter, activeIds = _uiState.value.activeId)
+    }
+
+    /** §7 action 18 — new-chat: cancel stream (partial kept), clear, Undo snackbar. */
+    private fun newChat() {
+        val s = _uiState.value
+        val tool = s.tool ?: return
+        val active = s.activeSession(tool) ?: return
+        streamingJob?.cancel() // cancel stream; partial text already patched is kept
+        if (s.streaming) persistSessions()
+        _uiState.update {
+            it.copy(
+                activeId = it.activeId + (tool to null),
+                draft = "",
+                attached = null,
+                streaming = false,
+                waitWords = null,
+                drawerOpen = false,
+                settingsOpen = false,
+                infoSheet = null,
+                picker = null,
+                dropdown = null,
+                toast = ToastData(
+                    text = "Chat cleared",
+                    undoPayload = UndoPayload(
+                        tool = tool,
+                        sessionId = active.id,
+                        title = active.title,
+                        subject = active.subject,
+                        chapter = active.chapter,
+                        messages = active.messages,
+                    ),
+                ),
+            )
+        }
+        persist(activeIds = _uiState.value.activeId)
+    }
+
+    /** §7 action 19 — toast-undo: restore payload, save. */
+    private fun undo() {
+        val payload = _uiState.value.toast?.undoPayload ?: return
+        _uiState.update {
+            val list = it.sessions[payload.tool] ?: emptyList()
+            val restored = Session(
+                id = payload.sessionId,
+                tool = payload.tool,
+                title = payload.title,
+                ts = System.currentTimeMillis(),
+                subject = payload.subject ?: "",
+                chapter = payload.chapter,
+                messages = payload.messages,
+            )
+            it.copy(
+                sessions = it.sessions + (payload.tool to (list + restored)),
+                activeId = it.activeId + (payload.tool to payload.sessionId),
+                toast = null,
+            )
+        }
+        persistSessions()
+    }
+
+    /** ensureSession (§7 action 15): first send creates the session row. */
+    private fun ensureSession(state: AppUiState, tool: Tool, title: String): Triple<Map<Tool, List<Session>>, Map<Tool, String?>, String> {
+        val existingId = state.activeId[tool]
+        val exists = existingId != null && (state.sessions[tool] ?: emptyList()).any { it.id == existingId }
+        return if (exists) {
+            Triple(state.sessions, state.activeId, title)
+        } else {
+            val id = newSessionId()
+            val session = Session(
+                id = id,
+                tool = tool,
+                title = title,
+                ts = System.currentTimeMillis(),
+                subject = state.subject ?: "",
+                chapter = state.chapter,
+            )
+            Triple(
+                state.sessions + (tool to ((state.sessions[tool] ?: emptyList()) + session)),
+                state.activeId + (tool to id),
+                title,
+            )
+        }
+    }
+
+    private fun newSessionId(): String =
+        "s" + java.util.UUID.randomUUID().toString().replace("-", "").take(7)
+
+    private fun persist(
+        klass: String? = null,
+        apiKey: String? = null,
+        themePref: com.penguiniq.ai.ui.theme.ThemePref? = null,
+        tool: Tool? = null,
+        subject: String? = null,
+        chapter: String? = null,
+        buddyMode: com.penguiniq.ai.data.BuddyMode? = null,
+        activeIds: Map<Tool, String?>? = null,
+    ) {
+        val s = _uiState.value
+        viewModelScope.launch {
+            prefsStore.save(
+                klass = klass ?: s.klass,
+                apiKey = apiKey ?: s.apiKey,
+                themePref = themePref ?: s.themePref,
+                tool = tool ?: s.tool,
+                subject = subject ?: s.subject,
+                chapter = chapter ?: s.chapter,
+                buddyMode = buddyMode ?: s.buddyMode,
+                activeIds = activeIds ?: s.activeId,
+            )
+        }
+    }
+
+    private fun persistSessions() {
+        val s = _uiState.value
+        viewModelScope.launch { repository.saveSessions(s.sessions.values.flatten()) }
+    }
+}

@@ -1,0 +1,220 @@
+package com.penguiniq.ai.ui.components
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import com.penguiniq.ai.data.Tool
+import com.penguiniq.ai.data.toolLabel
+import com.penguiniq.ai.ui.theme.IconButtonSize
+import com.penguiniq.ai.ui.theme.IconSize
+import com.penguiniq.ai.ui.theme.IconSizeSm
+import com.penguiniq.ai.ui.theme.PenguinIQTheme
+import com.penguiniq.ai.ui.theme.ThemePref
+import com.penguiniq.ai.ui.theme.ToolPillHeight
+import com.penguiniq.ai.ui.theme.ToolPillMinWidth
+import com.penguiniq.ai.ui.theme.TopBarHeight
+
+/*
+ * TopBar + ToolPill + IconButton variants (frontend.md §4, §5; roadmap 6.1–6.3).
+ *
+ * Geometry: height 64, horizontal padding 8, gap 4. Left: Menu | Back | 48 spacer.
+ * Center: tool pill (min-w 116, h 40, r full, border outline) | title | empty.
+ * Right: optional NewChat then Settings; else spacer. IconButtons 48×48 r-full,
+ * pressed fill = surface-variant (ripple), disabled opacity .38.
+ */
+
+/** §5 IconButton — 48×48, radius full, icon 24 (or 18 `.sm`), disabled opacity .38. */
+@Composable
+fun PenguinIconButton(
+    icon: ImageVector,
+    contentDescription: String?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    tint: androidx.compose.ui.graphics.Color? = null,
+    small: Boolean = false,
+) {
+    IconButton(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = modifier.size(IconButtonSize),
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            modifier = Modifier.size(if (small) IconSizeSm else IconSize),
+            tint = tint ?: MaterialTheme.colorScheme.onSurface,
+        )
+    }
+}
+
+/** §5 `.pill-select` — min-w 116, h 40, radius full, border outline, ArrowDropDown 18. */
+@Composable
+fun ToolPill(
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(100),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        modifier = modifier
+            .height(ToolPillHeight)
+            .widthIn(min = ToolPillMinWidth),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(horizontal = 12.dp),
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                modifier = Modifier.weight(1f),
+            )
+            Icon(
+                imageVector = PenguinIcons.DropDown,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.size(IconSizeSm),
+            )
+        }
+    }
+}
+
+/**
+ * §4 PenguinTopBar — 64 dp, padding 8, gap 4.
+ * @param center pass [TopBarCenter.ToolPill], [TopBarCenter.Title] or [TopBarCenter.None].
+ */
+enum class TopBarCenter { TOOL_PILL, TITLE, NONE }
+
+@Composable
+fun PenguinTopBar(
+    onMenuClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    leftIcon: ImageVector = PenguinIcons.Menu,
+    leftContentDescription: String = "Menu",
+    center: TopBarCenter = TopBarCenter.TOOL_PILL,
+    title: String = "",
+    tool: Tool? = null,
+    onToolPillClick: () -> Unit = {},
+    showNewChat: Boolean = false,
+    onNewChatClick: () -> Unit = {},
+    showSettings: Boolean = true,
+    onSettingsClick: () -> Unit = {},
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.background,
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .height(TopBarHeight)
+                .padding(horizontal = 8.dp),
+        ) {
+            // Left: Menu / Back / 48 dp spacer
+            if (leftIcon != PenguinIcons.Menu && leftIcon != PenguinIcons.Back) {
+                Spacer(Modifier.width(IconButtonSize))
+            } else {
+                PenguinIconButton(
+                    icon = leftIcon,
+                    contentDescription = leftContentDescription,
+                    onClick = onMenuClick,
+                )
+            }
+
+            // Center: pill | title | empty
+            Box(
+                modifier = Modifier.weight(1f),
+                contentAlignment = Alignment.Center,
+            ) {
+                when (center) {
+                    TopBarCenter.TOOL_PILL -> ToolPill(
+                        label = tool?.let { toolLabel(it.id) }.orEmpty().ifEmpty { title },
+                        onClick = onToolPillClick,
+                    )
+                    TopBarCenter.TITLE -> Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    TopBarCenter.NONE -> {}
+                }
+            }
+
+            // Right: optional NewChat then Settings; else spacer
+            if (showNewChat) {
+                PenguinIconButton(
+                    icon = PenguinIcons.NewChat,
+                    contentDescription = "New chat",
+                    onClick = onNewChatClick,
+                )
+            }
+            if (showSettings) {
+                PenguinIconButton(
+                    icon = PenguinIcons.Settings,
+                    contentDescription = "Settings",
+                    onClick = onSettingsClick,
+                )
+            } else {
+                Spacer(Modifier.width(IconButtonSize))
+            }
+        }
+    }
+}
+
+@Preview(name = "TopBar — Dark (360×800)", showBackground = true, widthDp = 360, heightDp = 800)
+@Composable
+private fun TopBarDarkPreview() {
+    PenguinIQTheme(themePref = ThemePref.DARK) {
+        PenguinTopBar(
+            onMenuClick = {},
+            center = TopBarCenter.TOOL_PILL,
+            tool = Tool.ANSWER,
+            showNewChat = true,
+        )
+    }
+}
+
+@Preview(name = "TopBar — Light (360×800)", showBackground = true, widthDp = 360, heightDp = 800)
+@Composable
+private fun TopBarLightPreview() {
+    PenguinIQTheme(themePref = ThemePref.LIGHT) {
+        PenguinTopBar(
+            onMenuClick = {},
+            leftIcon = PenguinIcons.Back,
+            leftContentDescription = "Back",
+            center = TopBarCenter.TITLE,
+            title = "History — Answer Maker (a very long title here)",
+            showSettings = false,
+        )
+    }
+}

@@ -4,44 +4,25 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.tooling.preview.Preview
-import com.penguiniq.ai.ui.theme.PenguinIQAITheme
+import androidx.navigation.compose.rememberNavController
+import com.penguiniq.ai.ui.shell.RootShell
+import com.penguiniq.ai.ui.theme.PenguinIQTheme
+import com.penguiniq.ai.ui.theme.ThemePref
 
+/*
+ * Phase 4 runtime: RootShell hosts AppNavHost (splash start destination) with
+ * edge-to-edge enabled; screens handle systemBars/ime insets themselves
+ * (roadmap 4.5). Persisted ThemePref arrives with DataStore in Phase 5.
+ */
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            PenguinIQAITheme {
-                Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
-                    Greeting(
-                        name = "Android",
-                        modifier = Modifier.padding(innerPadding)
-                    )
-                }
+            PenguinIQTheme(themePref = ThemePref.SYSTEM) {
+                RootShell(navController = rememberNavController())
             }
         }
-    }
-}
-
-@Composable
-fun Greeting(name: String, modifier: Modifier = Modifier) {
-    Text(
-        text = "Hello $name!",
-        modifier = modifier
-    )
-}
-
-@Preview(showBackground = true, widthDp = 360, heightDp = 800)
-@Composable
-fun GreetingPreview() {
-    PenguinIQAITheme {
-        Greeting("Android")
     }
 }

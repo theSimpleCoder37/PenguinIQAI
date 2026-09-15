@@ -1,0 +1,70 @@
+package com.penguiniq.ai
+
+import com.penguiniq.ai.data.BuddyMode
+import com.penguiniq.ai.data.Tool
+import com.penguiniq.ai.ui.state.AppUiState
+import com.penguiniq.ai.ui.state.PrefsStore
+import com.penguiniq.ai.ui.theme.ThemePref
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class StateFoundationTest {
+
+    // 5.9 isSetup predicate
+    @Test
+    fun isSetup_rules() {
+        assertFalse(AppUiState().isSetup)
+        assertFalse(AppUiState(klass = "11").isSetup)
+        assertFalse(AppUiState(klass = "11", apiKey = "   ").isSetup)
+        assertTrue(AppUiState(klass = "11", apiKey = "AIza..").isSetup)
+    }
+
+    // 5.2 defaults match §8 table
+    @Test
+    fun uiState_defaults() {
+        val s = AppUiState()
+        assertEquals(ThemePref.SYSTEM, s.themePref)
+        assertNull(s.tool)
+        assertNull(s.subject)
+        assertNull(s.chapter)
+        assertEquals(BuddyMode.SIMPLE, s.buddyMode)
+        assertFalse(s.showKey)      // transient, forced false on load
+        assertTrue(s.sessions.isEmpty())
+        assertTrue(s.activeId.isEmpty())
+    }
+
+    // 5.8 migration helpers
+    @Test
+    fun enumOr_falls_back_on_invalid() {
+        assertEquals(ThemePref.DARK, PrefsStore.enumOr("DARK", ThemePref.SYSTEM))
+        assertEquals(ThemePref.SYSTEM, PrefsStore.enumOr("bogus", ThemePref.SYSTEM))
+        assertEquals(ThemePref.SYSTEM, PrefsStore.enumOr(null, ThemePref.SYSTEM))
+        assertEquals(BuddyMode.HINGLISH, PrefsStore.enumOr("HINGLISH", BuddyMode.SIMPLE))
+    }
+
+    @Test
+    fun chapterValid_needs_subject_and_corpus_membership() {
+        assertTrue(PrefsStore.chapterValid("Physics", "Optics"))
+        assertFalse(PrefsStore.chapterValid("Physics", "Photosynthesis")) // Biology chapter
+        assertFalse(PrefsStore.chapterValid(null, "Optics"))
+        assertFalse(PrefsStore.chapterValid("Physics", null))
+    }
+
+    // 5.2 activeSession lookup
+    @Test
+    fun activeSession_finds_by_id() {
+        val session = com.penguiniq.ai.data.Session(
+            id = "s1", tool = Tool.ANSWER, title = "t", ts = 0L,
+            subject = "Physics", chapter = null,
+        )
+        val s = AppUiState(
+            sessions = mapOf(Tool.ANSWER to listOf(session)),
+            activeId = mapOf(Tool.ANSWER to "s1"),
+        )
+        assertEquals("t", s.activeSession(Tool.ANSWER)?.title)
+        assertNull(s.activeSession(Tool.BUDDY))
+    }
+}

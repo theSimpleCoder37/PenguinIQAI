@@ -1,0 +1,66 @@
+package com.penguiniq.ai.ui.theme
+
+import androidx.compose.ui.unit.dp
+
+/*
+ * Dimension tokens — PenguinIQ AI design system (frontend.md §2, §2.4, §12).
+ * The web prototype is a fixed 360×800 frame where 1 px == 1 dp.
+ */
+
+/** Spacing scale (CSS --s1..--s6): 4 / 8 / 12 / 16 / 24 / 32. */
+val S1 = 4.dp
+val S2 = 8.dp
+val S3 = 12.dp
+val S4 = 16.dp
+val S5 = 24.dp
+val S6 = 32.dp
+
+/** Radius tokens (CSS --r-sm..--r-full): 8 / 12 / 16 / 24 / 999. */
+val R_SM = 8.dp
+val R_MD = 12.dp
+val R_LG = 16.dp
+val R_XL = 24.dp
+val R_FULL = 999.dp
+
+/**
+ * Elevation tokens (CSS --e0/--e1/--e2):
+ * e0 = none, e1 ≈ 0 1px 2px shadow, e2 ≈ 0 4px 12px shadow.
+ */
+val E0 = 0.dp
+val E1 = 1.dp
+val E2 = 4.dp
+
+/*
+ * Component geometry — exact values from frontend.md (§2.4, §3, §4, §12 checklist).
+ */
+val TopBarHeight = 64.dp
+val IconButtonSize = 48.dp
+val IconSize = 24.dp
+val IconSizeSm = 18.dp
+
+val ToolPillHeight = 40.dp
+val ToolPillMinWidth = 116.dp
+
+val DdButtonHeight = 44.dp
+val BlockButtonHeight = 52.dp
+val SegmentedMinHeight = 36.dp
+val MenuRowMinHeight = 48.dp
+val PickerRowMinHeight = 52.dp
+val HistoryRowMinHeight = 64.dp
+
+val InputBarMinHeight = 56.dp
+val FieldBoxMinHeight = 56.dp
+
+val DrawerWidth = 296.dp
+val ToastBottomOffset = 88.dp
+val SheetMaxHeightFraction = 0.78f
+
+val UserBubbleMaxWidthFraction = 0.82f
+val AttachedImageSize = 180.dp
+val AttachThumbSize = 32.dp
+val AttachChipNameMaxWidth = 132.dp
+
+val MascotSize = 160.dp
+val GateTextMaxWidth = 260.dp
+val ChatEmptyMaxWidth = 240.dp
+val DropdownMinWidth = 168.dp
