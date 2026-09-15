@@ -64,8 +64,12 @@ data class AppUiState(
     fun activeSession(tool: Tool): Session? =
         activeId[tool]?.let { id -> sessions[tool]?.firstOrNull { it.id == id } }
 
-    /** Active session's generated exercise text (Exercise Maker pane). */
-    fun activeExercise(tool: Tool): String = activeSession(tool)?.exercise.orEmpty()
+    /** 12.4: active session ka exercise text, sirf tab jab uska subject+chapter current filters
+     *  se match kare — warna doosre chapter ka stale exercise screen par ruk jata. */
+    fun activeExercise(tool: Tool, subject: String?, chapter: String?): String {
+        val s = activeSession(tool) ?: return ""
+        return if (s.subject == subject && s.chapter == chapter) s.exercise else ""
+    }
 }
 
 /** Toast payload with optional Undo restore data (§7 action 19). */

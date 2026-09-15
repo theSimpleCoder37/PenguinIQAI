@@ -62,10 +62,13 @@ fun RootShell(
     // Reconcile: navigation hi "past splash?" ka source of truth hai.
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
-    LaunchedEffect(currentRoute) {
+    // splashVisible key mein hai: effect self-terminating hai — flag false hote hi
+    // restart hota hai, guard hit karta hai, no-op. Pathological ordering (boot() pehle
+    // complete) mein bhi deterministic re-run guarantee karta hai.
+    LaunchedEffect(currentRoute, uiState.splashVisible) {
         if (currentRoute != null &&
             currentRoute != com.penguiniq.ai.ui.navigation.Routes.SPLASH &&
-            viewModel.uiState.value.splashVisible
+            uiState.splashVisible
         ) {
             viewModel.onEvent(com.penguiniq.ai.ui.state.UiEvent.SplashFinished)
         }

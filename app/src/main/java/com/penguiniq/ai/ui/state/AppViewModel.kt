@@ -33,6 +33,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val _uiState = MutableStateFlow(AppUiState())
     val uiState: StateFlow<AppUiState> = _uiState.asStateFlow()
 
+    /** Exercise TTFT (§7 action 17 shared engine spec: 1200 ms — waiting words meanwhile). */
+    private companion object {
+        const val EXERCISE_TTFT_MS = 1200L
+    }
+
     init {
         viewModelScope.launch { boot() }
     }
@@ -76,7 +81,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 buddyMode = prefs.buddyMode,
                 sessions = sessions,
                 activeId = prefs.activeIds,
-                splashVisible = true,   // SplashScreen drives the 2.4 s hold
+                splashVisible = it.splashVisible,   // C1: re-assert mat karo — RootShell restored route se reconcile karta hai; AppUiState default (true) cold start cover karta hai
             )
         }
     }
@@ -267,16 +272,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** §7 action 16 — generate: reuse-or-create exercise session keyed by subject+chapter. */
     private fun generate() {
         val s = _uiState.value
-        if (s.streaming || s.subject == null) return
-        val chapter = s.chapter
+        // 12.3: reducer guard CTA guard ke identical (Golden Rule 5). Exercise ke liye
+        // chapter MANDATORY hai (§1: no whole-subject pseudo-item), chat se alag.
+        if (s.streaming || s.subject == null || s.chapter == null) return
+        if (s.tool != Tool.EXERCISE) return
         val subject = s.subject!!
+        val chapter = s.chapter!!
+
         val existing = (s.sessions[Tool.EXERCISE] ?: emptyList()).firstOrNull { sess ->
             sess.subject == subject && sess.chapter == chapter
         }
         val session = existing ?: Session(
             id = newSessionId(),
             tool = Tool.EXERCISE,
-            title = "Exercise — ${chapter ?: subject}",
+            title = "Exercise — $chapter",        // 12.4
             ts = System.currentTimeMillis(),
             subject = subject,
             chapter = chapter,
@@ -284,20 +293,38 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _uiState.update {
             val list = it.sessions[Tool.EXERCISE] ?: emptyList()
             it.copy(
-                sessions = it.sessions + (Tool.EXERCISE to (if (existing != null) list else list + session)),
+                sessions = it.sessions + (Tool.EXERCISE to
+                    (if (existing != null) list else list + session)),
                 activeId = it.activeId + (Tool.EXERCISE to session.id),
                 streaming = true,
             )
         }
-        viewModelScope.launch {
-            val reply = MockAi.exerciseGen(subject, chapter ?: subject)
-            _uiState.update {
-                val list = (it.sessions[Tool.EXERCISE] ?: emptyList()).map { sess ->
-                    if (sess.id == session.id) sess.copy(exercise = reply) else sess
+
+        // M1: job track karo taaki send()/NewChat use cancel kar sakein. Pehle anonymous tha →
+        // uncancellable, aur TTFT ke dauraan cancel par streaming = true hamesha atka rehta.
+        streamingJob?.cancel()
+        streamingJob = viewModelScope.launch {
+            try {
+                delay(EXERCISE_TTFT_MS)                       // 12.5: waiting words render hote hain
+                val reply = MockAi.exerciseGen(subject, chapter)
+                if (!currentCoroutineContext().isActive) return@launch
+                _uiState.update {
+                    val list = (it.sessions[Tool.EXERCISE] ?: emptyList()).map { sess ->
+                        if (sess.id == session.id) sess.copy(exercise = reply) else sess
+                    }
+                    it.copy(
+                        sessions = it.sessions + (Tool.EXERCISE to list),
+                        streaming = false,
+                    )
                 }
-                it.copy(sessions = it.sessions + (Tool.EXERCISE to list), streaming = false)
+                persistSessions()
+            } finally {
+                // H4-style cleanup: TTFT ke beech cancel hua to streaming stuck true na rahe.
+                // Normal path par isActive true → koi extra write nahi.
+                if (!currentCoroutineContext().isActive) {
+                    _uiState.update { it.copy(streaming = false) }
+                }
             }
-            persistSessions()
         }
     }
 

@@ -126,7 +126,7 @@ fun AppNavHost(
             ExerciseScreen(
                 subject = uiState.subject,
                 chapter = uiState.chapter,
-                exercise = uiState.activeExercise(Tool.EXERCISE),
+                exercise = uiState.activeExercise(Tool.EXERCISE, uiState.subject, uiState.chapter), // M3: filter-keyed
                 streaming = uiState.streaming,
                 onBack = { navController.popBackStack() },
                 onOpenPicker = { onEvent(com.penguiniq.ai.ui.state.UiEvent.OpenPicker(it)) },

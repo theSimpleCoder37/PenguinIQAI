@@ -421,7 +421,13 @@ fun ExerciseScreen(
     onGenerate: () -> Unit,
     onOpenSettings: () -> Unit, // H2
 ) {
-    Column(Modifier.fillMaxSize()) {
+    // M5: navigationBarsPadding — CTA 3-button nav ke upar bhi dikhe. statusBarsPadding
+    // NAHI (TopBar andar hi lagata hai — double-apply hota); imePadding nahi (koi input nahi).
+    Column(
+        Modifier
+            .fillMaxSize()
+            .navigationBarsPadding()
+    ) {
         PenguinTopBar(
             onMenuClick = onBack,
             leftIcon = PenguinIcons.Back,

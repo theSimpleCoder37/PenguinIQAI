@@ -116,4 +116,33 @@ class StateFoundationTest {
         assertNull(p.attached)
         assertTrue(p.messages.isEmpty())
     }
+
+    // M3: activeExercise filter-keyed hai — subject/chapter match nahi to stale text nahi.
+    @Test
+    fun activeExercise_keyed_on_subject_and_chapter() {
+        val session = com.penguiniq.ai.data.Session(
+            id = "s1", tool = Tool.EXERCISE, title = "Exercise — Optics", ts = 0L,
+            subject = "Physics", chapter = "Optics", exercise = "Q1. ...",
+        )
+        val s = AppUiState(
+            sessions = mapOf(Tool.EXERCISE to listOf(session)),
+            activeId = mapOf(Tool.EXERCISE to "s1"),
+        )
+        assertEquals("Q1. ...", s.activeExercise(Tool.EXERCISE, "Physics", "Optics"))
+        assertEquals("", s.activeExercise(Tool.EXERCISE, "Chemistry", "Optics")) // stale guard
+        assertEquals("", s.activeExercise(Tool.EXERCISE, "Physics", "Laws of Motion"))
+    }
+
+    // M3: activeId null → pane falls through to staged copy (process-death during generation).
+    @Test
+    fun activeExercise_empty_when_no_active_session() {
+        val s = AppUiState(
+            sessions = mapOf(Tool.EXERCISE to listOf(com.penguiniq.ai.data.Session(
+                id = "s1", tool = Tool.EXERCISE, title = "t", ts = 0L,
+                subject = "Physics", chapter = "Optics", exercise = "Q1",
+            ))),
+            activeId = mapOf(Tool.EXERCISE to null),
+        )
+        assertEquals("", s.activeExercise(Tool.EXERCISE, "Physics", "Optics"))
+    }
 }
