@@ -160,6 +160,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             is UiEvent.SetDraft -> _uiState.update { it.copy(draft = event.text) }
             is UiEvent.Attach -> _uiState.update { it.copy(attached = event.image) }
             UiEvent.RemoveAttach -> _uiState.update { it.copy(attached = null) }
+            UiEvent.AttachFailed -> _uiState.update {
+                // 16.1: §13 ka defensive failure handling — image copy fail hua to
+                // existing toast pattern se feedback (undoPayload null = sirf message).
+                // Web source mein bhi ye silent tha; toast surfacing ek flagged ADDITION hai.
+                it.copy(toast = ToastData(text = "Couldn't attach that image", undoPayload = null))
+            }
 
             // --- send / generate (guards + session lifecycle; streaming in Phase 11/12) ---
             UiEvent.Send -> send()

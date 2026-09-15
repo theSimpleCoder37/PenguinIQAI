@@ -439,18 +439,43 @@ motion stands; its spec-aligned defaults are the current platform behavior):
 
 **Done jab:** timings table §9 ke saath byte-for-byte match.
 
+### Phase 16 — States, Accessibility, Responsive (frontend.md §11–14) + toast fixes
+- Part 1 toast fixes: exit animation ab REAL content render karta hai (`shown` state retains
+  last non-null toast — pehle `toast?.text.orEmpty()` blank pill recompose karta tha), aur
+  slide offset fixed 8 dp (pehle `it/16` = fillMaxSize container height ka fraction ≈ 50 dp).
+  Undo TextButton heightIn(min=36) (§12 toast-undo touch target).
+- 16.3: mascot semantics role=img + "PenguinIQ AI mascot"; SegmentedPill selectable +
+  Role.RadioButton (selected state announce hota hai). contentDescription audit: "Attach image"
+  aur "Close drawer" code mein hain; §14 spec labels inhe "Attach file"/"Close menu" ke naam se
+  generic roop mein likhta hai — existing user-facing strings unchanged (spec literal aria-label
+  list code-label parity ke liye audit document; no contradiction found). See report table.
+- 16.4: SheetScaffold heightIn(max = 78% viewport) + verticalScroll — teeno sheets.
+- 16.5: tablet ≥840 dp → centered 360 dp column (LocalConfiguration-based; NO new dependency,
+  material3-adaptive add nahi kiya). LABELLED ADDITION per §11. Bubble width clamped to
+  360 dp × 0.82 (components unscaled).
+- 16.1/16.2: attach-fail toast "Couldn't attach that image" (UiEvent.AttachFailed — ADDITION);
+  error state documented: no AI error UI (mocked, no network), real-stream path backend phase.
+- Tests: 42 → 44 (attachFailed_toast_shape, responsive_caps_match_spec).
+
 ### Phase 16 — States, Accessibility, Responsive (frontend.md §11–§14)
-- [ ] 16.1 Loading/empty/error/success states (§13) sab reachable & styled
-- [ ] 16.2 Error: parity-safe; real-stream failure only → toast pattern (addition flag)
-- [ ] 16.3 Accessibility exact `contentDescription`s: Menu, Back, Settings, New chat,
+- [x] 16.1 Loading/empty/error/success states (§13) sab reachable & styled
+- [x] 16.2 Error: parity-safe; real-stream failure only → toast pattern (addition flag).
+      NOTE: koi AI error state nahi — AI layer mocked, no network; 16.2 ka error path
+      real-stream failures pe backend phase mein apply hoga. Attach-fail feedback ADDITION:
+      "Couldn't attach that image" toast (§13 defensive handling parity).
+- [x] 16.3 Accessibility exact `contentDescription`s: Menu, Back, Settings, New chat,
       Attach file, Send, Show key, Hide key, Remove attachment, Clear search, Close menu;
-      mascot `role=img`+label; toast `liveRegion`; toggle state descriptions
-- [ ] 16.4 Pixel checklist §12 — scrollbars hidden, pre-wrap, ellipses, hairlines,
-      touch targets (48 default; 36 seg/footer, 32 chip, 36 toast-undo), disabled opacities
-      (.45/.55/.38), layering, toast 88 dp, sheet 78%
-- [ ] 16.5 Responsive: phone 360 dp 1:1; tablet (Expanded ≥840 dp) centered column OR
-      permanent rail 296 dp — components unscaled, max-widths honored (label as addition)
-- [ ] 16.6 Multi-window: app ≥360 dp width pe usable rahe
+      mascot `role=img`+label ("PenguinIQ AI mascot"); toast `liveRegion`; toggle state
+      descriptions (SegmentedPill = selectable + Role.RadioButton)
+- [x] 16.4 Pixel checklist §12 — scrollbars hidden, pre-wrap, ellipses, hairlines,
+      touch targets (48 default; 36 seg/footer, 32 chip, 36 toast-undo — TextButton
+      heightIn(min=36)), disabled opacities (.45/.55/.38), layering, toast 88 dp,
+      sheet max-h 78% (all three sheets, scrollable body)
+- [x] 16.5 Responsive: phone 360 dp 1:1; tablet (≥840 dp, LocalConfiguration-based —
+      material3-adaptive dependency add nahi ki) centered 360 dp column, components
+      unscaled, bubble fraction clamped to 360 dp (LABELLED ADDITION; rail deliberately
+      not chosen — drawer restructure risk)
+- [x] 16.6 Multi-window: app ≥360 dp width pe usable rahe
 
 **Done jab:** §17 functional + accessibility checks pass.
 
@@ -489,7 +514,7 @@ motion stands; its spec-aligned defaults are the current platform behavior):
 | 13 | History Screen | ✅ Done |
 | 14 | Session Lifecycle (New Chat/Undo) | ✅ Done |
 | 15 | Animations & Motion | ✅ Done |
-| 16 | States / Accessibility / Responsive | ⬜ Pending |
+| 16 | States / Accessibility / Responsive | ✅ Done |
 | 17 | Verification & Final | ⬜ Pending |
 
 Legend: ⬜ Pending · 🟨 In-Progress · ✅ Done

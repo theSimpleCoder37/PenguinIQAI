@@ -3,6 +3,9 @@ package com.penguiniq.ai.ui.shell
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -13,7 +16,9 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import com.penguiniq.ai.ui.components.InfoSheet
@@ -109,10 +114,15 @@ fun RootShell(
         }
     }
 
-    Surface(
-        modifier = modifier.fillMaxSize(),
-        color = MaterialTheme.colorScheme.background,
-    ) {
+    // 16.5: tablet (width >= 840 dp) par content ko 360 dp column mein CENTER karte hain —
+    // frontend.md §11 option (a) "center the 360–420 dp content column". Ye ek deliberate
+    // ADDITION hai (web source mein no breakpoints). Rail variant nahi chuna — ModalNavigationDrawer
+    // restructure R1 regression history ke saath risky hai. Components unscaled rehte hain.
+    val configuration = androidx.compose.ui.platform.LocalConfiguration.current
+    val isExpanded = configuration.screenWidthDp >= 840
+
+    // Local composable lambda — phone aur tablet dono paths se render hota hai.
+    val drawerAndOverlays: @Composable () -> Unit = {
         PenguinDrawer(
             sessionsByTool = uiState.sessions,
             onOpenHistory = { tool ->
@@ -197,6 +207,29 @@ fun RootShell(
                     onDismiss = { viewModel.onEvent(UiEvent.DismissToast) },
                 )
             }
+        }
+    }
+
+    Surface(
+        modifier = modifier.fillMaxSize(),
+        color = MaterialTheme.colorScheme.background,
+    ) {
+        if (isExpanded) {
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.TopCenter,
+            ) {
+                Surface(
+                    color = MaterialTheme.colorScheme.background,
+                    modifier = Modifier
+                        .widthIn(max = 360.dp)
+                        .fillMaxSize(),
+                ) {
+                    drawerAndOverlays()
+                }
+            }
+        } else {
+            drawerAndOverlays()
         }
     }
 }

@@ -38,6 +38,7 @@ sealed class UiEvent {
     // --- composer (§7 actions 15–16, 20) ---
     data class SetDraft(val text: String) : UiEvent()
     data class Attach(val image: AttachImage) : UiEvent()
+    data object AttachFailed : UiEvent()      // 16.1: defensive copy fail — toast feedback (§13 addition)
     data object RemoveAttach : UiEvent()
     data object Send : UiEvent()              // chat tools
     data object Generate : UiEvent()          // exercise

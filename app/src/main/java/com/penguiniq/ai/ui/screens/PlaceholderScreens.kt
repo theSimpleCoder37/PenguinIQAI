@@ -49,6 +49,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.airbnb.lottie.compose.LottieAnimation
 import com.airbnb.lottie.compose.LottieCompositionSpec
@@ -163,7 +167,13 @@ fun SplashScreen(onSplashDone: () -> Unit) {
             LottieAnimation(
                 composition = lottieComposition,
                 progress = { progress },
-                modifier = Modifier.size(160.dp),
+                modifier = Modifier
+                    .size(160.dp)
+                    // 16.3: role=img + label (§14 "role=img + label on mascot").
+                    .semantics {
+                        role = Role.Image
+                        contentDescription = "PenguinIQ AI mascot"
+                    },
             )
             Spacer(Modifier.height(S4))
             Text(
@@ -268,6 +278,7 @@ fun ChatScreen(
     onOpenPicker: (com.penguiniq.ai.ui.state.PickerKind) -> Unit,
     onDraftChange: (String) -> Unit,
     onAttach: (com.penguiniq.ai.data.AttachImage) -> Unit,
+    onAttachFailed: () -> Unit, // 16.1: copy fail par toast feedback (§13 — addition)
     onRemoveAttach: () -> Unit,
     onSend: () -> Unit,
     onNewChat: () -> Unit,
@@ -291,6 +302,7 @@ fun ChatScreen(
         if (uri != null) {
             val copied = copyImageToInternal(context, uri)
             if (copied != null) onAttach(copied)
+            else onAttachFailed() // 16.1: defensive copy fail hua — spec ke toast pattern se feedback (§13 addition)
         }
     }
     // §7 action 18: new-chat disabled when screen is blank

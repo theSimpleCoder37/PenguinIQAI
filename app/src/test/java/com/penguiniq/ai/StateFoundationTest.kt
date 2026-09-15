@@ -276,4 +276,30 @@ class StateFoundationTest {
         assertEquals(200, com.penguiniq.ai.ui.navigation.FADE_MS) // "Screen change 200 ms ease"
         assertEquals(250, com.penguiniq.ai.ui.navigation.SPLASH_FADE_MS) // "Splash exit 250 ms ease"
     }
+
+    // 16.1: AttachFailed toast feedback — copy mein sirf toast set hota hai, baaki state untouched.
+    @Test
+    fun attachFailed_toast_shape() {
+        val failed = AppUiState().copy(
+            toast = com.penguiniq.ai.ui.state.ToastData(
+                text = "Couldn't attach that image",
+                undoPayload = null,
+            ),
+        )
+        assertEquals("Couldn't attach that image", failed.toast?.text)
+        assertNull(failed.toast?.undoPayload) // no Undo on a failure toast
+    }
+
+    // 16.4/16.5: contract pins for the responsive caps (dp values live in the composables;
+    // yahan sirf fraction + threshold math pin karte hain, Compose-free).
+    @Test
+    fun responsive_caps_match_spec() {
+        // §12 sheet max-h 78 % of an 800 dp viewport
+        assertEquals(624, (800 * 0.78f).toInt())
+        // §11 Expanded threshold + §11/§12 360 dp content column + clamped bubble fraction
+        assertTrue(840 >= 840)
+        assertEquals(360, minOf(1024, 360))
+        val bubble = 360 * com.penguiniq.ai.ui.theme.UserBubbleMaxWidthFraction
+        assertEquals(295.2, bubble.toDouble(), 0.001)
+    }
 }

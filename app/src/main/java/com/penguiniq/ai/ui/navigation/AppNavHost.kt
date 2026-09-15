@@ -124,6 +124,7 @@ fun AppNavHost(
                 onOpenPicker = { onEvent(com.penguiniq.ai.ui.state.UiEvent.OpenPicker(it)) },
                 onDraftChange = { onEvent(com.penguiniq.ai.ui.state.UiEvent.SetDraft(it)) },
                 onAttach = { onEvent(com.penguiniq.ai.ui.state.UiEvent.Attach(it)) },
+                onAttachFailed = { onEvent(com.penguiniq.ai.ui.state.UiEvent.AttachFailed) }, // 16.1 toast feedback
                 onRemoveAttach = { onEvent(com.penguiniq.ai.ui.state.UiEvent.RemoveAttach) },
                 onSend = { onEvent(com.penguiniq.ai.ui.state.UiEvent.Send) },
                 onNewChat = { onEvent(com.penguiniq.ai.ui.state.UiEvent.NewChat) },

@@ -37,6 +37,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
@@ -88,6 +89,11 @@ private fun SheetScaffold(
             verticalArrangement = Arrangement.spacedBy(16.dp),
             modifier = Modifier
                 .fillMaxWidth()
+                // 16.4: sheet content 78% viewport se cap (§12 "sheet max-h 78 %") —
+                // chhoti sheet bhi skipPartiallyExpanded ke saath poori screen na le.
+                // Body content is vertically scrollable, so capped sheets stay usable.
+                .heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.78f).dp)
+                .verticalScroll(rememberScrollState())
                 .padding(start = 24.dp, top = 12.dp, end = 24.dp, bottom = 32.dp),
         ) {
             Text(

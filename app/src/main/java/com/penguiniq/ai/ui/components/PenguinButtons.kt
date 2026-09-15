@@ -2,7 +2,7 @@ package com.penguiniq.ai.ui.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -204,7 +204,14 @@ fun SegmentedPill(
                             color = if (selected) MaterialTheme.colorScheme.secondary else Color.Transparent,
                             shape = RoundedCornerShape(100),
                         )
-                        .clickable(role = Role.Button) { onSelect(i) },
+                        // 16.3: selectable + Role.RadioButton — screen reader ko SELECTED state
+                        // announce hota hai (§14 "state descriptions for toggles"); plain clickable
+                        // sirf "button" bolta tha, selected/unselected nahi.
+                        .selectable(
+                            selected = selected,
+                            role = Role.RadioButton,
+                            onClick = { onSelect(i) },
+                        ),
                 ) {
                     Text(
                         text = option,

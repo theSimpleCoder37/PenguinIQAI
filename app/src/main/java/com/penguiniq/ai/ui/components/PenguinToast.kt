@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -17,8 +18,14 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -34,7 +41,14 @@ import com.penguiniq.ai.ui.state.ToastData
  * ease, Snackbar enter"). AnimatedVisibility owns the toast lifecycle, so an
  * early Undo (dismiss) also exits cleanly instead of vanishing. Auto-dismiss
  * timing (3000 ms) is still driven by RootShell's LaunchedEffect.
+ *
+ * Fix: `shown` retains the last non-null toast so the EXIT animation renders
+ * real content — reading `toast?.text` directly recomposed to an empty pill
+ * the instant `toast` flipped to null. Slide offset is a fixed 8 dp (not a
+ * fraction of the fillMaxSize container height, which made it ~50 dp).
  */
+private const val TOAST_MS = 250
+
 @Composable
 fun PenguinToastHost(
     toast: ToastData?,
@@ -42,48 +56,53 @@ fun PenguinToastHost(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    AnimatedVisibility(
-        visible = toast != null,
-        enter = fadeIn(tween(250)) + slideInVertically(
-            animationSpec = tween(250),
-            initialOffsetY = { it / 16 }, // ~8 dp at the 48 dp min-h toast height
-        ),
-        exit = fadeOut(tween(250)) + slideOutVertically(
-            animationSpec = tween(250),
-            targetOffsetY = { it / 16 },
-        ),
+    Box(
         modifier = modifier.fillMaxSize(),
+        contentAlignment = Alignment.BottomCenter,
     ) {
-        Box(
-            modifier = Modifier.fillMaxSize(),
-            contentAlignment = Alignment.BottomCenter,
+        // Retain the last non-null toast so the EXIT animation renders REAL content. Without this
+        // the content recomposes to an empty pill the instant `toast` flips to null.
+        var shown by remember { mutableStateOf(toast) }
+        LaunchedEffect(toast) { if (toast != null) shown = toast }
+
+        val slidePx = with(LocalDensity.current) { 8.dp.roundToPx() }
+
+        AnimatedVisibility(
+            visible = toast != null,
+            enter = fadeIn(tween(TOAST_MS)) + slideInVertically(tween(TOAST_MS)) { slidePx },
+            exit = fadeOut(tween(TOAST_MS)) + slideOutVertically(tween(TOAST_MS)) { slidePx },
         ) {
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.inverseSurface,
-                shadowElevation = com.penguiniq.ai.ui.theme.E2,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 16.dp, end = 16.dp, bottom = 88.dp)
-                    .semantics { liveRegion = LiveRegionMode.Polite },
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(start = 16.dp, top = 4.dp, end = 8.dp, bottom = 4.dp),
+            shown?.let { data ->
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.inverseSurface,
+                    shadowElevation = com.penguiniq.ai.ui.theme.E2,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 16.dp, bottom = 88.dp)
+                        .semantics { liveRegion = LiveRegionMode.Polite },
                 ) {
-                    Text(
-                        text = toast?.text.orEmpty(),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.inverseOnSurface,
-                        modifier = Modifier.weight(1f),
-                    )
-                    if (toast?.undoPayload != null) {
-                        TextButton(onClick = onUndo) {
-                            Text(
-                                text = "Undo",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.inversePrimary,
-                            )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(start = 16.dp, top = 4.dp, end = 8.dp, bottom = 4.dp),
+                    ) {
+                        Text(
+                            text = data.text,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.inverseOnSurface,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (data.undoPayload != null) {
+                            TextButton(
+                                onClick = onUndo,
+                                modifier = Modifier.heightIn(min = 36.dp), // 16.4 touch target
+                            ) {
+                                Text(
+                                    text = "Undo",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.inversePrimary,
+                                )
+                            }
                         }
                     }
                 }
