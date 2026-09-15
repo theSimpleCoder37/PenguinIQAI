@@ -84,8 +84,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** §7 action 6 — pick-tool screen semantics (push/replaceTop decided by UI). */
     fun onEvent(event: UiEvent) {
         when (event) {
-            // --- overlays ---
-            UiEvent.OpenDrawer -> _uiState.update { it.copy(drawerOpen = true, dropdown = null) }
+            // --- overlays (R3: all overlay-OPEN events blocked during splash, §7 action 3) ---
+            UiEvent.OpenDrawer -> _uiState.update {
+                if (it.splashVisible) it else it.copy(drawerOpen = true, dropdown = null)
+            }
             UiEvent.CloseDrawer -> _uiState.update { it.copy(drawerOpen = false) }
             UiEvent.ScrimTap -> _uiState.update {
                 it.copy(drawerOpen = false, settingsOpen = false, infoSheet = null, picker = null, dropdown = null)
@@ -94,11 +96,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 if (it.splashVisible) it // blocked during splash (§7 action 3)
                 else it.copy(drawerOpen = false, settingsOpen = true, dropdown = null)
             }
-            is UiEvent.OpenInfo -> _uiState.update { it.copy(drawerOpen = false, infoSheet = event.kind) }
-            is UiEvent.OpenDropdown -> _uiState.update {
-                it.copy(dropdown = if (it.dropdown == event.kind) null else event.kind)
+            is UiEvent.OpenInfo -> _uiState.update {
+                if (it.splashVisible) it else it.copy(drawerOpen = false, infoSheet = event.kind)
             }
-            is UiEvent.OpenPicker -> _uiState.update { it.copy(picker = event.kind, pickerQuery = "") }
+            is UiEvent.OpenDropdown -> _uiState.update {
+                if (it.splashVisible) it
+                else it.copy(dropdown = if (it.dropdown == event.kind) null else event.kind)
+            }
+            is UiEvent.OpenPicker -> _uiState.update {
+                if (it.splashVisible) it else it.copy(picker = event.kind, pickerQuery = "")
+            }
             UiEvent.ClearSearch -> _uiState.update { it.copy(pickerQuery = "") }
             is UiEvent.SetApiKey -> {
                 _uiState.update { it.copy(apiKey = event.key) }

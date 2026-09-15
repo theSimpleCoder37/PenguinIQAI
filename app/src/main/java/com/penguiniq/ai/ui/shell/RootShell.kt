@@ -28,20 +28,21 @@ import kotlinx.coroutines.delay
 
 /*
  * RootShell — overlay stacking + wiring (frontend.md §1, §3.6–3.11; roadmap
- * 4.3, 7.7). Box children paint bottom→top, mirroring the spec z-order:
+ * 4.3, 7.7). The z-order inside the content Box:
  *
- *   screens (z 0) < splash < drawer/sheets (z 50) < dropdown (z 60) < toast (z 70)
+ *   screens (z 0) < sheets (z 50) < toast (z 70)
  *
- * FIXES (F2/F3/F11/F12/F8):
- *  - NO custom scrim Box. M3 ModalNavigationDrawer + ModalBottomSheet render
- *    their own scrim using MaterialTheme.colorScheme.scrim (the design token).
- *    A second hand-rolled scrim caused double-darkening + instant fade and
- *    stuck around after swipe-close (one-way drawer sync).
- *  - Drawer sync is TWO-WAY: uiState → drawerState (programmatic) and
- *    drawerState → uiState (swipe gestures, via snapshotFlow on targetValue).
- *  - Drawer stays composed (M3 handles closed-state hit testing; its closed
- *    gesture layer does not consume taps).
- *  - ScrimTap closes the dropdown too; Back closes the top-most overlay.
+ * REGRESSION FIX (R1): app content now lives INSIDE ModalNavigationDrawer's
+ * content slot — the M3-intended pattern. Previously the drawer was composed
+ * as a floating sibling AFTER AppNavHost, putting its full-screen
+ * anchoredDraggable gesture layer ABOVE every screen; whenever
+ * startDragImmediately (= isAnimationRunning) was true it consumed DOWN
+ * events in the Initial pass and killed all taps (settings/menu dead, drawer
+ * swipe-only). As a parent, the gesture layer sits behind its children and
+ * only claims drag gestures after touch-slop.
+ *
+ * R2: drawer gestures are disabled during splash (no swipe-to-open there).
+ * R3: the reducer itself guards all overlay-open events during splash.
  */
 @Composable
 fun RootShell(
@@ -91,67 +92,70 @@ fun RootShell(
         modifier = modifier.fillMaxSize(),
         color = MaterialTheme.colorScheme.background,
     ) {
-        Box(modifier = Modifier.fillMaxSize()) {
-            // z 0 — screen layer (splash is the start destination)
-            AppNavHost(
-                navController = navController,
-                uiState = uiState,
-                onEvent = viewModel::onEvent,
-            )
+        PenguinDrawer(
+            sessionsByTool = uiState.sessions,
+            onOpenHistory = { viewModel.onEvent(UiEvent.OpenHistory(it)) },
+            onResume = { tool, id -> viewModel.onEvent(UiEvent.Resume(tool, id)) },
+            onOpenInfo = { viewModel.onEvent(UiEvent.OpenInfo(it)) },
+            onClose = { viewModel.onEvent(UiEvent.CloseDrawer) },
+            drawerState = drawerState,
+            gesturesEnabled = !uiState.splashVisible, // R2: no swipe-to-open during splash
+        ) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                // z 0 — screen layer (splash is the start destination)
+                AppNavHost(
+                    navController = navController,
+                    uiState = uiState,
+                    onEvent = viewModel::onEvent,
+                )
 
-            // z 50 — drawer / sheets. M3 renders its own token-based scrim.
-            PenguinDrawer(
-                sessionsByTool = uiState.sessions,
-                onOpenHistory = { viewModel.onEvent(UiEvent.OpenHistory(it)) },
-                onResume = { tool, id -> viewModel.onEvent(UiEvent.Resume(tool, id)) },
-                onOpenInfo = { viewModel.onEvent(UiEvent.OpenInfo(it)) },
-                onClose = { viewModel.onEvent(UiEvent.CloseDrawer) },
-                drawerState = drawerState,
-            )
+                // z 50 — sheets (drawer is our parent now; its scrim is handled
+                // by M3 itself). ModalBottomSheet renders in its own dialog
+                // window, so nesting here does not affect its z-order.
+                if (uiState.settingsOpen) {
+                    SettingsSheet(
+                        klass = uiState.klass,
+                        apiKey = uiState.apiKey,
+                        themePref = uiState.themePref,
+                        showKey = uiState.showKey,
+                        onDismiss = { viewModel.onEvent(UiEvent.ScrimTap) },
+                        onPickClass = { viewModel.onEvent(UiEvent.PickClass(it)) },
+                        onApiKeyChange = { viewModel.onEvent(UiEvent.SetApiKey(it)) },
+                        onToggleEye = { viewModel.onEvent(UiEvent.ToggleEye) },
+                        onThemeChange = { viewModel.onEvent(UiEvent.SetTheme(it)) },
+                        onOpenClassMenu = { viewModel.onEvent(UiEvent.OpenDropdown(DropdownKind.CLASS)) },
+                        classMenuOpen = uiState.dropdown == DropdownKind.CLASS,
+                    )
+                }
 
-            if (uiState.settingsOpen) {
-                SettingsSheet(
-                    klass = uiState.klass,
-                    apiKey = uiState.apiKey,
-                    themePref = uiState.themePref,
-                    showKey = uiState.showKey,
-                    onDismiss = { viewModel.onEvent(UiEvent.ScrimTap) },
-                    onPickClass = { viewModel.onEvent(UiEvent.PickClass(it)) },
-                    onApiKeyChange = { viewModel.onEvent(UiEvent.SetApiKey(it)) },
-                    onToggleEye = { viewModel.onEvent(UiEvent.ToggleEye) },
-                    onThemeChange = { viewModel.onEvent(UiEvent.SetTheme(it)) },
-                    onOpenClassMenu = { viewModel.onEvent(UiEvent.OpenDropdown(DropdownKind.CLASS)) },
-                    classMenuOpen = uiState.dropdown == DropdownKind.CLASS,
+                // Picker is owned exclusively by RootShell (F10) — screens no
+                // longer render their own duplicate sheet.
+                uiState.picker?.let { kind ->
+                    PickerSheet(
+                        kind = kind,
+                        query = uiState.pickerQuery,
+                        tool = uiState.tool,
+                        subject = uiState.subject,
+                        chapter = uiState.chapter,
+                        onDismiss = { viewModel.onEvent(UiEvent.ScrimTap) },
+                        onQueryChange = { viewModel.onEvent(UiEvent.SetPickerQuery(it)) },
+                        onPickSubject = { viewModel.onEvent(UiEvent.PickSubject(it)) },
+                        onPickChapter = { viewModel.onEvent(UiEvent.PickChapter(it)) },
+                        onClearSearch = { viewModel.onEvent(UiEvent.ClearSearch) },
+                    )
+                }
+
+                uiState.infoSheet?.let { kind ->
+                    InfoSheet(kind = kind, onDismiss = { viewModel.onEvent(UiEvent.ScrimTap) })
+                }
+
+                // z 70 — toast host
+                PenguinToastHost(
+                    toast = uiState.toast,
+                    onUndo = { viewModel.onEvent(UiEvent.ToastUndo) },
+                    onDismiss = { viewModel.onEvent(UiEvent.DismissToast) },
                 )
             }
-
-            // Picker is owned exclusively by RootShell (F10) — screens no longer
-            // render their own duplicate sheet.
-            uiState.picker?.let { kind ->
-                PickerSheet(
-                    kind = kind,
-                    query = uiState.pickerQuery,
-                    tool = uiState.tool,
-                    subject = uiState.subject,
-                    chapter = uiState.chapter,
-                    onDismiss = { viewModel.onEvent(UiEvent.ScrimTap) },
-                    onQueryChange = { viewModel.onEvent(UiEvent.SetPickerQuery(it)) },
-                    onPickSubject = { viewModel.onEvent(UiEvent.PickSubject(it)) },
-                    onPickChapter = { viewModel.onEvent(UiEvent.PickChapter(it)) },
-                    onClearSearch = { viewModel.onEvent(UiEvent.ClearSearch) },
-                )
-            }
-
-            uiState.infoSheet?.let { kind ->
-                InfoSheet(kind = kind, onDismiss = { viewModel.onEvent(UiEvent.ScrimTap) })
-            }
-
-            // z 70 — toast host
-            PenguinToastHost(
-                toast = uiState.toast,
-                onUndo = { viewModel.onEvent(UiEvent.ToastUndo) },
-                onDismiss = { viewModel.onEvent(UiEvent.DismissToast) },
-            )
         }
     }
 }

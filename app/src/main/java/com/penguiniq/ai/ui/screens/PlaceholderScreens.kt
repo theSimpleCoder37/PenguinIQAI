@@ -426,6 +426,15 @@ fun ExerciseScreen(
             center = TopBarCenter.TOOL_PILL,
             tool = Tool.EXERCISE,
         )
+        // R4: FilterRow was accidentally deleted with the duplicate-PickerSheet
+        // cleanup (F10) — without it subject/chapter are unpickable here and the
+        // Generate CTA stays permanently disabled.
+        FilterRow(
+            subject = subject,
+            chapter = chapter,
+            onOpenSubjectPicker = { onOpenPicker(com.penguiniq.ai.ui.state.PickerKind.SUBJECT) },
+            onOpenChapterPicker = { onOpenPicker(com.penguiniq.ai.ui.state.PickerKind.CHAPTER) },
+        )
         Column(
             modifier = Modifier
                 .weight(1f)

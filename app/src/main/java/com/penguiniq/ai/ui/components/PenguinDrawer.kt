@@ -56,7 +56,9 @@ fun PenguinDrawer(
     onOpenInfo: (InfoSheetKind) -> Unit,
     onClose: () -> Unit,
     drawerState: androidx.compose.material3.DrawerState,
+    gesturesEnabled: Boolean = true,
     modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
 ) {
     ModalNavigationDrawer(
         drawerContent = {
@@ -81,8 +83,12 @@ fun PenguinDrawer(
             }
         },
         drawerState = drawerState,
+        gesturesEnabled = gesturesEnabled,
+        scrimColor = MaterialTheme.colorScheme.scrim,
         modifier = modifier,
-    ) { /* app content lives in the NavHost above — shell only hosts overlays */ }
+    ) {
+        content()
+    }
 }
 
 @Composable
