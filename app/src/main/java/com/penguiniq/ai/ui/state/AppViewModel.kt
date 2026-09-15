@@ -51,7 +51,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (repository.isEmpty()) {
             repository.saveSessions(MockAi.seedSessions())
         }
-        prefsStore.save(subject = migratedSubject, chapter = migratedChapter, seeded = true)
+        // H1: boot migration bhi full snapshot — null chapter = removal, baaki prefs unchanged.
+        prefsStore.saveSnapshot(
+            klass = prefs.klass,
+            apiKey = prefs.apiKey,
+            themePref = prefs.themePref,
+            tool = prefs.tool,
+            subject = migratedSubject,
+            chapter = migratedChapter,
+            buddyMode = prefs.buddyMode,
+            activeIds = prefs.activeIds,
+            seeded = true,
+        )
 
         val sessions = currentSessions()
         _uiState.update {
@@ -109,7 +120,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             UiEvent.ClearSearch -> _uiState.update { it.copy(pickerQuery = "") }
             is UiEvent.SetApiKey -> {
                 _uiState.update { it.copy(apiKey = event.key) }
-                persist(apiKey = event.key)
+                persist()
             }
             is UiEvent.SetPickerQuery -> _uiState.update { it.copy(pickerQuery = event.query) }
 
@@ -117,24 +128,24 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             is UiEvent.PickTool -> pickTool(event.tool)
             is UiEvent.PickClass -> {
                 _uiState.update { it.copy(klass = event.klass, dropdown = null) }
-                persist(klass = event.klass)
+                persist()
             }
             is UiEvent.PickSubject -> {
                 _uiState.update { it.copy(subject = event.subject, chapter = null, picker = null) }
-                persist(subject = event.subject, chapter = null)
+                persist() // H1: update already set chapter = null; snapshot writes the REMOVAL
             }
             is UiEvent.PickChapter -> {
                 _uiState.update { it.copy(chapter = event.chapter, picker = null) }
-                persist(chapter = event.chapter)
+                persist()
             }
             UiEvent.ToggleEye -> _uiState.update { it.copy(showKey = !it.showKey) }
             is UiEvent.SetTheme -> {
                 _uiState.update { it.copy(themePref = event.pref) }
-                persist(themePref = event.pref)
+                persist()
             }
             is UiEvent.SetMode -> {
                 _uiState.update { it.copy(buddyMode = event.mode) }
-                persist(buddyMode = event.mode)
+                persist()
             }
 
             // --- composer ---
@@ -163,7 +174,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun pickTool(tool: Tool) {
         _uiState.update { it.copy(tool = tool, dropdown = null, draft = "", attached = null) } // E11: draft doesn't carry across tools
-        persist(tool = tool)
+        persist()
         // Stack move (push/replaceTop) is applied by RootShell navigation reacting
         // to uiState.tool — Phase 11 wires the actual screens.
     }
@@ -302,7 +313,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 drawerOpen = false,
             )
         }
-        persist(tool = tool, subject = session.subject, chapter = session.chapter, activeIds = _uiState.value.activeId)
+        persist()
     }
 
     /** §7 action 18 — new-chat: cancel stream (partial kept), clear, Undo snackbar. */
@@ -311,9 +322,22 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val tool = s.tool ?: return
         val active = s.activeSession(tool) ?: return
         streamingJob?.cancel() // cancel stream; partial text already patched is kept
-        if (s.streaming) persistSessions()
+
+        // H4 / ROADMAP 14.1: TTFT ke andar cancel hua to empty pending AI row
+        // reh jati — Undo ke baad waiting-words hamesha ke liye spin karti.
+        // Trailing empty-pending rows drop karo; agar pehla token aa chuka tha
+        // (text non-empty, pending=false) to partial text kept rehta hai.
+        val cleaned = active.messages.dropLastWhile {
+            it.role == com.penguiniq.ai.data.MessageRole.AI && it.text.isEmpty() && it.pending
+        }
+        val cleanedActive = active.copy(messages = cleaned)
+        val list = (s.sessions[tool] ?: emptyList()).map {
+            if (it.id == cleanedActive.id) cleanedActive else it
+        }
+
         _uiState.update {
             it.copy(
+                sessions = it.sessions + (tool to list),
                 activeId = it.activeId + (tool to null),
                 draft = "",
                 attached = null,
@@ -328,16 +352,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     text = "Chat cleared",
                     undoPayload = UndoPayload(
                         tool = tool,
-                        sessionId = active.id,
-                        title = active.title,
-                        subject = active.subject,
-                        chapter = active.chapter,
-                        messages = active.messages,
+                        sessionId = cleanedActive.id,
+                        title = cleanedActive.title,
+                        ts = cleanedActive.ts, // H3: original ts — restore position nahi badalni
+                        subject = cleanedActive.subject,
+                        chapter = cleanedActive.chapter,
+                        messages = cleaned,
+                        draft = s.draft,       // pre-clear values (s top par captured)
+                        attached = s.attached,
                     ),
                 ),
             )
         }
-        persist(activeIds = _uiState.value.activeId)
+        persistSessions() // H4: cleaned session (partial-keep AND empty-drop) Room mein
+        persist()         // H1: activeId = null ab DataStore mein bhi removal ke roop mein
     }
 
     /** §7 action 19 — toast-undo: restore payload, save. */
@@ -349,14 +377,24 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 id = payload.sessionId,
                 tool = payload.tool,
                 title = payload.title,
-                ts = System.currentTimeMillis(),
+                ts = payload.ts, // H3: original ts, "now" re-stamp nahi — row position stable
                 subject = payload.subject ?: "",
                 chapter = payload.chapter,
                 messages = payload.messages,
             )
+            // H3: newChat() session ko list se REMOVE nahi karta tha, to wahi id
+            // wapas append karne se duplicate banta tha. Merge karo: existing id
+            // replace, warna append (purana behavior jisme session sach mein gayab tha).
+            val merged = if (list.any { sess -> sess.id == payload.sessionId }) {
+                list.map { sess -> if (sess.id == payload.sessionId) restored else sess }
+            } else {
+                list + restored
+            }
             it.copy(
-                sessions = it.sessions + (payload.tool to (list + restored)),
+                sessions = it.sessions + (payload.tool to merged),
                 activeId = it.activeId + (payload.tool to payload.sessionId),
+                draft = payload.draft, // H3/14.3: composer bhi exact restore
+                attached = payload.attached,
                 toast = null,
             )
         }
@@ -390,27 +428,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private fun newSessionId(): String =
         "s" + java.util.UUID.randomUUID().toString().replace("-", "").take(7)
 
-    private fun persist(
-        klass: String? = null,
-        apiKey: String? = null,
-        themePref: com.penguiniq.ai.ui.theme.ThemePref? = null,
-        tool: Tool? = null,
-        subject: String? = null,
-        chapter: String? = null,
-        buddyMode: com.penguiniq.ai.data.BuddyMode? = null,
-        activeIds: Map<Tool, String?>? = null,
-    ) {
+    /** H1: full-snapshot writer — har persist() poori state likhta hai, null = key removal. */
+    private fun persist() {
         val s = _uiState.value
         viewModelScope.launch {
-            prefsStore.save(
-                klass = klass ?: s.klass,
-                apiKey = apiKey ?: s.apiKey,
-                themePref = themePref ?: s.themePref,
-                tool = tool ?: s.tool,
-                subject = subject ?: s.subject,
-                chapter = chapter ?: s.chapter,
-                buddyMode = buddyMode ?: s.buddyMode,
-                activeIds = activeIds ?: s.activeId,
+            prefsStore.saveSnapshot(
+                klass = s.klass,
+                apiKey = s.apiKey,
+                themePref = s.themePref,
+                tool = s.tool,
+                subject = s.subject,
+                chapter = s.chapter,
+                buddyMode = s.buddyMode,
+                activeIds = s.activeId,
             )
         }
     }

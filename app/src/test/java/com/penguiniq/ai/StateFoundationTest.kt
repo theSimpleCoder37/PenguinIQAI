@@ -85,4 +85,35 @@ class StateFoundationTest {
         // the state contract they rely on: fresh state starts splash-blocked and
         // SplashFinished clears it.
     }
+
+    // H3: New Chat activeId[tool] = null karta hai — activeSession phir null hona chahiye,
+    // chahe session list mein abhi bhi ho (undo merge ka base case).
+    @Test
+    fun activeSession_null_once_activeId_cleared() {
+        val session = com.penguiniq.ai.data.Session(
+            id = "s1", tool = Tool.ANSWER, title = "t", ts = 0L,
+            subject = "Physics", chapter = null,
+        )
+        val s = AppUiState(
+            sessions = mapOf(Tool.ANSWER to listOf(session)),
+            activeId = mapOf(Tool.ANSWER to null),
+        )
+        assertNull(s.activeSession(Tool.ANSWER))
+    }
+
+    // H3: UndoPayload defaults — ts positive, composer fields empty.
+    @Test
+    fun undoPayload_defaults() {
+        val p = com.penguiniq.ai.ui.state.UndoPayload(
+            tool = Tool.ANSWER,
+            sessionId = "s1",
+            title = "t",
+            subject = "Physics",
+            chapter = null,
+        )
+        assertTrue(p.ts > 0)
+        assertEquals("", p.draft)
+        assertNull(p.attached)
+        assertTrue(p.messages.isEmpty())
+    }
 }

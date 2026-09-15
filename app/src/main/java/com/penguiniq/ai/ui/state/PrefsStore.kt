@@ -69,30 +69,37 @@ class PrefsStore(private val context: Context) {
 
     suspend fun snapshot(): PersistedPrefs = prefs.first()
 
-    suspend fun save(
-        klass: String? = null,
-        apiKey: String? = null,
-        themePref: ThemePref? = null,
-        tool: Tool? = null,
-        subject: String? = null,
-        chapter: String? = null,
-        buddyMode: BuddyMode? = null,
-        activeIds: Map<Tool, String?>? = null,
+    suspend fun saveSnapshot(
+        klass: String?,
+        apiKey: String,
+        themePref: ThemePref,
+        tool: Tool?,
+        subject: String?,
+        chapter: String?,
+        buddyMode: BuddyMode,
+        activeIds: Map<Tool, String?>,
         seeded: Boolean? = null,
     ) {
         context.dataStore.edit { p ->
-            klass?.let { p[Keys.KLASS] = it }
-            apiKey?.let { p[Keys.API_KEY] = it }
-            themePref?.let { p[Keys.THEME] = it.name }
-            tool?.let { p[Keys.TOOL] = it.id }
-            subject?.let { p[Keys.SUBJECT] = it }
-            chapter?.let { p[Keys.CHAPTER] = it }
-            buddyMode?.let { p[Keys.BUDDY_MODE] = it.name }
-            activeIds?.let {
-                p[Keys.ACTIVE_IDS] = it.entries.map { (t, id) -> "${t.id}:${id ?: ""}" }.toSet()
-            }
+            putOrRemove(p, Keys.KLASS, klass)
+            p[Keys.API_KEY] = apiKey
+            p[Keys.THEME] = themePref.name
+            putOrRemove(p, Keys.TOOL, tool?.id)
+            putOrRemove(p, Keys.SUBJECT, subject)
+            putOrRemove(p, Keys.CHAPTER, chapter) // H1: null = key REMOVE, purani chapter clear
+            p[Keys.BUDDY_MODE] = buddyMode.name
+            p[Keys.ACTIVE_IDS] = activeIds.entries.map { (t, id) -> "${t.id}:${id ?: ""}" }.toSet()
             seeded?.let { p[Keys.SEEDED] = it }
         }
+    }
+
+    /** H1: null value ka matlab "field clear karo" — partial save() yeh express nahi kar sakta tha. */
+    private fun <T> putOrRemove(
+        p: androidx.datastore.preferences.core.MutablePreferences,
+        key: androidx.datastore.preferences.core.Preferences.Key<T>,
+        value: T?,
+    ) {
+        if (value == null) p.remove(key) else p[key] = value
     }
 
     companion object {

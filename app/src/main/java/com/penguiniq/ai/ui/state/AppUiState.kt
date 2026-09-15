@@ -79,9 +79,12 @@ data class UndoPayload(
     val tool: Tool,
     val sessionId: String,
     val title: String,
+    val ts: Long = System.currentTimeMillis(), // H3: exact restore — original ts rakho, "now" re-stamp nahi
     val subject: String?,
     val chapter: String?,
     val messages: List<Message> = emptyList(),
+    val draft: String = "",                     // H3/14.3: composer bhi restore
+    val attached: AttachImage? = null,           // H3/14.3
 )
 
 /** Info bottom sheet kinds (frontend.md §1). */

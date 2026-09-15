@@ -119,6 +119,7 @@ fun AppNavHost(
                 onSend = { onEvent(com.penguiniq.ai.ui.state.UiEvent.Send) },
                 onNewChat = { onEvent(com.penguiniq.ai.ui.state.UiEvent.NewChat) },
                 onSetMode = { onEvent(com.penguiniq.ai.ui.state.UiEvent.SetMode(it)) },
+                onOpenSettings = { onEvent(com.penguiniq.ai.ui.state.UiEvent.OpenSettings) }, // H2
             )
         }
         composable(Routes.EXERCISE) {
@@ -130,6 +131,7 @@ fun AppNavHost(
                 onBack = { navController.popBackStack() },
                 onOpenPicker = { onEvent(com.penguiniq.ai.ui.state.UiEvent.OpenPicker(it)) },
                 onGenerate = { onEvent(com.penguiniq.ai.ui.state.UiEvent.Generate) },
+                onOpenSettings = { onEvent(com.penguiniq.ai.ui.state.UiEvent.OpenSettings) }, // H2
             )
         }
         composable(

@@ -12,6 +12,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
@@ -52,6 +53,23 @@ fun RootShell(
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val drawerState = rememberDrawerState(DrawerValue.Closed)
+
+    // C1: NavController back stack process death mein survive karta hai
+    // (rememberSaveable-based saver), par ViewModel nahi — boot() phir se
+    // splashVisible = true assert karta hai jabki NavHost chat/{tool} restore
+    // kar chuka hai. SplashFinished sirf SplashScreen se fire hota hai, jo
+    // compose hi nahi hoga → saare overlay guards hamesha block.
+    // Reconcile: navigation hi "past splash?" ka source of truth hai.
+    val navBackStackEntry by navController.currentBackStackEntryAsState()
+    val currentRoute = navBackStackEntry?.destination?.route
+    LaunchedEffect(currentRoute) {
+        if (currentRoute != null &&
+            currentRoute != com.penguiniq.ai.ui.navigation.Routes.SPLASH &&
+            viewModel.uiState.value.splashVisible
+        ) {
+            viewModel.onEvent(com.penguiniq.ai.ui.state.UiEvent.SplashFinished)
+        }
+    }
 
     // uiState → drawerState (programmatic open/close from the reducer).
     LaunchedEffect(uiState.drawerOpen) {

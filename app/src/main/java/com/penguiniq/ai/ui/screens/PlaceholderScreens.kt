@@ -267,6 +267,7 @@ fun ChatScreen(
     onSend: () -> Unit,
     onNewChat: () -> Unit,
     onSetMode: (com.penguiniq.ai.data.BuddyMode) -> Unit,
+    onOpenSettings: () -> Unit, // H2: Settings icon tha par callback wired hi nahi tha
 ) {
     val isBuddy = tool == Tool.BUDDY
     val sendEnabled = subject != null && !streaming && (draft.isNotBlank() || attached != null)
@@ -301,6 +302,7 @@ fun ChatScreen(
             tool = tool,
             showNewChat = true,
             onNewChatClick = onNewChat,
+            onSettingsClick = onOpenSettings, // H2
         )
         FilterRow(
             subject = subject,
@@ -417,6 +419,7 @@ fun ExerciseScreen(
     onBack: () -> Unit,
     onOpenPicker: (com.penguiniq.ai.ui.state.PickerKind) -> Unit,
     onGenerate: () -> Unit,
+    onOpenSettings: () -> Unit, // H2
 ) {
     Column(Modifier.fillMaxSize()) {
         PenguinTopBar(
@@ -425,6 +428,7 @@ fun ExerciseScreen(
             leftContentDescription = "Back",
             center = TopBarCenter.TOOL_PILL,
             tool = Tool.EXERCISE,
+            onSettingsClick = onOpenSettings, // H2
         )
         // R4: FilterRow was accidentally deleted with the duplicate-PickerSheet
         // cleanup (F10) — without it subject/chapter are unpickable here and the
