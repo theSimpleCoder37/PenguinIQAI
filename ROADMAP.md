@@ -456,6 +456,10 @@ motion stands; its spec-aligned defaults are the current platform behavior):
 - 16.1/16.2: attach-fail toast "Couldn't attach that image" (UiEvent.AttachFailed — ADDITION);
   error state documented: no AI error UI (mocked, no network), real-stream path backend phase.
 - Tests: 42 → 44 (attachFailed_toast_shape, responsive_caps_match_spec).
+- FIX (post-review): SheetScaffold se verticalScroll hata diya — PickerSheet
+  list ke saath nested same-direction scroll IllegalStateException throw
+  karta tha (Select Subject/Chapter par crash). 78 % cap barkarar. Bubble
+  clamp ab sirf Expanded par.
 
 ### Phase 16 — States, Accessibility, Responsive (frontend.md §11–§14)
 - [x] 16.1 Loading/empty/error/success states (§13) sab reachable & styled
@@ -470,7 +474,7 @@ motion stands; its spec-aligned defaults are the current platform behavior):
 - [x] 16.4 Pixel checklist §12 — scrollbars hidden, pre-wrap, ellipses, hairlines,
       touch targets (48 default; 36 seg/footer, 32 chip, 36 toast-undo — TextButton
       heightIn(min=36)), disabled opacities (.45/.55/.38), layering, toast 88 dp,
-      sheet max-h 78% (all three sheets, scrollable body)
+      sheet content capped at 78 % viewport (SheetScaffold.heightIn); picker list scrolls within the cap
 - [x] 16.5 Responsive: phone 360 dp 1:1; tablet (≥840 dp, LocalConfiguration-based —
       material3-adaptive dependency add nahi ki) centered 360 dp column, components
       unscaled, bubble fraction clamped to 360 dp (LABELLED ADDITION; rail deliberately
@@ -514,7 +518,7 @@ motion stands; its spec-aligned defaults are the current platform behavior):
 | 13 | History Screen | ✅ Done |
 | 14 | Session Lifecycle (New Chat/Undo) | ✅ Done |
 | 15 | Animations & Motion | ✅ Done |
-| 16 | States / Accessibility / Responsive | ✅ Done |
+| 16 | States / Accessibility / Responsive | 🟨 In-Progress |
 | 17 | Verification & Final | ⬜ Pending |
 
 Legend: ⬜ Pending · 🟨 In-Progress · ✅ Done

@@ -42,6 +42,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.penguiniq.ai.data.AttachImage
@@ -164,11 +165,16 @@ internal fun annotateReferLines(text: String, primary: Color): AnnotatedString =
     }
 }
 
-/** 82 % cap, clamped to the 360 dp design width (§11 tablet: components UNSCALED —
- *  ko fraction-of-screen sizing nahi, warna tablet par bubble 800 dp chauda ho jata). */
+/**
+ * 82 % of the CONTENT column (§6 user bubble max-width).
+ * Sirf Expanded (tablet ≥840 dp) par content 360 dp column hota hai (16.5);
+ * phone par poora screen hi column hai — wahin clamp lagaane se bubble
+ * chhota ho jata hai, jo §6 ke khilaf hai.
+ */
 @Composable
-private fun maxWidthFractionDp() =
-    LocalConfiguration.current.screenWidthDp.coerceAtMost(360).dp * UserBubbleMaxWidthFraction
+private fun maxWidthFractionDp(): Dp =
+    com.penguiniq.ai.ui.theme
+        .userBubbleMaxWidthDp(LocalConfiguration.current.screenWidthDp).dp
 
 /**
  * §6.12 AttachChip — 32 thumb r8, name label-small muted max-w 132 ellipsis, close 32×32.

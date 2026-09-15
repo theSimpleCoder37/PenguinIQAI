@@ -89,11 +89,17 @@ private fun SheetScaffold(
             verticalArrangement = Arrangement.spacedBy(16.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                // 16.4: sheet content 78% viewport se cap (§12 "sheet max-h 78 %") —
-                // chhoti sheet bhi skipPartiallyExpanded ke saath poori screen na le.
-                // Body content is vertically scrollable, so capped sheets stay usable.
-                .heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.78f).dp)
-                .verticalScroll(rememberScrollState())
+                // 16.4: sheet content 78% viewport se cap (§12 "sheet max-h 78 %").
+                // NOTE: yahaan verticalScroll() bilkul NAHI lagana — PickerSheet ki
+                // list apna khud ka verticalScroll rakhti hai (:343) aur
+                // same-direction nested scroll karne se Compose
+                // IllegalStateException throw karta hai (app crash). Non-scrolling
+                // Column apne children ko BOUNDED height deta hai, isliye andar wala
+                // scroll legal rehta hai. 78% cap yahin enforce hota hai.
+                .heightIn(
+                    max = (LocalConfiguration.current.screenHeightDp *
+                        com.penguiniq.ai.ui.theme.SheetMaxHeightFraction).dp,
+                )
                 .padding(start = 24.dp, top = 12.dp, end = 24.dp, bottom = 32.dp),
         ) {
             Text(

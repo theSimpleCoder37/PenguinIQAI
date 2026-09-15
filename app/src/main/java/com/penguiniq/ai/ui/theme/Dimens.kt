@@ -55,6 +55,17 @@ val DrawerWidth = 296.dp
 val ToastBottomOffset = 88.dp
 val SheetMaxHeightFraction = 0.78f
 
+/** 16.5 responsive breakpoints (frontend.md §11). */
+const val ExpandedWidthDp = 840   // §11 "tablet (Expanded ≥840 dp)"
+const val ContentColumnDp = 360   // §11 "center the 360–420 dp content column"
+
+/** Pure helpers — Compose-free so the JVM suite can pin them. */
+fun contentColumnWidthDp(screenWidthDp: Int): Int =
+    if (screenWidthDp >= ExpandedWidthDp) ContentColumnDp else screenWidthDp
+
+fun userBubbleMaxWidthDp(screenWidthDp: Int): Float =
+    contentColumnWidthDp(screenWidthDp) * UserBubbleMaxWidthFraction
+
 val UserBubbleMaxWidthFraction = 0.82f
 val AttachedImageSize = 180.dp
 val AttachThumbSize = 32.dp

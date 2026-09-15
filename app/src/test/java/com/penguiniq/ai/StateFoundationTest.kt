@@ -280,6 +280,8 @@ class StateFoundationTest {
     // 16.1: AttachFailed toast feedback — copy mein sirf toast set hota hai, baaki state untouched.
     @Test
     fun attachFailed_toast_shape() {
+        // Note: the AttachFailed reducer branch itself is Android-bound (AppViewModel takes
+        // Application) — it is covered by the manual device matrix, not this JVM suite.
         val failed = AppUiState().copy(
             toast = com.penguiniq.ai.ui.state.ToastData(
                 text = "Couldn't attach that image",
@@ -290,16 +292,19 @@ class StateFoundationTest {
         assertNull(failed.toast?.undoPayload) // no Undo on a failure toast
     }
 
-    // 16.4/16.5: contract pins for the responsive caps (dp values live in the composables;
-    // yahan sirf fraction + threshold math pin karte hain, Compose-free).
+    // 16.4/16.5 — real responsive math (pure helpers, no Compose).
     @Test
     fun responsive_caps_match_spec() {
-        // §12 sheet max-h 78 % of an 800 dp viewport
-        assertEquals(624, (800 * 0.78f).toInt())
-        // §11 Expanded threshold + §11/§12 360 dp content column + clamped bubble fraction
-        assertTrue(840 >= 840)
-        assertEquals(360, minOf(1024, 360))
-        val bubble = 360 * com.penguiniq.ai.ui.theme.UserBubbleMaxWidthFraction
-        assertEquals(295.2, bubble.toDouble(), 0.001)
+        // §12: sheet max height = 78 % of viewport height (800 dp → 624 dp)
+        assertEquals(624, (800 * com.penguiniq.ai.ui.theme.SheetMaxHeightFraction).toInt())
+        // §11: phone = full width column, tablet = clamped 360 dp column
+        assertEquals(360, com.penguiniq.ai.ui.theme.contentColumnWidthDp(360))
+        assertEquals(412, com.penguiniq.ai.ui.theme.contentColumnWidthDp(412))
+        assertEquals(360, com.penguiniq.ai.ui.theme.contentColumnWidthDp(840))
+        assertEquals(360, com.penguiniq.ai.ui.theme.contentColumnWidthDp(1024))
+        // §6: bubble = 82 % of the column — 412 dp phone REGRESSION GUARD
+        assertEquals(360 * 0.82f, com.penguiniq.ai.ui.theme.userBubbleMaxWidthDp(360), 0.001f)
+        assertEquals(412 * 0.82f, com.penguiniq.ai.ui.theme.userBubbleMaxWidthDp(412), 0.001f)
+        assertEquals(360 * 0.82f, com.penguiniq.ai.ui.theme.userBubbleMaxWidthDp(1024), 0.001f)
     }
 }

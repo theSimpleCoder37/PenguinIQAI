@@ -3,9 +3,7 @@ package com.penguiniq.ai.ui.shell
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -119,7 +117,7 @@ fun RootShell(
     // ADDITION hai (web source mein no breakpoints). Rail variant nahi chuna — ModalNavigationDrawer
     // restructure R1 regression history ke saath risky hai. Components unscaled rehte hain.
     val configuration = androidx.compose.ui.platform.LocalConfiguration.current
-    val isExpanded = configuration.screenWidthDp >= 840
+    val isExpanded = configuration.screenWidthDp >= com.penguiniq.ai.ui.theme.ExpandedWidthDp
 
     // Local composable lambda — phone aur tablet dono paths se render hota hai.
     val drawerAndOverlays: @Composable () -> Unit = {
@@ -222,7 +220,7 @@ fun RootShell(
                 Surface(
                     color = MaterialTheme.colorScheme.background,
                     modifier = Modifier
-                        .widthIn(max = 360.dp)
+                        .widthIn(max = com.penguiniq.ai.ui.theme.ContentColumnDp.dp)
                         .fillMaxSize(),
                 ) {
                     drawerAndOverlays()
