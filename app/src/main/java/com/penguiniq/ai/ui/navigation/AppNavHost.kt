@@ -120,6 +120,20 @@ fun AppNavHost(
                 onNewChat = { onEvent(com.penguiniq.ai.ui.state.UiEvent.NewChat) },
                 onSetMode = { onEvent(com.penguiniq.ai.ui.state.UiEvent.SetMode(it)) },
                 onOpenSettings = { onEvent(com.penguiniq.ai.ui.state.UiEvent.OpenSettings) }, // H2
+                dropdown = uiState.dropdown,
+                onToggleDropdown = { onEvent(com.penguiniq.ai.ui.state.UiEvent.OpenDropdown(com.penguiniq.ai.ui.state.DropdownKind.TOOL)) },
+                onPickTool = { newTool ->
+                    // 14.4: same-screen switch = replaceTop (§7 action 6) — stack depth preserved
+                    onEvent(com.penguiniq.ai.ui.state.UiEvent.PickTool(newTool))
+                    when (newTool) {
+                        Tool.EXERCISE -> navController.navigate(Routes.EXERCISE) {
+                            popUpTo(Routes.CHAT) { inclusive = true }
+                        }
+                        else -> navController.navigate(Routes.chat(newTool)) {
+                            popUpTo(Routes.CHAT) { inclusive = true }
+                        }
+                    }
+                },
             )
         }
         composable(Routes.EXERCISE) {
@@ -132,6 +146,19 @@ fun AppNavHost(
                 onOpenPicker = { onEvent(com.penguiniq.ai.ui.state.UiEvent.OpenPicker(it)) },
                 onGenerate = { onEvent(com.penguiniq.ai.ui.state.UiEvent.Generate) },
                 onOpenSettings = { onEvent(com.penguiniq.ai.ui.state.UiEvent.OpenSettings) }, // H2
+                dropdown = uiState.dropdown,
+                onToggleDropdown = { onEvent(com.penguiniq.ai.ui.state.UiEvent.OpenDropdown(com.penguiniq.ai.ui.state.DropdownKind.TOOL)) },
+                onPickTool = { newTool ->
+                    // 14.4: exercise se switch = replaceTop. EXERCISE → EXERCISE PickTool hi
+                    // sambhalta hai (dropdown band, koi navigation nahi).
+                    onEvent(com.penguiniq.ai.ui.state.UiEvent.PickTool(newTool))
+                    when (newTool) {
+                        Tool.EXERCISE -> { /* already here — dropdown closes via PickTool */ }
+                        else -> navController.navigate(Routes.chat(newTool)) {
+                            popUpTo(Routes.EXERCISE) { inclusive = true }
+                        }
+                    }
+                },
             )
         }
         composable(

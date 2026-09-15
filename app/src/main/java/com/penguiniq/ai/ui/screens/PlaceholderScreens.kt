@@ -273,9 +273,13 @@ fun ChatScreen(
     onNewChat: () -> Unit,
     onSetMode: (com.penguiniq.ai.data.BuddyMode) -> Unit,
     onOpenSettings: () -> Unit, // H2: Settings icon tha par callback wired hi nahi tha
+    dropdown: com.penguiniq.ai.ui.state.DropdownKind?, // 14.4: tool pill dropdown
+    onToggleDropdown: () -> Unit,
+    onPickTool: (Tool) -> Unit,
 ) {
     val isBuddy = tool == Tool.BUDDY
     val sendEnabled = subject != null && !streaming && (draft.isNotBlank() || attached != null)
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
 
     // F9: real image picker (11.12). Image-only; URI is copied to app-internal
     // storage so the session stores a durable file path, never a content:// grant.
@@ -305,10 +309,25 @@ fun ChatScreen(
             leftContentDescription = "Back",
             center = TopBarCenter.TOOL_PILL,
             tool = tool,
+            onToolPillClick = onToggleDropdown, // 14.4: pill se tool dropdown
             showNewChat = true,
-            onNewChatClick = onNewChat,
+            newChatEnabled = !screenBlank, // 14.1: blank screen par icon disabled (dead screenBlank ab used)
+            onNewChatClick = {
+                focusManager.clearFocus() // 14.1: New Chat IME hide karta hai — UI concern, VM nahi
+                onNewChat()
+            },
             onSettingsClick = onOpenSettings, // H2
         )
+        if (dropdown == com.penguiniq.ai.ui.state.DropdownKind.TOOL) {
+            // 14.4: tool dropdown pill ke neeche (HomeScreen jaisa pattern, popup reuse)
+            Box {
+                PenguinMenuPopup(
+                    items = Tool.entries.map { t -> PenguinMenuItem(toolLabel(t.id)) { onPickTool(t) } },
+                    onDismiss = onToggleDropdown,
+                    alignment = Alignment.TopCenter,
+                )
+            }
+        }
         FilterRow(
             subject = subject,
             chapter = chapter,
@@ -425,6 +444,9 @@ fun ExerciseScreen(
     onOpenPicker: (com.penguiniq.ai.ui.state.PickerKind) -> Unit,
     onGenerate: () -> Unit,
     onOpenSettings: () -> Unit, // H2
+    dropdown: com.penguiniq.ai.ui.state.DropdownKind?, // 14.4: tool pill dropdown
+    onToggleDropdown: () -> Unit,
+    onPickTool: (Tool) -> Unit,
 ) {
     // M5: navigationBarsPadding — CTA 3-button nav ke upar bhi dikhe. statusBarsPadding
     // NAHI (TopBar andar hi lagata hai — double-apply hota); imePadding nahi (koi input nahi).
@@ -439,8 +461,19 @@ fun ExerciseScreen(
             leftContentDescription = "Back",
             center = TopBarCenter.TOOL_PILL,
             tool = Tool.EXERCISE,
+            onToolPillClick = onToggleDropdown, // 14.4
             onSettingsClick = onOpenSettings, // H2
         )
+        if (dropdown == com.penguiniq.ai.ui.state.DropdownKind.TOOL) {
+            // 14.4: tool dropdown pill ke neeche (HomeScreen jaisa pattern, popup reuse)
+            Box {
+                PenguinMenuPopup(
+                    items = Tool.entries.map { t -> PenguinMenuItem(toolLabel(t.id)) { onPickTool(t) } },
+                    onDismiss = onToggleDropdown,
+                    alignment = Alignment.TopCenter,
+                )
+            }
+        }
         // R4: FilterRow was accidentally deleted with the duplicate-PickerSheet
         // cleanup (F10) — without it subject/chapter are unpickable here and the
         // Generate CTA stays permanently disabled.

@@ -89,6 +89,8 @@ data class UndoPayload(
     val messages: List<Message> = emptyList(),
     val draft: String = "",                     // H3/14.3: composer bhi restore
     val attached: AttachImage? = null,           // H3/14.3
+    val filterSubject: String? = null,   // 14.3: New-Chat waqt ke FILTER values (§3.11: "Undo restores
+    val filterChapter: String? = null,   //   ... subject, chapter exactly as captured")
 )
 
 /** Info bottom sheet kinds (frontend.md §1). */

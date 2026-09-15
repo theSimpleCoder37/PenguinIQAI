@@ -126,6 +126,7 @@ fun PenguinTopBar(
     tool: Tool? = null,
     onToolPillClick: () -> Unit = {},
     showNewChat: Boolean = false,
+    newChatEnabled: Boolean = true, // 14.1: blank screen par New Chat disabled (default true = purane call-sites untouched)
     onNewChatClick: () -> Unit = {},
     showSettings: Boolean = true,
     onSettingsClick: () -> Unit = {},
@@ -182,6 +183,7 @@ fun PenguinTopBar(
                     icon = PenguinIcons.NewChat,
                     contentDescription = "New chat",
                     onClick = onNewChatClick,
+                    enabled = newChatEnabled, // N2: pehle enabled param hi nahi tha → hamesha true
                 )
             }
             if (showSettings) {

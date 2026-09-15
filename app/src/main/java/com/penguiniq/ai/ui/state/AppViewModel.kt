@@ -178,10 +178,23 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun pickTool(tool: Tool) {
-        _uiState.update { it.copy(tool = tool, dropdown = null, draft = "", attached = null) } // E11: draft doesn't carry across tools
+        // 14.4/A2: tool chhodte waqt in-flight generation cancel. Iske bina exercise ka job
+        // GLOBAL streaming flag ~1.2 s ke liye true rakhta aur naye tool ka pehla send
+        // (guard pehle aata hai, cancel baad mein) chupchaap drop ho jata.
+        val wasStreaming = _uiState.value.streaming
+        streamingJob?.cancel()
+        _uiState.update {
+            it.copy(
+                tool = tool,
+                dropdown = null,
+                draft = "",                 // E11: draft tools ke beech carry nahi hota
+                attached = null,
+                streaming = false,
+                toast = null,               // stale "Chat cleared / Undo" tool switch survive nahi karega
+            )
+        }
+        if (wasStreaming) persistSessions() // partial kept & saved — wahi rule jo New Chat ka hai
         persist()
-        // Stack move (push/replaceTop) is applied by RootShell navigation reacting
-        // to uiState.tool — Phase 11 wires the actual screens.
     }
 
     /** §7 action 15 — send: guards → ensureSession → user msg → pending AI msg. */
@@ -223,6 +236,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         // §7 action 17 — streaming engine: TTFT 1200 ms (waiting words already in
         // the pending message, rotating at 480 ms in the UI), then 1–2 chars per
         // 15–25 ms tick. Job is cancellable = New Chat cancels (partial kept).
+        persist() // P1: ensureSession ka activeId DataStore mein bhi — warna process death ke
+                  // baad "resume last active session" (14.4) purane id par atka rehta
         val question = text.ifBlank { image?.name ?: "image question" }
         streamingJob?.cancel()
         streamingJob = viewModelScope.launch { streamReply(tool, question) }
@@ -279,6 +294,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val subject = s.subject!!
         val chapter = s.chapter!!
 
+        // P1 note: activeId persist generate() ke end par hota hai (STEP 1b), kyunki
+        // reuse branch mein naya session hota hi nahi.
         val existing = (s.sessions[Tool.EXERCISE] ?: emptyList()).firstOrNull { sess ->
             sess.subject == subject && sess.chapter == chapter
         }
@@ -300,6 +317,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             )
         }
 
+        persist() // P1: activeId DataStore mein — process death ke baad bhi wahi exercise active
         // M1: job track karo taaki send()/NewChat use cancel kar sakein. Pehle anonymous tha →
         // uncancellable, aur TTFT ke dauraan cancel par streaming = true hamesha atka rehta.
         streamingJob?.cancel()
@@ -392,6 +410,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                         messages = cleaned,
                         draft = s.draft,       // pre-clear values (s top par captured)
                         attached = s.attached,
+                        filterSubject = s.subject, // 14.3/§3.11: filters "exactly as captured"
+                        filterChapter = s.chapter,
                     ),
                 ),
             )
@@ -427,10 +447,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 activeId = it.activeId + (payload.tool to payload.sessionId),
                 draft = payload.draft, // H3/14.3: composer bhi exact restore
                 attached = payload.attached,
+                subject = payload.filterSubject, // 14.3: FILTER restore — session fields alag hain
+                chapter = payload.filterChapter,
                 toast = null,
             )
         }
         persistSessions()
+        persist() // 14.3: restored filters DataStore mein bhi — warna cold start par purane filters
     }
 
     /** ensureSession (§7 action 15): first send creates the session row. */

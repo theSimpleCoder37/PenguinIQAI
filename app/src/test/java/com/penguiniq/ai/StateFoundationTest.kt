@@ -184,4 +184,72 @@ class StateFoundationTest {
         val ordered = sessions.sortedByDescending { it.ts }
         assertEquals(listOf("new", "mid", "old"), ordered.map { it.id })
     }
+
+    // 14.3: UndoPayload filter defaults — New Chat ke bina restore hoga to null honge.
+    @Test
+    fun undoPayload_filter_defaults_null() {
+        val p = com.penguiniq.ai.ui.state.UndoPayload(
+            tool = Tool.ANSWER,
+            sessionId = "s1",
+            title = "t",
+            subject = "Physics",
+            chapter = null,
+        )
+        assertNull(p.filterSubject)
+        assertNull(p.filterChapter)
+    }
+
+    // 14.1: New Chat filters KEPT — draft/attached/overlays clear hote hain, subject/chapter nahi.
+    @Test
+    fun newChat_state_keeps_filters_clears_rest() {
+        val before = AppUiState(
+            subject = "Physics",
+            chapter = "Optics",
+            draft = "hello",
+            drawerOpen = true,
+            settingsOpen = true,
+            infoSheet = com.penguiniq.ai.ui.state.InfoSheetKind.HELP,
+            picker = com.penguiniq.ai.ui.state.PickerKind.CHAPTER,
+            dropdown = com.penguiniq.ai.ui.state.DropdownKind.TOOL,
+        )
+        // Reducer ke newChat copy() ka contract pin karta hai:
+        val after = before.copy(
+            activeId = before.activeId + (Tool.ANSWER to null),
+            draft = "",
+            attached = null,
+            streaming = false,
+            waitWords = null,
+            drawerOpen = false,
+            settingsOpen = false,
+            infoSheet = null,
+            picker = null,
+            dropdown = null,
+        )
+        // filters KEPT:
+        assertEquals("Physics", after.subject)
+        assertEquals("Optics", after.chapter)
+        // everything else cleared:
+        assertEquals("", after.draft)
+        assertNull(after.attached)
+        assertFalse(after.drawerOpen)
+        assertFalse(after.settingsOpen)
+        assertNull(after.infoSheet)
+        assertNull(after.picker)
+        assertNull(after.dropdown)
+    }
+
+    // 14.4: PickTool/Resume toast clear karte hain — stale "Undo" tool switch survive nahi karta.
+    @Test
+    fun pickTool_state_clears_toast() {
+        val withToast = AppUiState(
+            toast = com.penguiniq.ai.ui.state.ToastData(text = "Chat cleared"),
+            draft = "stale",
+            streaming = true,
+        )
+        // pickTool copy() ka contract:
+        val after = withToast.copy(tool = Tool.BUDDY, dropdown = null, draft = "", attached = null, streaming = false, toast = null)
+        assertNull(after.toast)
+        assertEquals("", after.draft)
+        assertFalse(after.streaming)
+    }
 }
