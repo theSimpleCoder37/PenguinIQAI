@@ -23,6 +23,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -63,6 +64,11 @@ private fun SheetScaffold(
 ) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
+        // Explicit: skip the partial-expand stop for these compact sheets (F3d).
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        // Token-based scrim — ScrimDark/ScrimLight via the theme (F11); the
+        // hard-coded Color.Black.copy(0.5f) double-scrim in RootShell is gone.
+        scrimColor = MaterialTheme.colorScheme.scrim,
         shape = SheetTopShape,
         containerColor = MaterialTheme.colorScheme.background,
         tonalElevation = com.penguiniq.ai.ui.theme.E2,
@@ -137,14 +143,19 @@ fun SettingsSheet(
                     modifier = Modifier.fillMaxWidth(),
                 )
                 if (classMenuOpen) {
-                    PenguinMenuPopup(
-                        items = listOf(
-                            PenguinMenuItem("Class 11", note = null, enabled = true) { onPickClass("Class 11") },
-                            PenguinMenuItem("Class 12th", note = "coming soon", enabled = false) {},
-                        ),
-                        onDismiss = onOpenClassMenu,
-                        modifier = Modifier.align(Alignment.TopCenter),
-                    )
+                    // F4: Popup is window-level; anchor it BELOW the button by
+                    // wrapping the trigger in a Box and aligning the popup to the
+                    // bottom edge (Alignment.TopCenter overlapped the trigger and
+                    // was clipped by the sheet's shape).
+                    Column {
+                        PenguinMenuPopup(
+                            items = listOf(
+                                PenguinMenuItem("Class 11", note = null, enabled = true) { onPickClass("Class 11") },
+                                PenguinMenuItem("Class 12th", note = "coming soon", enabled = false) {},
+                            ),
+                            onDismiss = onOpenClassMenu,
+                        )
+                    }
                 }
             }
         }

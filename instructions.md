@@ -1,7 +1,7 @@
 # instructions.md — PenguinIQ AI Android frontend handoff
 
 Last updated: 2026-09-14
-Last verified build/tests: 2026-09-14 — Phase 2 ke baad `./gradlew :app:assembleDebug :app:testDebugUnitTest` → BUILD SUCCESSFUL (14 unit tests pass).
+Last verified build/tests: 2026-09-15 — `./gradlew :app:assembleDebug :app:testDebugUnitTest` → BUILD SUCCESSFUL (30 unit tests pass). Branch: test-branch.
 
 ## 1. Purpose of this file
 
@@ -128,8 +128,9 @@ Fonts:
   (`PenguinDarkColors`/`PenguinLightColors`, `ThemePref`, `PenguinIQTheme`,
   `LocalPenguinColors.userBubble`), `TokenGallery.kt` demo (dark/light 360×800 previews),
   `PenguinTokenTest` (token-exactness unit tests). Template `PenguinIQAITheme` removed.
-- Next implementation checkpoint is Phase 3, Task 3.1, `Models.kt`.
-- Only `ExampleUnitTest`, `PenguinTokenTest` exist. Unit checks cover Phase 2 tokens.
+- Phases 3–11 done (Models, data.js corpus, mock AI, seed sessions, nav shell, DataStore+Room state,
+  shared components, overlays, Lottie splash, Home gate, FilterRow/pickers, Chat screen).
+- Next implementation checkpoint is Phase 12 — Exercise Maker Screen (staged empty copy, Generate CTA, pane).
 
 ## 4. Locked project/architecture decisions
 
@@ -310,9 +311,9 @@ End with a clear request for `Yes` before continuing.
 
 The next new agent should start with:
 
-- Phase 3 — Task 3.1 (`Models.kt`).
-- Then the verbatim `data.js` corpus and mock generators (3.2–3.10).
-- Do not start navigation or app behavior until Phase 3 is complete.
+- Phase 12 — Exercise Maker Screen (12.1–12.5). Phases 3–11 are complete.
+- Rule added (2026-09-15): a phase is ✅ only when `assembleDebug` passes at that commit;
+  if a later phase breaks an earlier one, mark BOTH 🟨 until fixed.
 - Keep the final output visually and behaviorally aligned with `frontend.md`.
 
 Before Phase 3 implementation, verify the presence and usability of:

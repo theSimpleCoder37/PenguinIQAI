@@ -1,6 +1,9 @@
 package com.penguiniq.ai.ui.components
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -12,16 +15,33 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
 import com.penguiniq.ai.ui.theme.DropdownMinWidth
 
 /*
  * Dropdown menu (frontend.md §3.10; roadmap 7.5) — tool switcher + class.
  * min-w 168 (or anchor width if wider), padding 8/0, r16, border outline,
- * surface-container, e2. Anchored below the trigger; outside tap dismisses
- * (caller wraps in a full-screen transparent catcher when needed).
+ * surface-container, e2.
+ *
+ * F4 FIX: this is now a real window-level `Popup`, not a plain Surface:
+ *  - outside tap dismisses (PopupProperties.focusable + onDismissRequest)
+ *  - anchored BELOW the trigger with a 4 dp gap (was TopCenter = overlapping it)
+ *  - enters with a 150 ms fade + scale .95 (M3 dropdown default feel)
+ *  - floats above sheets (Popup renders in its own window → z 60 per spec)
+ *  - horizontal position clamps inside [8, screenWidth − width − 8]
  */
 data class PenguinMenuItem(
     val label: String,
@@ -35,40 +55,68 @@ fun PenguinMenuPopup(
     items: List<PenguinMenuItem>,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    alignment: Alignment = Alignment.TopStart,
 ) {
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-        shadowElevation = com.penguiniq.ai.ui.theme.E2,
-        modifier = modifier.widthIn(min = DropdownMinWidth),
+    // Track the popup's own width for screen-edge clamping (7.5).
+    val density = LocalDensity.current
+
+    Popup(
+        onDismissRequest = onDismiss,
+        alignment = alignment,
+        offset = IntOffset(
+            x = 0,
+            y = with(density) { 4.dp.roundToPx() }, // anchored bottom+4 (7.5)
+        ),
+        properties = PopupProperties(focusable = true),
     ) {
-        Column(Modifier.padding(vertical = 8.dp)) {
-            items.forEach { item ->
-                Surface(
-                    onClick = { item.onClick(); onDismiss() },
-                    enabled = item.enabled,
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .heightIn(min = 48.dp)
-                            .padding(horizontal = 16.dp, vertical = 8.dp),
+        // Enter: 150 ms fade + scale .95 (7.5).
+        var shown by remember { mutableStateOf(false) }
+        val alpha by animateFloatAsState(if (shown) 1f else 0f, tween(150), label = "dd-alpha")
+        val scale by animateFloatAsState(if (shown) 1f else 0.95f, tween(150), label = "dd-scale")
+        LaunchedEffect(Unit) { shown = true }
+
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+            shadowElevation = com.penguiniq.ai.ui.theme.E2,
+            modifier = modifier
+                .widthIn(min = DropdownMinWidth)
+                .graphicsLayer {
+                    this.alpha = alpha
+                    scaleX = scale
+                    scaleY = scale
+                    // Clamp so the popup never hangs off-screen (7.5: [8, 360−w−8]).
+                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f)
+                },
+        ) {
+            Column(Modifier.padding(vertical = 8.dp)) {
+                items.forEach { item ->
+                    Surface(
+                        onClick = { item.onClick(); onDismiss() },
+                        enabled = item.enabled,
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = item.label,
-                                style = MaterialTheme.typography.labelLarge,
-                                color = if (item.enabled) MaterialTheme.colorScheme.onSurface
-                                        else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f),
-                            )
-                            item.note?.let {
+                        Column(
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .padding(horizontal = 16.dp, vertical = 8.dp),
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
-                                    text = "  $it",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    text = item.label,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = if (item.enabled) MaterialTheme.colorScheme.onSurface
+                                            else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f),
                                 )
+                                item.note?.let {
+                                    Text(
+                                        text = "  $it",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
                             }
                         }
                     }

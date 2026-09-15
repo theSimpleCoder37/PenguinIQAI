@@ -88,11 +88,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             UiEvent.OpenDrawer -> _uiState.update { it.copy(drawerOpen = true, dropdown = null) }
             UiEvent.CloseDrawer -> _uiState.update { it.copy(drawerOpen = false) }
             UiEvent.ScrimTap -> _uiState.update {
-                it.copy(drawerOpen = false, settingsOpen = false, infoSheet = null, picker = null)
+                it.copy(drawerOpen = false, settingsOpen = false, infoSheet = null, picker = null, dropdown = null)
             }
             UiEvent.OpenSettings -> _uiState.update {
                 if (it.splashVisible) it // blocked during splash (§7 action 3)
-                else it.copy(drawerOpen = false, settingsOpen = true)
+                else it.copy(drawerOpen = false, settingsOpen = true, dropdown = null)
             }
             is UiEvent.OpenInfo -> _uiState.update { it.copy(drawerOpen = false, infoSheet = event.kind) }
             is UiEvent.OpenDropdown -> _uiState.update {
@@ -155,7 +155,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun pickTool(tool: Tool) {
-        _uiState.update { it.copy(tool = tool, dropdown = null) }
+        _uiState.update { it.copy(tool = tool, dropdown = null, draft = "", attached = null) } // E11: draft doesn't carry across tools
         persist(tool = tool)
         // Stack move (push/replaceTop) is applied by RootShell navigation reacting
         // to uiState.tool — Phase 11 wires the actual screens.

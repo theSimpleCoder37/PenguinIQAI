@@ -21,7 +21,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -42,6 +46,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.airbnb.lottie.compose.LottieAnimation
 import com.airbnb.lottie.compose.LottieCompositionSpec
@@ -59,7 +64,6 @@ import com.penguiniq.ai.ui.components.PenguinIcons
 import com.penguiniq.ai.ui.components.PenguinMenuPopup
 import com.penguiniq.ai.ui.components.PenguinMenuItem
 import com.penguiniq.ai.ui.components.PenguinTopBar
-import com.penguiniq.ai.ui.components.PickerSheet
 import com.penguiniq.ai.ui.components.SegmentedPill
 import com.penguiniq.ai.ui.components.TopBarCenter
 import com.penguiniq.ai.ui.components.UserBubble
@@ -187,25 +191,27 @@ fun HomeScreen(
     val isInDropdown = dropdown == com.penguiniq.ai.ui.state.DropdownKind.TOOL
 
     Column(Modifier.fillMaxSize()) {
-        Box {
-            PenguinTopBar(
-                onMenuClick = onOpenDrawer,
-                center = if (isSetup) TopBarCenter.TOOL_PILL else TopBarCenter.NONE,
-                tool = null,
-                title = if (isSetup) "Select" else "",
-                onSettingsClick = onOpenSettings,
-            )
-            if (isInDropdown) {
+        PenguinTopBar(
+            onMenuClick = onOpenDrawer,
+            center = if (isSetup) TopBarCenter.TOOL_PILL else TopBarCenter.NONE,
+            tool = null,
+            title = if (isSetup) "Select" else "",
+            onToolPillClick = if (isSetup) onToggleDropdown else ({}),
+            onSettingsClick = onOpenSettings,
+        )
+        if (isInDropdown) {
+            // Window-level Popup: centered 4 dp below the top bar (the pill is
+            // centered there). Wrapping in a Box gives the Popup its anchor bounds.
+            Box {
                 PenguinMenuPopup(
                     items = Tool.entries.map { t ->
                         PenguinMenuItem(toolLabel(t.id)) { onPickTool(t) }
                     },
                     onDismiss = onDismissDropdown,
-                    modifier = Modifier.align(Alignment.TopCenter),
+                    alignment = Alignment.TopCenter,
                 )
             }
         }
-
         // Gate text — t-body-medium muted, max-width 260, centered (Box padding 24)
         Box(
             contentAlignment = Alignment.Center,
@@ -247,8 +253,6 @@ fun ChatScreen(
     tool: Tool,
     subject: String?,
     chapter: String?,
-    picker: com.penguiniq.ai.ui.state.PickerKind?,
-    pickerQuery: String,
     session: com.penguiniq.ai.data.Session?,
     streaming: Boolean,
     draft: String,
@@ -257,11 +261,6 @@ fun ChatScreen(
     onOpenHistory: () -> Unit,
     onBack: () -> Unit,
     onOpenPicker: (com.penguiniq.ai.ui.state.PickerKind) -> Unit,
-    onDismissPicker: () -> Unit,
-    onQueryChange: (String) -> Unit,
-    onPickSubject: (String) -> Unit,
-    onPickChapter: (String?) -> Unit,
-    onClearSearch: () -> Unit,
     onDraftChange: (String) -> Unit,
     onAttach: (com.penguiniq.ai.data.AttachImage) -> Unit,
     onRemoveAttach: () -> Unit,
@@ -271,6 +270,18 @@ fun ChatScreen(
 ) {
     val isBuddy = tool == Tool.BUDDY
     val sendEnabled = subject != null && !streaming && (draft.isNotBlank() || attached != null)
+
+    // F9: real image picker (11.12). Image-only; URI is copied to app-internal
+    // storage so the session stores a durable file path, never a content:// grant.
+    val context = LocalContext.current
+    val pickMedia = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickVisualMedia(),
+    ) { uri ->
+        if (uri != null) {
+            val copied = copyImageToInternal(context, uri)
+            if (copied != null) onAttach(copied)
+        }
+    }
     // §7 action 18: new-chat disabled when screen is blank
     val screenBlank = remember(session, streaming, draft, attached) {
         (session?.messages?.isEmpty() ?: true) && !streaming && draft.isEmpty() && attached == null
@@ -279,6 +290,7 @@ fun ChatScreen(
     Column(
         Modifier
             .fillMaxSize()
+            .navigationBarsPadding()
             .imePadding(),
     ) {
         PenguinTopBar(
@@ -369,24 +381,11 @@ fun ChatScreen(
             onDraftChange = onDraftChange,
             sendEnabled = sendEnabled,
             onSend = onSend,
-            onAttach = { onAttach(com.penguiniq.ai.data.AttachImage("image", "")) },
+            onAttach = {
+                pickMedia.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+            },
         )
         Spacer(Modifier.height(16.dp)) // fixed-bottom padding-bottom 16 (§3.3)
-    }
-
-    picker?.let { kind ->
-        PickerSheet(
-            kind = kind,
-            query = pickerQuery,
-            tool = tool,
-            subject = subject,
-            chapter = chapter,
-            onDismiss = onDismissPicker,
-            onQueryChange = onQueryChange,
-            onPickSubject = onPickSubject,
-            onPickChapter = onPickChapter,
-            onClearSearch = onClearSearch,
-        )
     }
 }
 
@@ -413,17 +412,10 @@ private fun PendingWaitingWords(words: List<String>) {
 fun ExerciseScreen(
     subject: String?,
     chapter: String?,
-    picker: com.penguiniq.ai.ui.state.PickerKind?,
-    pickerQuery: String,
     exercise: String,
     streaming: Boolean,
     onBack: () -> Unit,
     onOpenPicker: (com.penguiniq.ai.ui.state.PickerKind) -> Unit,
-    onDismissPicker: () -> Unit,
-    onQueryChange: (String) -> Unit,
-    onPickSubject: (String) -> Unit,
-    onPickChapter: (String?) -> Unit,
-    onClearSearch: () -> Unit,
     onGenerate: () -> Unit,
 ) {
     Column(Modifier.fillMaxSize()) {
@@ -434,14 +426,6 @@ fun ExerciseScreen(
             center = TopBarCenter.TOOL_PILL,
             tool = Tool.EXERCISE,
         )
-        FilterRow(
-            subject = subject,
-            chapter = chapter,
-            onOpenSubjectPicker = { onOpenPicker(com.penguiniq.ai.ui.state.PickerKind.SUBJECT) },
-            onOpenChapterPicker = { onOpenPicker(com.penguiniq.ai.ui.state.PickerKind.CHAPTER) },
-        )
-
-        // exercise-scroll (padding 8/16/16): flat AI text | waiting | staged empty
         Column(
             modifier = Modifier
                 .weight(1f)
@@ -475,20 +459,32 @@ fun ExerciseScreen(
             modifier = Modifier.padding(start = 16.dp, top = 0.dp, end = 16.dp, bottom = 16.dp),
         )
     }
+}
 
-    picker?.let { kind ->
-        PickerSheet(
-            kind = kind,
-            query = pickerQuery,
-            tool = Tool.EXERCISE, // whole-subject pseudo-item excluded (§3.8)
-            subject = subject,
-            chapter = chapter,
-            onDismiss = onDismissPicker,
-            onQueryChange = onQueryChange,
-            onPickSubject = onPickSubject,
-            onPickChapter = onPickChapter,
-            onClearSearch = onClearSearch,
-        )
+/** F9 helper: copy a picked image Uri into app-internal storage; returns durable file path. */
+private fun copyImageToInternal(context: android.content.Context, uri: android.net.Uri): com.penguiniq.ai.data.AttachImage? {
+    return try {
+        val resolver = context.contentResolver
+        val name = queryDisplayName(context, uri) ?: "attached-image"
+        val safe = name.replace(Regex("[^A-Za-z0-9._-]"), "_")
+        val file = java.io.File(context.filesDir, "attachments/$safe-${System.currentTimeMillis()}")
+        file.parentFile?.mkdirs()
+        resolver.openInputStream(uri)?.use { input ->
+            file.outputStream().use { output -> input.copyTo(output) }
+        } ?: return null
+        com.penguiniq.ai.data.AttachImage(name = name, uri = file.absolutePath)
+    } catch (e: Exception) {
+        null
+    }
+}
+
+private fun queryDisplayName(context: android.content.Context, uri: android.net.Uri): String? {
+    return try {
+        context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+            if (c.moveToFirst() && !c.isNull(0)) c.getString(0) else null
+        }
+    } catch (e: Exception) {
+        null
     }
 }
 

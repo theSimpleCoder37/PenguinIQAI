@@ -63,6 +63,9 @@ data class AppUiState(
     /** Active session of the current tool, if any. */
     fun activeSession(tool: Tool): Session? =
         activeId[tool]?.let { id -> sessions[tool]?.firstOrNull { it.id == id } }
+
+    /** Active session's generated exercise text (Exercise Maker pane). */
+    fun activeExercise(tool: Tool): String = activeSession(tool)?.exercise.orEmpty()
 }
 
 /** Toast payload with optional Undo restore data (§7 action 19). */

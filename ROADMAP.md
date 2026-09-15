@@ -457,15 +457,15 @@ baad me official PNG `R.drawable.penguin_iq` se swap.
 | 0 | Setup & Environment | ✅ Done |
 | 1 | Kotlin + Compose Foundation | ✅ Done |
 | 2 | Design Tokens / Design System + Fonts | ✅ Done |
-| 3 | Domain Models + Mock Data (data.js) | ⬜ Pending |
-| 4 | Navigation & App Shell | ⬜ Pending |
-| 5 | State & Persistence Foundation | ⬜ Pending |
-| 6 | Shared Components | ⬜ Pending |
-| 7 | Overlays (drawer/sheets/picker/dropdown/toast) | ⬜ Pending |
-| 8 | Splash Screen | ⬜ Pending |
-| 9 | Home Screen | ⬜ Pending |
-| 10 | FilterRow + Picker Flow | ⬜ Pending |
-| 11 | Chat Screen (Answer + Buddy) | ⬜ Pending |
+| 3 | Domain Models + Mock Data (data.js) | ✅ Done |
+| 4 | Navigation & App Shell | ✅ Done |
+| 5 | State & Persistence Foundation | ✅ Done |
+| 6 | Shared Components | ✅ Done |
+| 7 | Overlays (drawer/sheets/picker/dropdown/toast) | ✅ Done |
+| 8 | Splash Screen | ✅ Done |
+| 9 | Home Screen | ✅ Done |
+| 10 | FilterRow + Picker Flow | ✅ Done |
+| 11 | Chat Screen (Answer + Buddy) | ✅ Done |
 | 12 | Exercise Maker Screen | ⬜ Pending |
 | 13 | History Screen | ⬜ Pending |
 | 14 | Session Lifecycle (New Chat/Undo) | ⬜ Pending |
@@ -601,3 +601,5 @@ inhe baad me "frontend enhancements" ke roop me add karenge (backend-ready hone 
 | 2026-09-14 | **PHASE 4 COMPLETE** — `ui/navigation/AppNavHost.kt` (routes splash/home/chat/{tool}/exercise/history/{tool}, 200ms fades, splash start + popUpTo), `ui/shell/RootShell.kt` (spec z-order: screens<splash<scrim<drawer/sheets<dropdown<toast, Phase 7 slots documented), `ui/state/AppUiState.kt` placeholder (overlay booleans drawerOpen/settingsOpen/infoSheet/picker/dropdown per frontend.md §1), `ui/screens/PlaceholderScreens.kt` (5 temp screens, splash 2.4s hold, History shows seedSessions), MainActivity → RootShell + enableEdgeToEdge, insets systemBars+ime. |
 | 2026-09-14 | **PHASE 3 COMPLETE** — `data/Models.kt` (`Session`/`Message`/`AttachImage`/`Tool`/`Screen`/`BuddyMode`), `data/Syllabus.kt` (verbatim corpus 14/16/9/9/16), `data/MockAi.kt` (WAITING_WORDS, waitWordsFor, answerReplies + buddyReplies simple/hinglish, exerciseGen, replyFor seed=length, seedSessions 13, titlize, fmtDate en-IN). `MockDataTest` 11 tests. Errors fixed: titlize length 31 (30+…), en-IN Sept abbreviation. |
 | 2026-09-14 | **PHASE 2 COMPLETE** — fonts WOFF2→TTF (`res/font/` me 6 files, usWeightClass verified); `Dimens.kt`/`Color.kt`/`Shape.kt`/`Type.kt`/`Theme.kt` spec-exact; `ThemePref` + `PenguinIQTheme`; user-bubble slot `surfaceContainerHighest` + `LocalPenguinColors`; template `PenguinIQAITheme` removed; `TokenGallery.kt` (dark/light 360×800 previews) + `MainActivity` wiring; `PenguinTokenTest` (14 tests) se saare hexes/dimens/type/shape assert hote hain. Errors fixed live: merged-line syntax (TokenGallery), missing `em` import, CornerSize-vs-Dp assertion, JVM android.graphics "not mocked" (→ `CornerSize.toPx`). |
+
+| 2026-09-15 | **BUGFIX PASS (F0–F12, F14)** — test-branch @ 77a9b41 defect sweep per external analysis: F0 ExerciseScreen call-site 3 missing args (build was broken); F1 Home tool-pill `onToolPillClick` wired (dropdown was dead); F2 two-way drawer sync via `snapshotFlow(targetValue)` (swipe-close stuck scrim); F3+F11 custom scrim removed — M3 built-in token scrims (`colorScheme.scrim`) only; F4 `PenguinMenuPopup` is a real window-level `Popup` (outside-tap dismiss, 4 dp-below anchor, 150 ms fade+scale .95) — Class 11 select fixed; F5 TopBar status-bar spacer + navBarsPadding on chat + theme-aware edge-to-edge icon contrast; F6 `MainActivity` reads persisted `themePref` (theme toggle works); F7 InputBar Enter=send (ImeAction.Send) + draft/attach cleared on tool switch; F8 BackHandler closes top-most overlay; F9 real attach flow (PickVisualMedia ImageOnly → copy to internal storage → file path, name from DISPLAY_NAME); F10 duplicate PickerSheet removed from screens (RootShell owns overlays); F12 ScrimTap/OpenSettings close dropdown; F14 tracker + instructions.md reconciled. `assembleDebug` + `testDebugUnitTest` → BUILD SUCCESSFUL, 30/30 tests. |

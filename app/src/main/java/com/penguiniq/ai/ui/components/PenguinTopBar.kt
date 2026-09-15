@@ -2,6 +2,7 @@ package com.penguiniq.ai.ui.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
@@ -132,6 +134,10 @@ fun PenguinTopBar(
         color = MaterialTheme.colorScheme.background,
         modifier = modifier.fillMaxWidth(),
     ) {
+        // F5b: status-bar inset lives OUTSIDE the 64 dp Row so edge-to-edge
+        // shows the app background behind the status bar while the TopBar row
+        // stays exactly 64 dp (pixel parity preserved; no more icon overlap).
+        Column(modifier = Modifier.statusBarsPadding()) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
@@ -187,6 +193,7 @@ fun PenguinTopBar(
             } else {
                 Spacer(Modifier.width(IconButtonSize))
             }
+        }
         }
     }
 }
