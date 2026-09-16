@@ -398,6 +398,15 @@ Completed 2026-09-16 (user override: no fixed-width strip on tablets):
 
 ---
 
+## Phase 11 follow-up 3 (full-bleed, no side bars) — done
+
+Completed 2026-09-16 (user: white bars portrait + landscape with drawer open):
+- Root cause: drawer scrim draws inside the drawer — any column margin stays undimmed. Removed the centered column entirely; shell is full-bleed, screens fill via fillMaxSize/weight/fractions.
+- `contentColumnWidthDp` = identity (bubble 82 % follows); sheets keep proportional inner rule (`dialogContentWidthDp`) — praised sheet look unchanged.
+- Build: 54 passing tests + androidTest compiles. Nothing else changed.
+
+---
+
 ## Phase 10 (interaction): haptics, selectable answers, 3-line composer, cold-start bg, lazy history — done
 
 Completed 2026-09-16:

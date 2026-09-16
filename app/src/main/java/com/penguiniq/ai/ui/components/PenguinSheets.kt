@@ -123,13 +123,13 @@ private fun SheetScaffold(
                 content()
             }
         }
-        // Fluid tablet rule (same as RootShell): ModalBottomSheet renders in its
-        // own window → the sheet background spans the full width (M3 design,
-        // kept); only the CONTENT follows the proportional column, centered.
+        // Fluid tablet rule: ModalBottomSheet renders in its own window → the
+        // sheet background spans the full width (M3 design, kept); only the
+        // inner content follows the proportional dialog rule, centered.
         // Phone path is byte-identical (fillMaxWidth, no wrapper).
         val screenWidth = LocalConfiguration.current.screenWidthDp
         if (screenWidth >= com.penguiniq.ai.ui.theme.CompactMaxWidthDp) {
-            val fluidCap = com.penguiniq.ai.ui.theme.contentColumnWidthDp(screenWidth)
+            val fluidCap = com.penguiniq.ai.ui.theme.dialogContentWidthDp(screenWidth)
             Box(
                 modifier = Modifier.fillMaxWidth(),
                 contentAlignment = Alignment.TopCenter,

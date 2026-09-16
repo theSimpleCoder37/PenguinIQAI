@@ -59,23 +59,29 @@ val ToastBottomOffset = 88.dp
 val SheetMaxHeightFraction = 0.78f
 
 /**
- * Fluid responsive content width (replaces the old fixed 360/400 dp strip).
- * No hardcoded per-device sizes: the rule scales with whatever width the
- * window actually has (phones, foldables, multi-window, tablets, rotation).
+ * Responsive width rules — no per-device hardcoding, everything derives from
+ * the real window width (rotation / multi-window / foldables remeasure).
  *
- * - Below [CompactMaxWidthDp] (phones): full-bleed, 1 dp per dp — the phone
- *   UI is designed edge-to-edge and must not shrink.
- * - At/above: a centered column taking [WideContentFraction] of the window,
- *   capped at [WideContentMaxDp] so text lines stay readable on very wide
- *   screens (standard max-width practice, same idea as web containers).
+ * - App content is full-bleed: the content width IS the window width, on every
+ *   screen and orientation. Screens lay out with fillMaxSize + weight/fraction
+ *   rules, so each one naturally fills whatever it is given. (Centered-column
+ *   variants were tried and removed: the drawer scrim is drawn inside the
+ *   drawer, so any margin outside it stays undimmed — the white side bars in
+ *   the tablet screenshots.)
+ * - Dialog sheets keep a proportional content rule ([dialogContentWidthDp]):
+ *   full-bleed phones below [CompactMaxWidthDp], else 84 % of the window
+ *   capped at 900 dp readability max. The sheet *background* is always
+ *   full-width (M3 dialog window); only the inner content follows the rule.
  * The 600 dp boundary is the conventional compact/medium size-class split.
  */
 const val CompactMaxWidthDp = 600
 const val WideContentFraction = 0.84f
 const val WideContentMaxDp = 900
 
-/** Pure helper — Compose-free so the JVM suite can pin it. */
-fun contentColumnWidthDp(screenWidthDp: Int): Int =
+/** Pure helpers — Compose-free so the JVM suite can pin them. */
+fun contentColumnWidthDp(screenWidthDp: Int): Int = screenWidthDp
+
+fun dialogContentWidthDp(screenWidthDp: Int): Int =
     if (screenWidthDp < CompactMaxWidthDp) screenWidthDp
     else minOf((screenWidthDp * WideContentFraction).roundToInt(), WideContentMaxDp)
 

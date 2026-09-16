@@ -293,27 +293,29 @@ class StateFoundationTest {
     }
 
     // 16.4/16.5 — real responsive math (pure helpers, no Compose).
-    // Fluid rule: phones full-bleed, wider windows 84 % capped at 900 dp.
+    // Full-bleed content (identity) + proportional dialog-sheet rule.
     @Test
     fun responsive_caps_match_spec() {
         // §12: sheet max height = 78 % of viewport height (800 dp → 624 dp)
         assertEquals(624, (800 * com.penguiniq.ai.ui.theme.SheetMaxHeightFraction).toInt())
-        // Phones (<600 dp): full-bleed — no shrinking
+        // Content fills the window on every size — no side bars, portrait or landscape
         assertEquals(360, com.penguiniq.ai.ui.theme.contentColumnWidthDp(360))
         assertEquals(412, com.penguiniq.ai.ui.theme.contentColumnWidthDp(412))
-        assertEquals(599, com.penguiniq.ai.ui.theme.contentColumnWidthDp(599))
-        // Wider windows: 84 % of the window — rotation resizes smoothly
-        assertEquals(504, com.penguiniq.ai.ui.theme.contentColumnWidthDp(600))
-        assertEquals(672, com.penguiniq.ai.ui.theme.contentColumnWidthDp(800))
-        assertEquals(706, com.penguiniq.ai.ui.theme.contentColumnWidthDp(840)) // 840 × 0.84 = 705.6 → 706
-        assertEquals(860, com.penguiniq.ai.ui.theme.contentColumnWidthDp(1024))
-        // Very wide windows: readability cap at 900 dp
-        assertEquals(900, com.penguiniq.ai.ui.theme.contentColumnWidthDp(1280))
-        assertEquals(900, com.penguiniq.ai.ui.theme.contentColumnWidthDp(1920))
-        // §6: bubble = 82 % of the column — 412 dp phone REGRESSION GUARD
+        assertEquals(600, com.penguiniq.ai.ui.theme.contentColumnWidthDp(600))
+        assertEquals(800, com.penguiniq.ai.ui.theme.contentColumnWidthDp(800))
+        assertEquals(1280, com.penguiniq.ai.ui.theme.contentColumnWidthDp(1280))
+        // Dialog sheets: phones full-bleed, wider windows 84 % capped at 900 dp
+        assertEquals(412, com.penguiniq.ai.ui.theme.dialogContentWidthDp(412))
+        assertEquals(504, com.penguiniq.ai.ui.theme.dialogContentWidthDp(600))
+        assertEquals(672, com.penguiniq.ai.ui.theme.dialogContentWidthDp(800))
+        assertEquals(706, com.penguiniq.ai.ui.theme.dialogContentWidthDp(840)) // 840 × 0.84 = 705.6 → 706
+        assertEquals(860, com.penguiniq.ai.ui.theme.dialogContentWidthDp(1024))
+        assertEquals(900, com.penguiniq.ai.ui.theme.dialogContentWidthDp(1280))
+        assertEquals(900, com.penguiniq.ai.ui.theme.dialogContentWidthDp(1920))
+        // §6: bubble = 82 % of the window — 412 dp phone REGRESSION GUARD
         assertEquals(360 * 0.82f, com.penguiniq.ai.ui.theme.userBubbleMaxWidthDp(360), 0.001f)
         assertEquals(412 * 0.82f, com.penguiniq.ai.ui.theme.userBubbleMaxWidthDp(412), 0.001f)
-        assertEquals(672 * 0.82f, com.penguiniq.ai.ui.theme.userBubbleMaxWidthDp(800), 0.001f)
-        assertEquals(900 * 0.82f, com.penguiniq.ai.ui.theme.userBubbleMaxWidthDp(1280), 0.001f)
+        assertEquals(800 * 0.82f, com.penguiniq.ai.ui.theme.userBubbleMaxWidthDp(800), 0.001f)
+        assertEquals(1280 * 0.82f, com.penguiniq.ai.ui.theme.userBubbleMaxWidthDp(1280), 0.001f)
     }
 }

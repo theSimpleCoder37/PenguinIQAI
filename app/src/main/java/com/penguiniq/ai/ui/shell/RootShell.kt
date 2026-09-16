@@ -2,9 +2,7 @@ package com.penguiniq.ai.ui.shell
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.width
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -210,30 +208,18 @@ fun RootShell(
         }
     }
 
-    // Fluid responsive column (BoxWithConstraints, not a fixed dp strip):
-    // the width follows the *actual window* — rotation, multi-window and
-    // foldables all remeasure automatically. Phones (<600 dp) stay full-bleed
-    // (column width == window width, so this path is a no-op for them);
-    // wider windows get a centered proportional column per contentColumnWidthDp.
-    // Single path for every size — no breakpoint cliff in the tree itself.
+    // Full-bleed responsive shell: screens, drawer (+ its scrim), sheets,
+    // toast and popups all span the real window — no centered column, so no
+    // side bars in any orientation. (A column was tried twice — fixed 400 dp,
+    // then proportional — but the drawer's scrim is drawn *inside* the drawer,
+    // so any margin outside it stays undimmed and reads as white bars, exactly
+    // as the tablet screenshots showed.) Every screen already lays out with
+    // fillMaxSize + weight/fraction rules, so each one naturally uses whatever
+    // width/height rotation or multi-window gives it.
     Surface(
         modifier = modifier.fillMaxSize(),
         color = MaterialTheme.colorScheme.background,
     ) {
-        androidx.compose.foundation.layout.BoxWithConstraints(
-            modifier = Modifier.fillMaxSize(),
-            contentAlignment = Alignment.TopCenter,
-        ) {
-            val columnWidthDp = com.penguiniq.ai.ui.theme
-                .contentColumnWidthDp(maxWidth.value.toInt())
-            Surface(
-                color = MaterialTheme.colorScheme.background,
-                modifier = Modifier
-                    .fillMaxHeight()
-                    .width(columnWidthDp.dp),
-            ) {
-                drawerAndOverlays()
-            }
-        }
+        drawerAndOverlays()
     }
 }
