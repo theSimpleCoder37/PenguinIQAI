@@ -132,6 +132,7 @@ Fonts:
   shared components, overlays, Lottie splash, Home gate, FilterRow/pickers, Chat screen).
 - Phase 18.1 done (Home tool cards + primary CTA, dead `[Settings]` link removed).
 - Phase 18.2 done (Splash warm-start skip via splashSeen preference; pop/bob replaces 360° spin).
+- Phase 18.3 done (Chat sticky-bottom scroll: two-effect split, no force-scroll during streaming).
 - Next implementation checkpoint is Phase 12 — Exercise Maker Screen (staged empty copy, Generate CTA, pane).
 
 ## 4. Locked project/architecture decisions

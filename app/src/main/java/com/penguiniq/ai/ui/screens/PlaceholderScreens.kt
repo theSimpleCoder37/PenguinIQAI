@@ -15,6 +15,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
@@ -322,8 +326,31 @@ fun ChatScreen(
 
         val listState = rememberLazyListState()
         val messages = session?.messages ?: emptyList()
-        LaunchedEffect(messages.size, messages.lastOrNull()?.text?.length) {
+
+        // 48 dp threshold for "near bottom" detection (to avoid floating-point edge cases)
+        // Hardcoded px value: 48dp ≈ 48px on standard 160dpi baseline
+        val nearBottomPx = 48f
+
+        // Check if user is near the bottom of the list (for streaming-follow behavior)
+        val atBottom by remember(listState) {
+            derivedStateOf {
+                val info = listState.layoutInfo
+                val last = info.visibleItemsInfo.lastOrNull() ?: return@derivedStateOf true
+                last.index == info.totalItemsCount - 1 &&
+                    last.offset - last.size <= nearBottomPx
+            }
+        }
+
+        // A: New message always scrolls (user sent / AI finished / resume)
+        LaunchedEffect(messages.size) {
             if (messages.isNotEmpty()) listState.animateScrollToItem(messages.lastIndex)
+        }
+
+        // B: Streaming follows only if user is pinned near bottom
+        LaunchedEffect(messages.lastOrNull()?.text?.length) {
+            if (messages.isNotEmpty() && atBottom) {
+                listState.animateScrollToItem(messages.lastIndex)
+            }
         }
         if (messages.isEmpty()) {
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
