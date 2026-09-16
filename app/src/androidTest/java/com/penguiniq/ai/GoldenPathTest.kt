@@ -5,6 +5,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
@@ -23,6 +24,17 @@ import org.junit.runner.RunWith
 /**
  * Golden-path UI smoke test for the PenguinIQ AI app.
  * Walks the critical journey end-to-end as a regression net for later phases.
+ *
+ * Phase 11 Step 0 fixes (verified latent bugs):
+ * - InputBar/key placeholders are plain Text, not the editable node → target
+ *   the "chat_input" / "api_key_field" testTags instead of placeholder text
+ *   (also fixes the "Ask anything..." ASCII-vs-ellipsis mismatch).
+ * - Home has no clickable "Back" node → dismiss the Settings sheet with the
+ *   system Back press (Compose BackHandler intercepts it). The pinned Compose
+ *   BOM (ui-test 1.7.8) has no `performShortcut`, so Espresso `pressBack()`
+ *   is used (documented Step-0 fallback; espresso-core already a dependency).
+ * - AI streaming wait is a bounded waitUntil (TTFT 1200 ms + per-char ticks
+ *   exceed any fixed sleep on slow devices).
  *
  * Run with: ./gradlew :app:connectedDebugAndroidTest
  */
@@ -52,30 +64,34 @@ class GoldenPathTest {
         ActivityScenario.launch(MainActivity::class.java).use { }
     }
 
+    private fun waitForText(text: String, substring: Boolean = false, timeoutMs: Long = 10_000) {
+        composeTestRule.waitUntil(timeoutMillis = timeoutMs) {
+            runCatching {
+                composeTestRule.onNodeWithText(text, substring = substring).assertIsDisplayed()
+            }.isSuccess
+        }
+    }
+
     @Test
     fun goldenPath() {
         // 1. Splash auto-advances -> Home visible (splash holds ~2.4s on first launch)
-        Thread.sleep(2500)
-
-        // Not-set-up state: Open Settings button present (Phase 1)
-        composeTestRule.onNodeWithText("Open Settings").assertIsDisplayed()
+        waitForText("Open Settings", timeoutMs = 15_000)
 
         // Click Open Settings -> Settings sheet opens (either "Settings" or "Welcome to PenguinIQ AI")
         composeTestRule.onNodeWithText("Open Settings").performClick()
-        // Accept either the legacy title or the new welcome title
 
-        // 2. Type fake API key
-        composeTestRule.onNodeWithText("Paste your key").performTextInput("AIzaSyK-test-key-123")
+        // 2. Type fake API key (target the editable node, not the placeholder Text)
+        composeTestRule.onNodeWithTag("api_key_field").performTextInput("AIzaSyK-test-key-123")
 
         // Open Class dropdown and select Class 11
         composeTestRule.onNodeWithText("Class 11 / 12th").performClick()
         composeTestRule.onNodeWithText("Class 11").performClick()
 
-        // Dismiss Settings (back closes overlay per BackHandler)
-        composeTestRule.onNodeWithContentDescription("Back").performClick()
+        // Dismiss Settings via system Back (Home's top bar has Menu, no "Back" node)
+        androidx.test.espresso.Espresso.pressBack()
 
         // 3. Home now shows three tool cards (isSetup flipped)
-        composeTestRule.onNodeWithText("Answer Maker").assertIsDisplayed()
+        waitForText("Answer Maker")
         composeTestRule.onNodeWithText("Exercise Maker").assertIsDisplayed()
         composeTestRule.onNodeWithText("Learner Buddy").assertIsDisplayed()
 
@@ -91,8 +107,8 @@ class GoldenPathTest {
         composeTestRule.onNodeWithText("Select Chapter").performClick()
         composeTestRule.onNodeWithText("Optics").performClick()
 
-        // 5. Type question and send
-        composeTestRule.onNodeWithText("Ask anything...").performTextInput("Why does the sky look blue?")
+        // 5. Type question and send (target the editable node, not the placeholder Text)
+        composeTestRule.onNodeWithTag("chat_input").performTextInput("Why does the sky look blue?")
 
         // Send icon becomes enabled
         composeTestRule.onNodeWithContentDescription("Send").assertIsEnabled()
@@ -101,9 +117,8 @@ class GoldenPathTest {
         // User bubble appears
         composeTestRule.onNodeWithText("Why does the sky look blue?", substring = true).assertIsDisplayed()
 
-        // Wait for AI streaming completion (TTFT 1200ms + streaming)
-        Thread.sleep(1500)
-        composeTestRule.onNodeWithText("Refer", substring = true).assertIsDisplayed()
+        // Wait for AI streaming completion (TTFT 1200ms + per-char ticks)
+        waitForText("Refer", substring = true, timeoutMs = 30_000)
 
         // 6. New chat -> toast + Undo
         composeTestRule.onNodeWithContentDescription("New chat").performClick()
@@ -128,7 +143,7 @@ class GoldenPathTest {
         // Verify content visible
         composeTestRule.onNodeWithText("Why does the sky look blue?", substring = true).assertIsDisplayed()
 
-        // 8. Press system back -> Home
+        // 8. Press system back -> Home (History really has a Back icon)
         composeTestRule.onNodeWithContentDescription("Back").performClick()
         composeTestRule.onNodeWithText("Answer Maker").assertIsDisplayed() // Home visible
     }

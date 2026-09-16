@@ -24,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -42,7 +43,7 @@ import com.penguiniq.ai.ui.theme.TopBarHeight
  * TopBar + ToolPill + IconButton variants (frontend.md §4, §5; roadmap 6.1–6.3).
  *
  * Geometry: height 64, horizontal padding 8, gap 4. Left: Menu | Back | 48 spacer.
- * Center: tool pill (min-w 116, h 40, r full, border outline) | title | empty.
+ * Center: tool pill (min-w 88, h 40, r full, border outline) | title | empty.
  * Right: optional NewChat then Settings; else spacer. IconButtons 48×48 r-full,
  * pressed fill = surface-variant (ripple), disabled opacity .38.
  */
@@ -72,12 +73,13 @@ fun PenguinIconButton(
     }
 }
 
-/** §5 `.pill-select` — min-w 116, h 40, radius full, border outline, ArrowDropDown 18. */
+/** §5 `.pill-select` — min-w 88, h 40, radius full, border outline, ArrowDropDown 18. */
 @Composable
 fun ToolPill(
     label: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    pillMinWidth: androidx.compose.ui.unit.Dp = ToolPillMinWidth,
 ) {
     Surface(
         onClick = onClick,
@@ -86,11 +88,11 @@ fun ToolPill(
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
         modifier = modifier
             .height(ToolPillHeight)
-            .widthIn(min = ToolPillMinWidth),
+            .widthIn(min = pillMinWidth),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(horizontal = 12.dp),
+            modifier = Modifier.padding(horizontal = 10.dp),
         ) {
             Text(
                 text = label,
@@ -132,6 +134,11 @@ fun PenguinTopBar(
     onHistoryClick: () -> Unit = {},
     showSettings: Boolean = true,
     onSettingsClick: () -> Unit = {},
+    // Phase 11-Step 2: overlay composed INSIDE the center Box so a Popup
+    // anchored here coincides with the pill's position (was: zero-size Box
+    // under the bar → menu floated 16 dp below the pill).
+    centerOverlay: (@Composable () -> Unit)? = null,
+    pillMinWidth: androidx.compose.ui.unit.Dp = ToolPillMinWidth,
 ) {
     Surface(
         color = MaterialTheme.colorScheme.background,
@@ -163,10 +170,17 @@ fun PenguinTopBar(
                 modifier = Modifier.weight(1f),
                 contentAlignment = Alignment.Center,
             ) {
+                // Phase 11-Step 2 small-screen guard: on <360 dp wide screens
+                // (e.g. 320 dp multi-window) the NewChat+History+Settings cluster
+                // leaves ~112 dp for the pill — below the 88 dp min + longest
+                // label (~150 dp for "Exercise Maker"). The pill shrinks to 72 dp
+                // min there instead of clipping; wider screens are untouched.
+                val effectivePillMin = if (LocalConfiguration.current.screenWidthDp < 360) 72.dp else pillMinWidth
                 when (center) {
                     TopBarCenter.TOOL_PILL -> ToolPill(
                         label = tool?.let { toolLabel(it.id) }.orEmpty().ifEmpty { title },
                         onClick = onToolPillClick,
+                        pillMinWidth = effectivePillMin,
                     )
                     TopBarCenter.TITLE -> Text(
                         text = title,
@@ -177,6 +191,7 @@ fun PenguinTopBar(
                     )
                     TopBarCenter.NONE -> {}
                 }
+                centerOverlay?.invoke()
             }
 
             // Right: optional NewChat, History, then Settings; else spacer
@@ -222,6 +237,41 @@ private fun TopBarDarkPreview() {
     }
 }
 
+@Preview(name = "TopBar compact — Dark (320×568)", showBackground = true, widthDp = 320, heightDp = 568)
+@Composable
+private fun TopBarCompactDarkPreview() {
+    PenguinIQTheme(themePref = ThemePref.DARK) {
+        // Phase 11-Step 2.5 small-screen guard: full Chat cluster
+        // (NewChat+History+Settings + longest "Exercise Maker" pill) at 320 dp.
+        // Decision: pill min 72 dp below 360 dp width — no clipping, no code
+        // beyond the TopBar-internal guard above.
+        PenguinTopBar(
+            onMenuClick = {},
+            leftIcon = PenguinIcons.Back,
+            leftContentDescription = "Back",
+            center = TopBarCenter.TOOL_PILL,
+            tool = Tool.EXERCISE,
+            showNewChat = true,
+            showHistory = true,
+        )
+    }
+}
+
+@Preview(name = "TopBar compact — Light (320×568)", showBackground = true, widthDp = 320, heightDp = 568)
+@Composable
+private fun TopBarCompactLightPreview() {
+    PenguinIQTheme(themePref = ThemePref.LIGHT) {
+        PenguinTopBar(
+            onMenuClick = {},
+            leftIcon = PenguinIcons.Back,
+            leftContentDescription = "Back",
+            center = TopBarCenter.TOOL_PILL,
+            tool = Tool.EXERCISE,
+            showNewChat = true,
+            showHistory = true,
+        )
+    }
+}
 @Preview(name = "TopBar — Light (360×800)", showBackground = true, widthDp = 360, heightDp = 800)
 @Composable
 private fun TopBarLightPreview() {

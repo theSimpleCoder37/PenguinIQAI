@@ -42,12 +42,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.penguiniq.ai.data.Syllabus
 import com.penguiniq.ai.ui.theme.PenguinIQTheme
@@ -91,29 +95,47 @@ private fun SheetScaffold(
         },
         modifier = modifier.fillMaxWidth(),
     ) {
-        Column(
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                // 16.4: sheet content 78% viewport se cap (§12 "sheet max-h 78 %").
-                // NOTE: yahaan verticalScroll() bilkul NAHI lagana — PickerSheet ki
-                // list apna khud ka verticalScroll rakhti hai (:343) aur
-                // same-direction nested scroll karne se Compose
-                // IllegalStateException throw karta hai (app crash). Non-scrolling
-                // Column apne children ko BOUNDED height deta hai, isliye andar wala
-                // scroll legal rehta hai. 78% cap yahin enforce hota hai.
-                .heightIn(
-                    max = (LocalConfiguration.current.screenHeightDp *
-                        com.penguiniq.ai.ui.theme.SheetMaxHeightFraction).dp,
+        // Local body: the content Column as a scope-agnostic unit so the
+        // tablet path can cap + center it without touching the sheet scope.
+        @Composable
+        fun SheetBody(bodyModifier: Modifier) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+                modifier = bodyModifier
+                    // 16.4: sheet content 78% viewport se cap (§12 "sheet max-h 78 %").
+                    // NOTE: yahaan verticalScroll() bilkul NAHI lagana — PickerSheet ki
+                    // list apna khud ka verticalScroll rakhti hai aur
+                    // same-direction nested scroll karne se Compose
+                    // IllegalStateException throw karta hai (app crash). Non-scrolling
+                    // Column apne children ko BOUNDED height deta hai, isliye andar wala
+                    // scroll legal rehta hai. 78% cap yahin enforce hota hai.
+                    .heightIn(
+                        max = (LocalConfiguration.current.screenHeightDp *
+                            com.penguiniq.ai.ui.theme.SheetMaxHeightFraction).dp,
+                    )
+                    .padding(start = 24.dp, top = 12.dp, end = 24.dp, bottom = 32.dp),
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
                 )
-                .padding(start = 24.dp, top = 12.dp, end = 24.dp, bottom = 32.dp),
-        ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            content()
+                content()
+            }
+        }
+        // Phase 11-Step 4: ModalBottomSheet renders in its own window → on a
+        // tablet the sheet background spans the full width (M3 design, kept);
+        // only the CONTENT is capped to the 400 dp column + centered. Phone
+        // path is byte-identical (fillMaxWidth, no wrapper).
+        if (LocalConfiguration.current.screenWidthDp >= com.penguiniq.ai.ui.theme.ExpandedWidthDp) {
+            Box(
+                modifier = Modifier.fillMaxWidth(),
+                contentAlignment = Alignment.TopCenter,
+            ) {
+                SheetBody(Modifier.widthIn(max = com.penguiniq.ai.ui.theme.ContentColumnDp.dp))
+            }
+        } else {
+            SheetBody(Modifier.fillMaxWidth())
         }
     }
 }
@@ -241,6 +263,7 @@ fun SettingsSheet(
                     modifier = Modifier
                         .weight(1f)
                         .padding(start = 16.dp)
+                        .testTag("api_key_field") // Phase 11-Step 0: placeholder is a plain Text — tests target this tag (same pattern as chat_input)
                         .focusRequester(focusRequester)
                         .onFocusChanged { focused = it.isFocused },
                     )
@@ -323,6 +346,13 @@ fun PickerSheet(
     }
 
     SheetScaffold(title = title, onDismiss = onDismiss, modifier = modifier) {
+        // Phase 11-Step 3: native search-dialog behavior — keyboard rises with
+        // search focused on open. Only behavior change allowed in this step.
+        val searchFocus = remember { FocusRequester() }
+        LaunchedEffect(Unit) { searchFocus.requestFocus() }
+
+        // search→list tightens to 12 dp; title→search keeps the scaffold's 16 dp.
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         // Search box — leading Search icon, trailing Clear when query non-empty
         Surface(
             shape = RoundedCornerShape(R_MD),
@@ -330,20 +360,21 @@ fun PickerSheet(
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 56.dp),
+                .heightIn(min = 48.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 androidx.compose.material3.Icon(
                     imageVector = PenguinIcons.Search,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = 16.dp).size(24.dp),
+                    modifier = Modifier.padding(start = 12.dp).size(24.dp),
                 )
-                Spacer(Modifier.width(12.dp))
+                Spacer(Modifier.width(10.dp))
                 BasicTextField(
                     value = query,
                     onValueChange = onQueryChange,
                     singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     textStyle = MaterialTheme.typography.bodyLarge.copy(
                         color = MaterialTheme.colorScheme.onSurface,
                     ),
@@ -360,7 +391,7 @@ fun PickerSheet(
                             inner()
                         }
                     },
-                    modifier = Modifier.weight(1f).padding(vertical = 8.dp),
+                    modifier = Modifier.weight(1f).padding(vertical = 8.dp).focusRequester(searchFocus),
                 )
                 if (query.isNotEmpty()) {
                     PenguinIconButton(
@@ -396,7 +427,7 @@ fun PickerSheet(
                         selected = chapter == null,
                         onClick = { onPickChapter(null) },
                     )
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outline, thickness = 0.5.dp)
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, thickness = 0.5.dp)
                 }
                 items.forEachIndexed { i, (number, name) ->
                     val selected = if (isSubject) name == subject else name == chapter
@@ -409,10 +440,11 @@ fun PickerSheet(
                         },
                     )
                     if (i < items.lastIndex) {
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outline, thickness = 0.5.dp)
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, thickness = 0.5.dp)
                     }
                 }
             }
+        }
         }
     }
 }
@@ -430,14 +462,17 @@ private fun PickerRow(
             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             onClick()
         },
-        color = Color.Transparent,
+        // Phase 11-Step 3: selected row reads at a glance — subtle fill +
+        // primary text + check. surfaceVariant resolves per theme (token-pure).
+        color = if (selected) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                else Color.Transparent,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
-                .heightIn(min = 52.dp)
-                .padding(horizontal = 12.dp, vertical = 8.dp),
+                .heightIn(min = 56.dp)
+                .padding(horizontal = 16.dp, vertical = 8.dp),
         ) {
             // 32 dp number slot (chapters) or dot slot
             Box(
@@ -447,7 +482,7 @@ private fun PickerRow(
                 if (number != null) {
                     Text(
                         text = number.toString(),
-                        style = MaterialTheme.typography.bodyLarge,
+                        style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 } else {
@@ -497,3 +532,33 @@ fun InfoSheet(
         )
     }
 }
+
+/*
+ * Phase 11-Step 6 regression previews — picker open on a 10" tablet portrait,
+ * both themes (sheet content must stay capped + centered, never edge-to-edge).
+ */
+@Composable
+private fun PreviewPickerTablet(themePref: ThemePref) {
+    PenguinIQTheme(themePref = themePref) {
+        PickerSheet(
+            kind = com.penguiniq.ai.ui.state.PickerKind.CHAPTER,
+            query = "",
+            tool = com.penguiniq.ai.data.Tool.ANSWER,
+            subject = "Physics",
+            chapter = null,
+            onDismiss = {},
+            onQueryChange = {},
+            onPickSubject = {},
+            onPickChapter = {},
+            onClearSearch = {},
+        )
+    }
+}
+
+@Preview(name = "Picker — tablet (800×1280) Dark", showBackground = true, widthDp = 800, heightDp = 1280)
+@Composable
+private fun PickerTabletDarkPreview() { PreviewPickerTablet(themePref = ThemePref.DARK) }
+
+@Preview(name = "Picker — tablet (800×1280) Light", showBackground = true, widthDp = 800, heightDp = 1280)
+@Composable
+private fun PickerTabletLightPreview() { PreviewPickerTablet(themePref = ThemePref.LIGHT) }

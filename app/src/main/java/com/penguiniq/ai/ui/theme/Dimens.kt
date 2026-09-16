@@ -39,7 +39,9 @@ val IconSize = 24.dp
 val IconSizeSm = 18.dp
 
 val ToolPillHeight = 40.dp
-val ToolPillMinWidth = 116.dp
+// Phase 11-Step 2 post-audit tightening (was 116, the frontend.md value):
+// the pill now hugs its content ("Select" ≈ 88, "Exercise Maker" ≈ 150).
+val ToolPillMinWidth = 88.dp
 
 val DdButtonHeight = 44.dp
 val BlockButtonHeight = 52.dp
@@ -57,7 +59,8 @@ val SheetMaxHeightFraction = 0.78f
 
 /** 16.5 responsive breakpoints (frontend.md §11). */
 const val ExpandedWidthDp = 840   // §11 "tablet (Expanded ≥840 dp)"
-const val ContentColumnDp = 360   // §11 "center the 360–420 dp content column"
+// Spec §11 allows a 360–420 dp column; 400 is the chosen premium middle.
+const val ContentColumnDp = 400   // §11 "center the 360–420 dp content column"
 
 /** Pure helpers — Compose-free so the JVM suite can pin them. */
 fun contentColumnWidthDp(screenWidthDp: Int): Int =
@@ -74,4 +77,6 @@ val AttachChipNameMaxWidth = 132.dp
 val MascotSize = 160.dp
 val GateTextMaxWidth = 260.dp
 val ChatEmptyMaxWidth = 240.dp
-val DropdownMinWidth = 168.dp
+// Phase 11-Step 2 post-audit tightening (was 168, the frontend.md value):
+// menus now hug content (~120–172 dp depending on the longest item).
+val DropdownMinWidth = 120.dp

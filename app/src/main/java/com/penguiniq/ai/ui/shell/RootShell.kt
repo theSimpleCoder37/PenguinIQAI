@@ -116,8 +116,8 @@ fun RootShell(
         }
     }
 
-    // 16.5: tablet (width >= 840 dp) par content ko 360 dp column mein CENTER karte hain —
-    // frontend.md §11 option (a) "center the 360–420 dp content column". Ye ek deliberate
+    // 16.5: tablet (width >= 840 dp) par content ko 400 dp column mein CENTER karte hain —
+    // frontend.md §11 option (a) "center the 360–420 dp content column" (Phase 11: 400 chosen). Ye ek deliberate
     // ADDITION hai (web source mein no breakpoints). Rail variant nahi chuna — ModalNavigationDrawer
     // restructure R1 regression history ke saath risky hai. Components unscaled rehte hain.
     val configuration = androidx.compose.ui.platform.LocalConfiguration.current

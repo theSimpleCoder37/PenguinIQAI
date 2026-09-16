@@ -33,7 +33,7 @@ import com.penguiniq.ai.ui.theme.DropdownMinWidth
 
 /*
  * Dropdown menu (frontend.md §3.10; roadmap 7.5) — tool switcher + class.
- * min-w 168 (or anchor width if wider), padding 8/0, r16, border outline,
+ * min-w 120 (or anchor width if wider), padding 8/0, r16, border outline,
  * surface-container, e2.
  *
  * F4 FIX: this is now a real window-level `Popup`, not a plain Surface:
@@ -56,6 +56,9 @@ fun PenguinMenuPopup(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     alignment: Alignment = Alignment.TopStart,
+    // Phase 11-Step 2: y gap below the anchor. Default 4 dp keeps the
+    // Settings class-menu behavior byte-identical; the tool pill passes 36 dp.
+    popupOffsetY: androidx.compose.ui.unit.Dp = 4.dp,
 ) {
     // Track the popup's own width for screen-edge clamping (7.5).
     val density = LocalDensity.current
@@ -65,7 +68,7 @@ fun PenguinMenuPopup(
         alignment = alignment,
         offset = IntOffset(
             x = 0,
-            y = with(density) { 4.dp.roundToPx() }, // anchored bottom+4 (7.5)
+            y = with(density) { popupOffsetY.roundToPx() },
         ),
         properties = PopupProperties(focusable = true),
     ) {

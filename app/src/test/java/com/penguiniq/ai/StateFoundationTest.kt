@@ -293,18 +293,19 @@ class StateFoundationTest {
     }
 
     // 16.4/16.5 — real responsive math (pure helpers, no Compose).
+    // Phase 11-Step 4: column 360 → 400 (spec §11 allows 360–420).
     @Test
     fun responsive_caps_match_spec() {
         // §12: sheet max height = 78 % of viewport height (800 dp → 624 dp)
         assertEquals(624, (800 * com.penguiniq.ai.ui.theme.SheetMaxHeightFraction).toInt())
-        // §11: phone = full width column, tablet = clamped 360 dp column
+        // §11: phone = full width column, tablet = clamped 400 dp column
         assertEquals(360, com.penguiniq.ai.ui.theme.contentColumnWidthDp(360))
         assertEquals(412, com.penguiniq.ai.ui.theme.contentColumnWidthDp(412))
-        assertEquals(360, com.penguiniq.ai.ui.theme.contentColumnWidthDp(840))
-        assertEquals(360, com.penguiniq.ai.ui.theme.contentColumnWidthDp(1024))
+        assertEquals(400, com.penguiniq.ai.ui.theme.contentColumnWidthDp(840))
+        assertEquals(400, com.penguiniq.ai.ui.theme.contentColumnWidthDp(1024))
         // §6: bubble = 82 % of the column — 412 dp phone REGRESSION GUARD
         assertEquals(360 * 0.82f, com.penguiniq.ai.ui.theme.userBubbleMaxWidthDp(360), 0.001f)
         assertEquals(412 * 0.82f, com.penguiniq.ai.ui.theme.userBubbleMaxWidthDp(412), 0.001f)
-        assertEquals(360 * 0.82f, com.penguiniq.ai.ui.theme.userBubbleMaxWidthDp(1024), 0.001f)
+        assertEquals(400 * 0.82f, com.penguiniq.ai.ui.theme.userBubbleMaxWidthDp(1024), 0.001f)
     }
 }

@@ -5,7 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -74,11 +74,12 @@ fun PenguinDrawer(
                     .padding(8.dp)
                     .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(R_XL)),
             ) {
-                // Content root: status-bar inset first so the header
-                // clears the clock on edge-to-edge (Phase 8).
+                // Content root: system-bar insets on both edges (Phase 11-Step 1) —
+                // header clears the status bar AND the footer clears the 3-button
+                // nav bar / gesture bar. 8 dp outer padding + 1 dp border untouched.
                 Column(
                     modifier = Modifier
-                        .statusBarsPadding()
+                        .systemBarsPadding()
                         .weight(1f),
                 ) {
                     DrawerHeader(onClose = onClose)

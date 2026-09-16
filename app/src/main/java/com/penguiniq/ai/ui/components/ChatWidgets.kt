@@ -45,6 +45,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -235,7 +236,7 @@ internal fun annotateReferLines(text: String, primary: Color): AnnotatedString =
 
 /**
  * 82 % of the CONTENT column (§6 user bubble max-width).
- * Sirf Expanded (tablet ≥840 dp) par content 360 dp column hota hai (16.5);
+ * Sirf Expanded (tablet ≥840 dp) par content 400 dp column hota hai (16.5);
  * phone par poora screen hi column hai — wahin clamp lagaane se bubble
  * chhota ho jata hai, jo §6 ke khilaf hai.
  */
@@ -409,6 +410,7 @@ fun InputBar(
                 },
                 modifier = Modifier
                     .weight(1f)
+                    .testTag("chat_input") // Phase 11-Step 0: placeholder is a plain Text, not the editable node — tests target this tag
                     .padding(vertical = 8.dp),
             )
             PenguinIconButton(

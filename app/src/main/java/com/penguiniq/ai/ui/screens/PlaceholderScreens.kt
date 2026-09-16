@@ -46,12 +46,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.penguiniq.ai.R
@@ -79,6 +81,8 @@ import com.penguiniq.ai.ui.components.ToolCard
 import com.penguiniq.ai.ui.components.UserBubble
 import com.penguiniq.ai.ui.components.WaitingWords
 import com.penguiniq.ai.ui.theme.CaveatTitle
+import com.penguiniq.ai.ui.theme.PenguinIQTheme
+import com.penguiniq.ai.ui.theme.ThemePref
 import com.penguiniq.ai.ui.theme.S2
 import com.penguiniq.ai.ui.theme.S3
 import com.penguiniq.ai.ui.theme.E1
@@ -165,7 +169,11 @@ fun HomeScreen(
 ) {
     val isInDropdown = dropdown == com.penguiniq.ai.ui.state.DropdownKind.TOOL
 
-    Column(Modifier.fillMaxSize()) {
+    Column(
+        Modifier
+            .fillMaxSize()
+            .navigationBarsPadding(), // Phase 11-Step 1: bottom-safe centered content on short/landscape screens
+    ) {
         PenguinTopBar(
             onMenuClick = onOpenDrawer,
             center = if (isSetup) TopBarCenter.TOOL_PILL else TopBarCenter.NONE,
@@ -173,18 +181,23 @@ fun HomeScreen(
             title = if (isSetup) "Select" else "",
             onToolPillClick = if (isSetup) onToggleDropdown else ({}),
             onSettingsClick = onOpenSettings,
+            // Phase 11-Step 2: menu anchored to the pill (inside the center
+            // Box). Offset math (named constants): TopBarHeight(64) − 32
+            // (pill center from bar top: (64−40)/2 + 40/2) + 4 (gap) = 36 dp,
+            // so the menu lands exactly 4 dp below the pill.
+            centerOverlay = {
+                if (isInDropdown) {
+                    PenguinMenuPopup(
+                        items = Tool.entries.map { t ->
+                            PenguinMenuItem(toolLabel(t.id)) { onPickTool(t) }
+                        },
+                        onDismiss = onDismissDropdown,
+                        alignment = Alignment.TopCenter,
+                        popupOffsetY = 36.dp,
+                    )
+                }
+            },
         )
-        if (isInDropdown) {
-            Box {
-                PenguinMenuPopup(
-                    items = Tool.entries.map { t ->
-                        PenguinMenuItem(toolLabel(t.id)) { onPickTool(t) }
-                    },
-                    onDismiss = onDismissDropdown,
-                    alignment = Alignment.TopCenter,
-                )
-            }
-        }
         Column(
             modifier = Modifier.fillMaxSize(),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -312,16 +325,18 @@ fun ChatScreen(
             showHistory = true,
             onHistoryClick = onOpenHistory,
             onSettingsClick = onOpenSettings,
+            // Phase 11-Step 2: pill-anchored tool menu (same 36 dp math as Home).
+            centerOverlay = {
+                if (dropdown == com.penguiniq.ai.ui.state.DropdownKind.TOOL) {
+                    PenguinMenuPopup(
+                        items = Tool.entries.map { t -> PenguinMenuItem(toolLabel(t.id)) { onPickTool(t) } },
+                        onDismiss = onDismissDropdown,
+                        alignment = Alignment.TopCenter,
+                        popupOffsetY = 36.dp,
+                    )
+                }
+            },
         )
-        if (dropdown == com.penguiniq.ai.ui.state.DropdownKind.TOOL) {
-            Box {
-                PenguinMenuPopup(
-                    items = Tool.entries.map { t -> PenguinMenuItem(toolLabel(t.id)) { onPickTool(t) } },
-                    onDismiss = onDismissDropdown,
-                    alignment = Alignment.TopCenter,
-                )
-            }
-        }
         FilterRow(
             subject = subject,
             chapter = chapter,
@@ -347,9 +362,10 @@ fun ChatScreen(
         val listState = rememberLazyListState()
         val messages = session?.messages ?: emptyList()
 
-        // 48 dp threshold for "near bottom" detection (to avoid floating-point edge cases)
-        // Hardcoded px value: 48dp ≈ 48px on standard 160dpi baseline
-        val nearBottomPx = 48f
+        // Phase 11-Step 5: proper density conversion — the old raw-px 48f was
+        // only ~12–16 dp on high-density devices, so the pinned-to-bottom
+        // window was far too small.
+        val nearBottomPx = with(LocalDensity.current) { 48.dp.roundToPx() }
 
         // Check if user is near the bottom of the list (for streaming-follow behavior)
         val atBottom by remember(listState) {
@@ -492,16 +508,18 @@ fun ExerciseScreen(
             tool = Tool.EXERCISE,
             onToolPillClick = onToggleDropdown,
             onSettingsClick = onOpenSettings,
+            // Phase 11-Step 2: pill-anchored tool menu (same 36 dp math as Home).
+            centerOverlay = {
+                if (dropdown == com.penguiniq.ai.ui.state.DropdownKind.TOOL) {
+                    PenguinMenuPopup(
+                        items = Tool.entries.map { t -> PenguinMenuItem(toolLabel(t.id)) { onPickTool(t) } },
+                        onDismiss = onDismissDropdown,
+                        alignment = Alignment.TopCenter,
+                        popupOffsetY = 36.dp,
+                    )
+                }
+            },
         )
-        if (dropdown == com.penguiniq.ai.ui.state.DropdownKind.TOOL) {
-            Box {
-                PenguinMenuPopup(
-                    items = Tool.entries.map { t -> PenguinMenuItem(toolLabel(t.id)) { onPickTool(t) } },
-                    onDismiss = onDismissDropdown,
-                    alignment = Alignment.TopCenter,
-                )
-            }
-        }
         FilterRow(
             subject = subject,
             chapter = chapter,
@@ -619,3 +637,152 @@ fun HistoryScreen(
         }
     }
 }
+
+/*
+ * Phase 11-Step 6 regression previews — every supported size class, both
+ * themes. A preview showing clipping/overflow is a Phase-11 failure.
+ */
+
+@Composable
+private fun PreviewHome(
+    isSetup: Boolean,
+    themePref: ThemePref,
+) {
+    PenguinIQTheme(themePref = themePref) {
+        HomeScreen(
+            isSetup = isSetup,
+            dropdown = null,
+            onOpenDrawer = {},
+            onOpenSettings = {},
+            onToggleDropdown = {},
+            onPickTool = {},
+            onDismissDropdown = {},
+        )
+    }
+}
+
+@Composable
+private fun PreviewChat(themePref: ThemePref) {
+    PenguinIQTheme(themePref = themePref) {
+        ChatScreen(
+            tool = Tool.ANSWER,
+            subject = null,
+            chapter = null,
+            session = null,
+            streaming = false,
+            draft = "",
+            attached = null,
+            buddyMode = com.penguiniq.ai.data.BuddyMode.SIMPLE,
+            onOpenHistory = {},
+            onBack = {},
+            onOpenPicker = {},
+            onDraftChange = {},
+            onAttach = {},
+            onAttachFailed = {},
+            onRemoveAttach = {},
+            onSend = {},
+            onNewChat = {},
+            onRetry = {},
+            onSetMode = {},
+            onOpenSettings = {},
+            dropdown = null,
+            onToggleDropdown = {},
+            onDismissDropdown = {},
+            onPickTool = {},
+        )
+    }
+}
+
+@Composable
+private fun PreviewHistory(themePref: ThemePref) {
+    PenguinIQTheme(themePref = themePref) {
+        HistoryScreen(
+            tool = Tool.ANSWER,
+            sessions = listOf(
+                com.penguiniq.ai.data.Session(
+                    id = "preview-1",
+                    tool = Tool.ANSWER,
+                    title = "Why does myopia happen?",
+                    ts = System.currentTimeMillis(),
+                    subject = "Physics",
+                    chapter = "Optics",
+                ),
+            ),
+            onResume = {},
+            onDelete = {},
+            onBack = {},
+        )
+    }
+}
+
+@Preview(name = "Home not-setup — small (320×568) Dark", showBackground = true, widthDp = 320, heightDp = 568)
+@Composable
+private fun HomeNotSetupSmallDarkPreview() { PreviewHome(isSetup = false, themePref = ThemePref.DARK) }
+
+@Preview(name = "Home not-setup — small (320×568) Light", showBackground = true, widthDp = 320, heightDp = 568)
+@Composable
+private fun HomeNotSetupSmallLightPreview() { PreviewHome(isSetup = false, themePref = ThemePref.LIGHT) }
+
+@Preview(name = "Home setup — small (320×568) Dark", showBackground = true, widthDp = 320, heightDp = 568)
+@Composable
+private fun HomeSetupSmallDarkPreview() { PreviewHome(isSetup = true, themePref = ThemePref.DARK) }
+
+@Preview(name = "Home setup — small (320×568) Light", showBackground = true, widthDp = 320, heightDp = 568)
+@Composable
+private fun HomeSetupSmallLightPreview() { PreviewHome(isSetup = true, themePref = ThemePref.LIGHT) }
+
+@Preview(name = "Home setup — large (412×915) Dark", showBackground = true, widthDp = 412, heightDp = 915)
+@Composable
+private fun HomeSetupLargeDarkPreview() { PreviewHome(isSetup = true, themePref = ThemePref.DARK) }
+
+@Preview(name = "Home setup — large (412×915) Light", showBackground = true, widthDp = 412, heightDp = 915)
+@Composable
+private fun HomeSetupLargeLightPreview() { PreviewHome(isSetup = true, themePref = ThemePref.LIGHT) }
+
+@Preview(name = "Chat — large (412×915) Dark", showBackground = true, widthDp = 412, heightDp = 915)
+@Composable
+private fun ChatLargeDarkPreview() { PreviewChat(themePref = ThemePref.DARK) }
+
+@Preview(name = "Chat — large (412×915) Light", showBackground = true, widthDp = 412, heightDp = 915)
+@Composable
+private fun ChatLargeLightPreview() { PreviewChat(themePref = ThemePref.LIGHT) }
+
+@Preview(name = "Home setup — tablet (800×1280) Dark", showBackground = true, widthDp = 800, heightDp = 1280)
+@Composable
+private fun HomeSetupTabletDarkPreview() { PreviewHome(isSetup = true, themePref = ThemePref.DARK) }
+
+@Preview(name = "Home setup — tablet (800×1280) Light", showBackground = true, widthDp = 800, heightDp = 1280)
+@Composable
+private fun HomeSetupTabletLightPreview() { PreviewHome(isSetup = true, themePref = ThemePref.LIGHT) }
+
+@Preview(name = "Chat — tablet (800×1280) Dark", showBackground = true, widthDp = 800, heightDp = 1280)
+@Composable
+private fun ChatTabletDarkPreview() { PreviewChat(themePref = ThemePref.DARK) }
+
+@Preview(name = "Chat — tablet (800×1280) Light", showBackground = true, widthDp = 800, heightDp = 1280)
+@Composable
+private fun ChatTabletLightPreview() { PreviewChat(themePref = ThemePref.LIGHT) }
+
+@Preview(name = "History — tablet (800×1280) Dark", showBackground = true, widthDp = 800, heightDp = 1280)
+@Composable
+private fun HistoryTabletDarkPreview() { PreviewHistory(themePref = ThemePref.DARK) }
+
+@Preview(name = "History — tablet (800×1280) Light", showBackground = true, widthDp = 800, heightDp = 1280)
+@Composable
+private fun HistoryTabletLightPreview() { PreviewHistory(themePref = ThemePref.LIGHT) }
+
+@Preview(name = "Home setup — landscape (1280×800) Dark", showBackground = true, widthDp = 1280, heightDp = 800)
+@Composable
+private fun HomeSetupLandscapeDarkPreview() { PreviewHome(isSetup = true, themePref = ThemePref.DARK) }
+
+@Preview(name = "Home setup — landscape (1280×800) Light", showBackground = true, widthDp = 1280, heightDp = 800)
+@Composable
+private fun HomeSetupLandscapeLightPreview() { PreviewHome(isSetup = true, themePref = ThemePref.LIGHT) }
+
+@Preview(name = "Chat — landscape (1280×800) Dark", showBackground = true, widthDp = 1280, heightDp = 800)
+@Composable
+private fun ChatLandscapeDarkPreview() { PreviewChat(themePref = ThemePref.DARK) }
+
+@Preview(name = "Chat — landscape (1280×800) Light", showBackground = true, widthDp = 1280, heightDp = 800)
+@Composable
+private fun ChatLandscapeLightPreview() { PreviewChat(themePref = ThemePref.LIGHT) }
