@@ -29,3 +29,5 @@ val StoneGrey = Color(0xFF4F6579)     // --stone-grey: light on-surface-muted
  */
 val ScrimDark = Color(0x9904080E)     // rgba(4, 8, 14, .60)
 val ScrimLight = Color(0x6B131B22)    // rgba(19, 27, 34, .42)
+val MascotPlateDark = BellyWhite        // Light plate for dark theme (penguin is dark navy)
+val MascotPlateLight = IceMist          // Subtle plate for light theme

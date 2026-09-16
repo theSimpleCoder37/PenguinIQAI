@@ -329,3 +329,26 @@ Before Phase 3 implementation, verify the presence and usability of:
 - `/home/rehan/Downloads/data.js`
 
 If these are unavailable, ask the user rather than fabricating specs or mock data.
+
+---
+
+## Phase 7 (attachments): attachments done
+
+Completed 2026-09-16:
+- Added ImageStore.kt with downscale pipeline (max 1280px, JPEG quality 80, fallback copy)
+- ChatScreen: uses ImageStore.copyImageToInternal, fullscreen viewer state
+- ChatWidgets: FullscreenImageViewer, UserBubble/AttachChip with onImageClick callbacks
+- Tests: calcInSampleSize tests pass
+- Build: 49 passing tests (44 baseline + 5 ImageStore)
+
+---
+
+## Phase 8 (polish): drawer inset, penguin empty states, send .38, picker dot — done
+
+Completed 2026-09-16:
+- Drawer content wrapped in statusBarsPadding column (header clears clock)
+- mascotPlate token (BellyWhite dark / IceMist light) + reusable EmptyState + 4 previews
+- Applied to Chat/Exercise/History/Picker no-match (exact bodies intact)
+- Disabled Send uses onSurface .38 alpha; picker whole-subject bullet is now a 6dp dot
+- Restored Phase 7 ChatScreen wiring (ImageStore, viewer, onImageClick) that a mid-session checkout had reverted
+- Build: 49 passing tests

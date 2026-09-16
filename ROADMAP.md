@@ -582,6 +582,16 @@ motion stands; its spec-aligned defaults are the current platform behavior):
 - [x] Update golden-path test to cover swipe-delete + undo flow (`swipeRight`)
 - [x] Build gate green (44 unit tests)
 
+### Phase 18.8 — Visual micro-polish: drawer inset, penguin empty states, disabled send, picker dot
+
+- [x] Drawer status inset: `ModalDrawerSheet` content wrapped in `Column(Modifier.statusBarsPadding().weight(1f))` — header clears the clock on edge-to-edge; drawer width/border/elevation untouched
+- [x] Mascot plate token: `PenguinColors.mascotPlate` — dark → `BellyWhite`, light → `IceMist` (rationale: `penguin_nobg` body is dark navy `#152233`/`#2B597B`, nearly invisible on dark `PolarNight`; provided per-scheme in `PenguinIQTheme`, no theme-conditional component code)
+- [x] NEW `ui/components/PenguinEmptyState.kt` — reusable `EmptyState(caption, text, penguinSize, compact)`: circle plate + 88 dp penguin (56 dp compact) + Caveat `primary` caption + `bodyMedium`/`onSurfaceVariant` body; 4 previews (dark/light × regular/compact)
+- [x] Applied with EXACT bodies preserved, captions added: Chat no-subject `Let's begin!` / answer `I'm ready` / buddy `I'm listening`; Exercise all-3 `Ready when you are`; History `All quiet...`; Picker no-match `Hmm...` (compact); drawer "No sessions yet" text-only, unchanged
+- [x] Disabled send: `tint = ... onSurface.copy(alpha = 0.38f)` (documented disabled-icon rule)
+- [x] Picker dot: whole-subject row number-slot `Text("•")` → 6 dp `CircleShape` dot (`primary` when selected, else `onSurfaceVariant`)
+- [x] Build gate green (49 unit tests)
+
 ---
 ---
 
@@ -608,6 +618,7 @@ motion stands; its spec-aligned defaults are the current platform behavior):
 | 16 | States / Accessibility / Responsive | 🟨 In-Progress |
 | 17 | Verification & Final | ✅ Done (device pass pending) |
 | 18 | Post-Audit Polish | 🟨 In-Progress |
+| 7.7 | Attachments: downscale + fullscreen viewer | ✅ Done |
 
 Legend: ⬜ Pending · 🟨 In-Progress · ✅ Done
 
@@ -634,6 +645,10 @@ Legend: ⬜ Pending · 🟨 In-Progress · ✅ Done
 - no subject: `Select a subject and chapter, then tap Generate Exercise.`
 - subject, no chapter: `Now pick a chapter above — then tap Generate Exercise.`
 - both: `Tap Generate Exercise to build a practice set.`
+
+**Empty-state captions** (Phase 18.8 addition — Caveat, `primary`, above the exact body copy)
+- Chat no-subject: `Let's begin!` · Chat with-subject (answer): `I'm ready` · (buddy): `I'm listening`
+- Exercise (all 3 staged): `Ready when you are` · History empty: `All quiet...` · Picker no-match: `Hmm...`
 
 **Info sheets** (data.js `INFO`)
 - About: `PenguinIQ AI is an RAG-based study companion for HSC Class 11/12 Science students. It answers, drills and explains — straight from your own syllabus and textbooks.`
@@ -706,9 +721,10 @@ inhe baad me "frontend enhancements" ke roop me add karenge (backend-ready hone 
 ---
 
 ## 14. Change Log (roadmap)
-
 | Date | Change |
 |---|---|
+| 2026-09-16 | **Phase 7.7 (attachments)**: ImageStore.kt with 1280px max + JPEG q80 downscale, fullscreen viewer, UserBubble/AttachChip onImageClick. Build: 49 passing tests. |
+| 2026-09-16 | **Phase 18.8 (polish)**: drawer status inset (content-root wrapper); `mascotPlate` token (dark → BellyWhite / light → IceMist — penguin body is dark navy, invisible on PolarNight without a plate); NEW `PenguinEmptyState` + 4 previews; applied to Chat/Exercise/History/Picker no-match (exact bodies intact, captions §10-marked additions); disabled Send `.38` alpha; picker whole-subject dot replaces `•`. Storage now bounded per image (≤1280px JPEG q80). Build gate green (49 unit tests). |
 | 2026-09-12 | Roadmap created (generic frontend plan). |
 | 2026-09-12 | Rewritten end-to-end per `frontend.md` — 17 phases, exact tokens/strings/timings, verification, discrepancies. |
 | 2026-09-12 | Review fixes applied: phase reorder (Mock Data → Phase 3), fonts WOFF2→TTF task, dependencies plan, domain models, image-attach breakdown (file path storage), splash route clarification, class-dropdown-in-sheet, focus/caret, accessibility labels, acceptance criteria, multi-window, Future Enhancements (Plan.md) section. |

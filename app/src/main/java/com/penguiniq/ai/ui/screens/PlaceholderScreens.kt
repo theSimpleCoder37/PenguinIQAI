@@ -54,12 +54,15 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.penguiniq.ai.R
+import com.penguiniq.ai.data.ImageStore
 import com.penguiniq.ai.data.Tool
 import com.penguiniq.ai.data.toolLabel
 import com.penguiniq.ai.data.fmtDate
 import com.penguiniq.ai.ui.components.AttachChip
 import com.penguiniq.ai.ui.components.AiText
+import com.penguiniq.ai.ui.components.EmptyState
 import com.penguiniq.ai.ui.components.FilterRow
+import com.penguiniq.ai.ui.components.FullscreenImageViewer
 import com.penguiniq.ai.ui.components.InputBar
 import com.penguiniq.ai.ui.components.PenguinIcons
 import com.penguiniq.ai.ui.components.PenguinPrimaryButton
@@ -76,7 +79,6 @@ import com.penguiniq.ai.ui.components.WaitingWords
 import com.penguiniq.ai.ui.theme.CaveatTitle
 import com.penguiniq.ai.ui.theme.S2
 import com.penguiniq.ai.ui.theme.S3
-import com.penguiniq.ai.ui.theme.ChatEmptyMaxWidth
 import com.penguiniq.ai.ui.theme.E1
 import com.penguiniq.ai.ui.theme.GateTextMaxWidth
 import com.penguiniq.ai.ui.theme.R_XL
@@ -265,7 +267,7 @@ fun ChatScreen(
         androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia(),
     ) { uri ->
         if (uri != null) {
-            val copied = copyImageToInternal(context, uri)
+            val copied = ImageStore.copyImageToInternal(context, uri)
             if (copied != null) onAttach(copied)
             else onAttachFailed()
         }
@@ -277,6 +279,10 @@ fun ChatScreen(
         (session?.messages?.isEmpty() ?: true) && !streaming && draft.isEmpty() && attached == null
     }
 
+    // Fullscreen viewer state (Phase 7)
+    var viewerImage by remember { mutableStateOf<com.penguiniq.ai.data.AttachImage?>(null) }
+
+    Box(Modifier.fillMaxSize()) {
     Column(
         Modifier
             .fillMaxSize()
@@ -360,22 +366,22 @@ fun ChatScreen(
             }
         }
         if (messages.isEmpty()) {
-            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Text(
-                    text = when {
-                        subject == null && !isBuddy -> "Pick a subject above, then ask your question."
-                        subject == null -> "Pick a subject above — then ask me anything!"
-                        !isBuddy -> "Ask a question from your syllabus to begin."
-                        else -> "I'm your Learner Buddy — ask me anything!"
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier
-                        .widthIn(max = ChatEmptyMaxWidth)
-                        .padding(horizontal = 16.dp),
-                )
-            }
+            EmptyState(
+                caption = when {
+                    subject == null -> "Let's begin!"
+                    !isBuddy -> "I'm ready"
+                    else -> "I'm listening"
+                },
+                text = when {
+                    subject == null && !isBuddy -> "Pick a subject above, then ask your question."
+                    subject == null -> "Pick a subject above — then ask me anything!"
+                    !isBuddy -> "Ask a question from your syllabus to begin."
+                    else -> "I'm your Learner Buddy — ask me anything!"
+                },
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+            )
         } else {
             LazyColumn(
                 state = listState,
@@ -386,7 +392,11 @@ fun ChatScreen(
                 items(messages.size) { i ->
                     val m = messages[i]
                     when (m.role) {
-                        com.penguiniq.ai.data.MessageRole.USER -> UserBubble(text = m.text, image = m.image)
+                        com.penguiniq.ai.data.MessageRole.USER -> UserBubble(
+                            text = m.text,
+                            image = m.image,
+                            onImageClick = { if (m.image != null) viewerImage = m.image },
+                        )
                         com.penguiniq.ai.data.MessageRole.AI ->
                             if (m.pending && m.words != null) PendingWaitingWords(words = m.words)
                             else AiText(text = m.text)
@@ -399,6 +409,7 @@ fun ChatScreen(
             AttachChip(
                 image = img,
                 onRemove = onRemoveAttach,
+                onImageClick = { viewerImage = img },
                 modifier = Modifier.padding(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 0.dp),
             )
         }
@@ -413,31 +424,11 @@ fun ChatScreen(
         )
         Spacer(Modifier.height(16.dp))
     }
-}
 
-private fun copyImageToInternal(context: android.content.Context, uri: android.net.Uri): com.penguiniq.ai.data.AttachImage? {
-    return try {
-        val resolver = context.contentResolver
-        val name = queryDisplayName(context, uri) ?: "attached-image"
-        val safe = name.replace(Regex("[^A-Za-z0-9._-]"), "_")
-        val file = java.io.File(context.filesDir, "attachments/$safe-${System.currentTimeMillis()}")
-        file.parentFile?.mkdirs()
-        resolver.openInputStream(uri)?.use { input ->
-            file.outputStream().use { output -> input.copyTo(output) }
-        } ?: return null
-        com.penguiniq.ai.data.AttachImage(name = name, uri = file.absolutePath)
-    } catch (e: Exception) {
-        null
+    // Fullscreen viewer overlay (Phase 7)
+    viewerImage?.let { img ->
+        FullscreenImageViewer(image = img, onDismiss = { viewerImage = null })
     }
-}
-
-private fun queryDisplayName(context: android.content.Context, uri: android.net.Uri): String? {
-    return try {
-        context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
-            if (c.moveToFirst() && !c.isNull(0)) c.getString(0) else null
-        }
-    } catch (e: Exception) {
-        null
     }
 }
 
@@ -451,17 +442,6 @@ private fun PendingWaitingWords(words: List<String>) {
         }
     }
     WaitingWords(listOf(words[index % words.size]), modifier = Modifier.padding(vertical = 4.dp))
-}
-
-@Composable
-private fun StagedEmptyCopy(text: String) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        textAlign = TextAlign.Center,
-        modifier = Modifier.fillMaxWidth(),
-    )
 }
 
 @Composable
@@ -520,13 +500,16 @@ fun ExerciseScreen(
                     words = com.penguiniq.ai.data.MockAi.waitWordsFor(Tool.EXERCISE, hasImage = false),
                 )
                 exercise.isNotEmpty() -> AiText(text = exercise)
-                subject == null -> StagedEmptyCopy(
+                subject == null -> EmptyState(
+                    caption = "Ready when you are",
                     text = "Select a subject and chapter, then tap Generate Exercise.",
                 )
-                chapter == null -> StagedEmptyCopy(
+                chapter == null -> EmptyState(
+                    caption = "Ready when you are",
                     text = "Now pick a chapter above — then tap Generate Exercise.",
                 )
-                else -> StagedEmptyCopy(
+                else -> EmptyState(
+                    caption = "Ready when you are",
                     text = "Tap Generate Exercise to build a practice set.",
                 )
             }
@@ -565,15 +548,11 @@ fun HistoryScreen(
             title = "${toolLabel(tool.id)} (History)",
         )
         if (ordered.isEmpty()) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text(
-                    text = "No sessions yet",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.widthIn(max = GateTextMaxWidth),
-                )
-            }
+            EmptyState(
+                caption = "All quiet...",
+                text = "No sessions yet",
+                modifier = Modifier.fillMaxSize(),
+            )
         } else {
             Surface(
                 shape = RoundedCornerShape(R_XL),

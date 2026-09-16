@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -73,13 +74,21 @@ fun PenguinDrawer(
                     .padding(8.dp)
                     .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(R_XL)),
             ) {
-                DrawerHeader(onClose = onClose)
-                DrawerBody(
-                    sessionsByTool = sessionsByTool,
-                    onOpenHistory = onOpenHistory,
-                    onResume = onResume,
-                )
-                DrawerFooter(onOpenInfo = onOpenInfo)
+                // Content root: status-bar inset first so the header
+                // clears the clock on edge-to-edge (Phase 8).
+                Column(
+                    modifier = Modifier
+                        .statusBarsPadding()
+                        .weight(1f),
+                ) {
+                    DrawerHeader(onClose = onClose)
+                    DrawerBody(
+                        sessionsByTool = sessionsByTool,
+                        onOpenHistory = onOpenHistory,
+                        onResume = onResume,
+                    )
+                    DrawerFooter(onOpenInfo = onOpenInfo)
+                }
             }
         },
         drawerState = drawerState,

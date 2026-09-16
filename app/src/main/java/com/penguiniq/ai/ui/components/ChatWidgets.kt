@@ -4,36 +4,49 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.activity.compose.BackHandler
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -97,6 +110,7 @@ fun UserBubble(
     text: String,
     modifier: Modifier = Modifier,
     image: AttachImage? = null,
+    onImageClick: (() -> Unit)? = null,
 ) {
     Row(
         modifier = modifier.fillMaxWidth(),
@@ -110,14 +124,26 @@ fun UserBubble(
         ) {
             Column(Modifier.padding(12.dp)) {
                 if (image != null) {
+                    val clickableModifier = if (onImageClick != null) {
+                        Modifier
+                            .padding(bottom = 8.dp)
+                            .size(AttachedImageSize)
+                            .clip(RoundedCornerShape(R_SM))
+                            .clickable(onClick = onImageClick)
+                            .semantics {
+                                contentDescription = "Attached image — tap to view full size"
+                            }
+                    } else {
+                        Modifier
+                            .padding(bottom = 8.dp)
+                            .size(AttachedImageSize)
+                            .clip(RoundedCornerShape(R_SM))
+                    }
                     AsyncImage(
                         model = image.uri,
                         contentDescription = "attached image",
                         contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .padding(bottom = 8.dp)
-                            .size(AttachedImageSize)
-                            .clip(RoundedCornerShape(R_MD)),
+                        modifier = clickableModifier,
                     )
                 }
                 Text(
@@ -184,6 +210,7 @@ fun AttachChip(
     image: AttachImage,
     onRemove: () -> Unit,
     modifier: Modifier = Modifier,
+    onImageClick: (() -> Unit)? = null,
 ) {
     Surface(
         shape = RoundedCornerShape(R_MD),
@@ -197,7 +224,18 @@ fun AttachChip(
             Box(
                 Modifier
                     .size(AttachThumbSize)
-                    .clip(RoundedCornerShape(R_SM)),
+                    .clip(RoundedCornerShape(R_SM))
+                    .then(
+                        if (onImageClick != null) {
+                            Modifier
+                                .clickable(onClick = onImageClick)
+                                .semantics {
+                                    contentDescription = "Attached image — tap to view full size"
+                                }
+                        } else {
+                            Modifier
+                        }
+                    ),
             )
             Spacer(Modifier.width(8.dp))
             Text(
@@ -219,9 +257,55 @@ fun AttachChip(
 }
 
 /**
- * §6 InputBar capsule — min-h 56, margin 0/16, padding 4, r24, surface-container,
- * border outline, e1: [Attach icon-btn][TextField flex][Send icon-btn].
+ * Fullscreen image viewer (Phase 7): scrim background, image FITS (never
+ * cropped), dismiss by tap-anywhere, back, or X. Entry = 200 ms fade +
+ * scale 0.96→1; exit = instant dismiss.
  */
+@Composable
+fun FullscreenImageViewer(
+    image: AttachImage,
+    onDismiss: () -> Unit,
+) {
+    var visible by remember { mutableStateOf(false) }
+    // Single 0→1 progress drives both fade and scale (one 200 ms tween).
+    val progress by animateFloatAsState(
+        targetValue = if (visible) 1f else 0f,
+        animationSpec = tween(durationMillis = 200),
+        label = "viewer-entry",
+    )
+    LaunchedEffect(Unit) { visible = true }
+    BackHandler(enabled = true) { onDismiss() }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.scrim)
+            .clickable(onClick = onDismiss)
+            .systemBarsPadding()
+            .padding(16.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        AsyncImage(
+            model = image.uri,
+            contentDescription = "Attached image — tap to close",
+            contentScale = ContentScale.Fit,
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    alpha = progress
+                    val s = 0.96f + 0.04f * progress
+                    scaleX = s
+                    scaleY = s
+                },
+        )
+        PenguinIconButton(
+            icon = PenguinIcons.Close,
+            contentDescription = "Close image",
+            onClick = onDismiss,
+            modifier = Modifier.align(Alignment.TopEnd),
+        )
+    }
+}
 @Composable
 fun InputBar(
     draft: String,
@@ -287,7 +371,7 @@ fun InputBar(
                 onClick = onSend,
                 enabled = sendEnabled,
                 tint = if (sendEnabled) MaterialTheme.colorScheme.primary
-                       else MaterialTheme.colorScheme.onSurface,
+                       else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
             )
         }
     }
