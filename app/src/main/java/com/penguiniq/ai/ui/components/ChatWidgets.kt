@@ -161,18 +161,28 @@ fun UserBubble(
 /**
  * §6.11 AiText — flat full-width Text on bg (NO Surface), t-ai-body 16/26, pre-wrap;
  * lines matching ^Refer… are primary + bold via buildAnnotatedString.
+ * Phase 10: `selectable` wraps the Text in a SelectionContainer (opt-in per
+ * call site — settled answers only, never while the caret ticks).
  */
 @Composable
 fun AiText(
     text: String,
     modifier: Modifier = Modifier,
+    selectable: Boolean = false,
 ) {
-    Text(
-        text = annotateReferLines(text, MaterialTheme.colorScheme.primary),
-        style = MaterialTheme.typography.bodyLarge, // --t-ai-body maps to bodyLarge 16/26
-        color = MaterialTheme.colorScheme.onSurface,
-        modifier = modifier.fillMaxWidth(),
-    )
+    val content: @Composable () -> Unit = {
+        Text(
+            text = annotateReferLines(text, MaterialTheme.colorScheme.primary),
+            style = MaterialTheme.typography.bodyLarge, // --t-ai-body maps to bodyLarge 16/26
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = modifier.fillMaxWidth(),
+        )
+    }
+    if (selectable) {
+        androidx.compose.foundation.text.selection.SelectionContainer(content = content)
+    } else {
+        content()
+    }
 }
 
 /**
@@ -370,7 +380,11 @@ fun InputBar(
             BasicTextField(
                 value = draft,
                 onValueChange = onDraftChange,
-                singleLine = true, // F7: keyboard Send instead of newline
+                // Phase 10: multi-line composer, max 3 lines, then scrolls within.
+                // IME Send still sends (keyboard offers newline + send — standard
+                // chat behavior). Capsule grows via heightIn(min) — send guard unchanged.
+                singleLine = false,
+                maxLines = 3,
                 keyboardOptions = KeyboardOptions(
                     imeAction = ImeAction.Send,
                 ),

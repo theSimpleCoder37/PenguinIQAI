@@ -364,3 +364,15 @@ Completed 2026-09-16:
 - NEW `AiServiceTest` (5 pure JVM tests). Reducer `retry()` is Android-bound — manual/device verification only.
 - Architecture note: ALL generation now flows through `aiService` (plain VM property; no ctor params — `(Application)`-only ctor required). Future real backend = second impl + ViewModel factory; no UI/reducer/Room changes at swap. Key encryption + API syllabus deferred to backend phase.
 - Build: 54 passing tests. Golden-path execution device-pending (compiles; no emulator in workspace).
+
+---
+
+## Phase 10 (interaction): haptics, selectable answers, 3-line composer, cold-start bg, lazy history — done
+
+Completed 2026-09-16:
+- Haptics (composable level, VM untouched): send/new-chat LongPress; PickerRow + toast Undo TextHandleMove (KeyboardTap is deprecated-platform-only).
+- `AiText(selectable)` via SelectionContainer — chat settled-only (`!pending && error == null`), exercise always; styling untouched.
+- Composer: `singleLine = false, maxLines = 3`; IME Send + send guard unchanged; golden-path text input unaffected.
+- Cold start: `polar_night`/`snow_field` colors (exact Color.kt values) + `windowBackground` in `themes.xml` and NEW `values-night/themes.xml`.
+- History list is now `LazyColumn` keyed by session id (same card/dividers/rows); chat keeps index keys (correct for streaming mutation).
+- Build: 54 passing tests + androidTest compiles. Device check pending (no emulator in workspace).

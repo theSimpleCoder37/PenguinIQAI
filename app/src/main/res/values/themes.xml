@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
 
-    <style name="Theme.PenguinIQAI" parent="android:Theme.Material.Light.NoActionBar" />
+    <style name="Theme.PenguinIQAI" parent="android:Theme.Material.Light.NoActionBar">
+        <!-- Phase 10: day default — no white flash on light-OS cold start. -->
+        <item name="android:windowBackground">@color/snow_field</item>
+    </style>
 </resources>

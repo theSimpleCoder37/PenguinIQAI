@@ -7,4 +7,9 @@
     <color name="teal_700">#FF018786</color>
     <color name="black">#FF000000</color>
     <color name="white">#FFFFFFFF</color>
+    <!-- Phase 10: cold-start window backgrounds. Values match the Color.kt
+         tokens exactly: polar_night = PolarNight, snow_field = SnowField.
+         Used ONLY for android:windowBackground pre-first-frame. -->
+    <color name="polar_night">#FF0C121A</color>
+    <color name="snow_field">#FFEFF5F9</color>
 </resources>

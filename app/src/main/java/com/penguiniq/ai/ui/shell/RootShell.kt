@@ -16,6 +16,8 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
@@ -56,6 +58,8 @@ fun RootShell(
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val drawerState = rememberDrawerState(DrawerValue.Closed)
+    // Phase 10: haptic for the toast Undo tap (single source; VM untouched).
+    val haptics = LocalHapticFeedback.current
 
     // C1: NavController back stack process death mein survive karta hai
     // (rememberSaveable-based saver), par ViewModel nahi — boot() phir se
@@ -202,7 +206,10 @@ fun RootShell(
                 // z 70 — toast host
                 PenguinToastHost(
                     toast = uiState.toast,
-                    onUndo = { viewModel.onEvent(UiEvent.ToastUndo) },
+                    onUndo = {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        viewModel.onEvent(UiEvent.ToastUndo)
+                    },
                     onDismiss = { viewModel.onEvent(UiEvent.DismissToast) },
                 )
             }

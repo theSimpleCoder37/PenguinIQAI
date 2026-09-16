@@ -38,14 +38,15 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -284,6 +285,9 @@ fun ChatScreen(
     // Fullscreen viewer state (Phase 7)
     var viewerImage by remember { mutableStateOf<com.penguiniq.ai.data.AttachImage?>(null) }
 
+    // Phase 10: single haptic source for this screen's key actions (VM untouched).
+    val haptics = LocalHapticFeedback.current
+
     Box(Modifier.fillMaxSize()) {
     Column(
         Modifier
@@ -301,6 +305,7 @@ fun ChatScreen(
             showNewChat = true,
             newChatEnabled = !screenBlank,
             onNewChatClick = {
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                 focusManager.clearFocus()
                 onNewChat()
             },
@@ -404,7 +409,12 @@ fun ChatScreen(
                             else Column {
                                 // Phase 9: partial text (if any chunks arrived) stays
                                 // readable above the error + Retry.
-                                if (m.text.isNotEmpty()) AiText(text = m.text)
+                                // Phase 10: settled AI text (no pending, no error)
+                                // is selectable — never while the caret ticks.
+                                if (m.text.isNotEmpty()) AiText(
+                                    text = m.text,
+                                    selectable = !m.pending && m.error == null,
+                                )
                                 if (m.error != null) AiError(error = m.error, onRetry = onRetry)
                             }
                     }
@@ -424,7 +434,10 @@ fun ChatScreen(
             draft = draft,
             onDraftChange = onDraftChange,
             sendEnabled = sendEnabled,
-            onSend = onSend,
+            onSend = {
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                onSend()
+            },
             onAttach = {
                 pickMedia.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly))
             },
@@ -506,7 +519,7 @@ fun ExerciseScreen(
                 streaming -> PendingWaitingWords(
                     words = com.penguiniq.ai.data.MockAi.waitWordsFor(Tool.EXERCISE, hasImage = false),
                 )
-                exercise.isNotEmpty() -> AiText(text = exercise)
+                exercise.isNotEmpty() -> AiText(text = exercise, selectable = true)
                 subject == null -> EmptyState(
                     caption = "Ready when you are",
                     text = "Select a subject and chapter, then tap Generate Exercise.",
@@ -567,17 +580,24 @@ fun HistoryScreen(
                 shadowElevation = E1,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp)
-                    .verticalScroll(rememberScrollState()),
+                    .weight(1f)
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
             ) {
-                Column {
-                    ordered.forEachIndexed { i, session ->
-                        // Keyed by session id: each row's remembered swipe state
-                        // lives and dies with its session. Without this, deletion
-                        // reuses position 0's composable (with its dismissed /
-                        // red-background state still set) for the next session —
-                        // the "red remains after delete" bug.
-                        key(session.id) {
+                // Phase 10: LazyColumn (was Column + verticalScroll). items() is
+                // keyed by session id — each row's remembered swipe state lives
+                // and dies with its session (the "red remains after delete" fix
+                // carries over: key() wrapper no longer needed, items-key covers it).
+                // Look preserved exactly: card corners, hairline between rows,
+                // none after the last, 64 dp rows.
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    // NOTE: count-overload + explicit id key (the List overload
+                    // needs an import this file deliberately avoids; behavior is
+                    // identical — rows stay keyed by session id).
+                    items(ordered.size, key = { i -> ordered[i].id }) { i ->
+                        val session = ordered[i]
+                        Column {
                             SessionRow(
                                 session = session,
                                 onClick = { onResume(session.id) },
@@ -586,12 +606,12 @@ fun HistoryScreen(
                                 },
                                 flat = true,
                             )
-                        }
-                        if (i < ordered.lastIndex) {
-                            HorizontalDivider(
-                                color = MaterialTheme.colorScheme.outlineVariant,
-                                thickness = 0.5.dp,
-                            )
+                            if (i < ordered.lastIndex) {
+                                HorizontalDivider(
+                                    color = MaterialTheme.colorScheme.outlineVariant,
+                                    thickness = 0.5.dp,
+                                )
+                            }
                         }
                     }
                 }
