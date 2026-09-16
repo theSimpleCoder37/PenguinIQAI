@@ -27,11 +27,16 @@ import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.rememberDrawerState
+import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.penguiniq.ai.data.Session
@@ -39,14 +44,21 @@ import com.penguiniq.ai.data.Tool
 import com.penguiniq.ai.data.fmtDate
 import com.penguiniq.ai.data.toolLabel
 import com.penguiniq.ai.ui.state.InfoSheetKind
-import com.penguiniq.ai.ui.theme.DrawerWidth
 import com.penguiniq.ai.ui.theme.E1
 import com.penguiniq.ai.ui.theme.E2
 import com.penguiniq.ai.ui.theme.IconSizeSm
+import com.penguiniq.ai.ui.theme.PenguinIQTheme
+import com.penguiniq.ai.ui.theme.R_MD
 import com.penguiniq.ai.ui.theme.R_XL
+import com.penguiniq.ai.ui.theme.S2
+import com.penguiniq.ai.ui.theme.S3
+import com.penguiniq.ai.ui.theme.S5
+import com.penguiniq.ai.ui.theme.ThemePref
+import com.penguiniq.ai.ui.theme.drawerWidthDp
 
 /*
- * Drawer (frontend.md §3.6; roadmap 7.1) — 296 dp, inset 8, r24, e2, bg --bg.
+ * Drawer (frontend.md §3.6; roadmap 7.1) — responsive width (~82 % of window,
+ * clamped 260–400 dp; phone look ≈ old 296 preserved), inset 8, r24, e2, bg --bg.
  * Header "PenguinIQ AI" + ChevronLeft close; per-tool heading (→ history) +
  * last-3 session rows (→ resume); footer About/Tutorial/Help (→ InfoSheet).
  */
@@ -70,12 +82,12 @@ fun PenguinDrawer(
                 drawerTonalElevation = E2,
                 windowInsets = WindowInsets(0, 0, 0, 0),
                 modifier = Modifier
-                    // FIX (tablet report): the sheet container itself started at
-                    // the screen edge, sliding under the status bar. The sheet
-                    // now starts below the status bar; width / 8 dp padding /
-                    // 1 dp border / elevation untouched.
+                    // Sheet starts below the status bar (tablet report fix);
+                    // width is responsive (~82 % clamped 260–400), remeasured
+                    // on rotation/multi-window via LocalConfiguration.
+                    // 8 dp padding / 1 dp border / elevation untouched.
                     .statusBarsPadding()
-                    .width(DrawerWidth)
+                    .width(drawerWidthDp(LocalConfiguration.current.screenWidthDp).dp)
                     .fillMaxHeight()
                     .padding(8.dp)
                     .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(R_XL)),
@@ -113,7 +125,7 @@ private fun DrawerHeader(onClose: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 24.dp, top = 12.dp, end = 8.dp, bottom = 8.dp),
+            .padding(start = S5, top = S3, end = S2, bottom = S2),
     ) {
         Text(
             text = "PenguinIQ AI",
@@ -139,7 +151,7 @@ private fun ColumnScope.DrawerBody(
         modifier = Modifier
             .weight(1f)
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .padding(horizontal = S3, vertical = S2),
     ) {
         Tool.entries.forEach { tool ->
             DrawerHeading(tool, onClick = { onOpenHistory(tool) })
@@ -165,11 +177,14 @@ private fun ColumnScope.DrawerBody(
 
 @Composable
 private fun DrawerFooter(onOpenInfo: (InfoSheetKind) -> Unit) {
+    // Alignment fix: footer start is S2 (8 dp) + TextButton's own 16 dp
+    // content padding = labels at 24 dp — exactly aligned with the header
+    // title and the session-row titles (12 body margin + 12 row padding).
     Column(
         verticalArrangement = Arrangement.spacedBy(4.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 24.dp, end = 24.dp, bottom = 24.dp, top = 12.dp),
+            .padding(start = S2, end = S5, bottom = S5, top = S3),
     ) {
         listOf(
             "About" to InfoSheetKind.ABOUT,
@@ -218,14 +233,14 @@ private fun DrawerHeading(tool: Tool, onClick: () -> Unit) {
 private fun DrawerSessionRow(session: Session, onClick: () -> Unit) {
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(R_MD),
         color = MaterialTheme.colorScheme.surfaceContainer,
         shadowElevation = E1,
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 4.dp),
     ) {
-        Column(Modifier.padding(12.dp)) {
+        Column(Modifier.padding(S3)) {
             Text(
                 text = session.title,
                 style = MaterialTheme.typography.bodyMedium,
@@ -239,6 +254,40 @@ private fun DrawerSessionRow(session: Session, onClick: () -> Unit) {
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+        }
+    }
+}
+
+@Preview(name = "Drawer — tablet (800×1280) Dark", showBackground = true, widthDp = 800, heightDp = 1280)
+@Composable
+private fun DrawerTabletDarkPreview() {
+    PenguinIQTheme(themePref = ThemePref.DARK) {
+        PenguinDrawer(
+            sessionsByTool = emptyMap(),
+            onOpenHistory = {},
+            onResume = { _, _ -> },
+            onOpenInfo = {},
+            onClose = {},
+            drawerState = rememberDrawerState(initialValue = DrawerValue.Open),
+        ) {
+            Box(modifier = Modifier.fillMaxWidth()) {}
+        }
+    }
+}
+
+@Preview(name = "Drawer — tablet (800×1280) Light", showBackground = true, widthDp = 800, heightDp = 1280)
+@Composable
+private fun DrawerTabletLightPreview() {
+    PenguinIQTheme(themePref = ThemePref.LIGHT) {
+        PenguinDrawer(
+            sessionsByTool = emptyMap(),
+            onOpenHistory = {},
+            onResume = { _, _ -> },
+            onOpenInfo = {},
+            onClose = {},
+            drawerState = rememberDrawerState(initialValue = DrawerValue.Open),
+        ) {
+            Box(modifier = Modifier.fillMaxWidth()) {}
         }
     }
 }

@@ -318,4 +318,25 @@ class StateFoundationTest {
         assertEquals(800 * 0.82f, com.penguiniq.ai.ui.theme.userBubbleMaxWidthDp(800), 0.001f)
         assertEquals(1280 * 0.82f, com.penguiniq.ai.ui.theme.userBubbleMaxWidthDp(1280), 0.001f)
     }
+
+    // 11.5 — pill: proportional, clamped, space-capped, floored.
+    @Test
+    fun pill_width_stable_per_device() {
+        assertEquals(166, com.penguiniq.ai.ui.theme.toolPillWidthDp(360, 248)) // Home (Menu + Settings)
+        assertEquals(144, com.penguiniq.ai.ui.theme.toolPillWidthDp(360, 152)) // Chat (Back + 3 right icons)
+        assertEquals(176, com.penguiniq.ai.ui.theme.toolPillWidthDp(412, 204)) // large phone — cap
+        assertEquals(176, com.penguiniq.ai.ui.theme.toolPillWidthDp(800, 500)) // tablet — cap
+        assertEquals(104, com.penguiniq.ai.ui.theme.toolPillWidthDp(320, 112)) // multi-window — space cap
+        assertEquals(72, com.penguiniq.ai.ui.theme.toolPillWidthDp(300, 80)) // hard floor
+    }
+
+    // 11.5 — drawer: 82 % with clamp (≈ old 296 on phones, capped on wide).
+    @Test
+    fun drawer_width_responsive() {
+        assertEquals(295, com.penguiniq.ai.ui.theme.drawerWidthDp(360)) // ≈ old 296 — phone look preserved
+        assertEquals(338, com.penguiniq.ai.ui.theme.drawerWidthDp(412))
+        assertEquals(400, com.penguiniq.ai.ui.theme.drawerWidthDp(600)) // cap
+        assertEquals(400, com.penguiniq.ai.ui.theme.drawerWidthDp(800)) // cap
+        assertEquals(262, com.penguiniq.ai.ui.theme.drawerWidthDp(320))
+    }
 }

@@ -1,7 +1,9 @@
 package com.penguiniq.ai.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -12,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -36,14 +37,14 @@ import com.penguiniq.ai.ui.theme.IconSizeSm
 import com.penguiniq.ai.ui.theme.PenguinIQTheme
 import com.penguiniq.ai.ui.theme.ThemePref
 import com.penguiniq.ai.ui.theme.ToolPillHeight
-import com.penguiniq.ai.ui.theme.ToolPillMinWidth
 import com.penguiniq.ai.ui.theme.TopBarHeight
+import com.penguiniq.ai.ui.theme.toolPillWidthDp
 
 /*
  * TopBar + ToolPill + IconButton variants (frontend.md §4, §5; roadmap 6.1–6.3).
  *
  * Geometry: height 64, horizontal padding 8, gap 4. Left: Menu | Back | 48 spacer.
- * Center: tool pill (min-w 88, h 40, r full, border outline) | title | empty.
+ * Center: tool pill (stable device width 128–176, h 40, r full, border outline) | title | empty.
  * Right: optional NewChat then Settings; else spacer. IconButtons 48×48 r-full,
  * pressed fill = surface-variant (ripple), disabled opacity .38.
  */
@@ -73,13 +74,13 @@ fun PenguinIconButton(
     }
 }
 
-/** §5 `.pill-select` — min-w 88, h 40, radius full, border outline, ArrowDropDown 18. */
+/** §5 `.pill-select` — stable per-device width, h 40, radius full, border outline, ArrowDropDown 18. */
 @Composable
 fun ToolPill(
     label: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    pillMinWidth: androidx.compose.ui.unit.Dp = ToolPillMinWidth,
+    width: androidx.compose.ui.unit.Dp,
 ) {
     Surface(
         onClick = onClick,
@@ -88,11 +89,14 @@ fun ToolPill(
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
         modifier = modifier
             .height(ToolPillHeight)
-            .widthIn(min = pillMinWidth),
+            .width(width),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(horizontal = 10.dp),
+            horizontalArrangement = Arrangement.Center,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp),
         ) {
             Text(
                 text = label,
@@ -100,9 +104,9 @@ fun ToolPill(
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                // NO weight here: the label must hug its content. A weight(1f)
-                // stretched the pill to fill the whole center slot (tablet
-                // report: oversized pill). The center Box still centers the pill.
+                // Centered label group: the pill keeps its stable device width
+                // (no per-label jump); short labels center instead of packing
+                // left, and only genuinely-too-long labels ellipsize.
             )
             Spacer(Modifier.width(8.dp))
             Icon(
@@ -141,7 +145,6 @@ fun PenguinTopBar(
     // Phase 11-Step 2: overlay composed around the pill (pill-anchored Box)
     // so a Popup coincides with the pill's position and centers on it.
     centerOverlay: (@Composable () -> Unit)? = null,
-    pillMinWidth: androidx.compose.ui.unit.Dp = ToolPillMinWidth,
 ) {
     Surface(
         color = MaterialTheme.colorScheme.background,
@@ -168,17 +171,18 @@ fun PenguinTopBar(
                 )
             }
 
-            // Center: pill | title | empty
-            Box(
+            // Center: pill | title | empty. BoxWithConstraints measures the
+            // slot's REAL available width (left/right icons already placed),
+            // so the pill formula respects the space actually left in the bar —
+            // it can never clip the icon cluster, on any width or rotation.
+            BoxWithConstraints(
                 modifier = Modifier.weight(1f),
                 contentAlignment = Alignment.Center,
             ) {
-                // Phase 11-Step 2 small-screen guard: on <360 dp wide screens
-                // (e.g. 320 dp multi-window) the NewChat+History+Settings cluster
-                // leaves ~112 dp for the pill — below the 88 dp min + longest
-                // label (~150 dp for "Exercise Maker"). The pill shrinks to 72 dp
-                // min there instead of clipping; wider screens are untouched.
-                val effectivePillMin = if (LocalConfiguration.current.screenWidthDp < 360) 72.dp else pillMinWidth
+                val pillWidth = toolPillWidthDp(
+                    LocalConfiguration.current.screenWidthDp,
+                    maxWidth.value.toInt(),
+                ).dp
                 when (center) {
                     // The overlay anchor Box wraps ONLY the pill (not the whole
                     // center slot), so a Popup with alignment TopCenter centers
@@ -187,7 +191,7 @@ fun PenguinTopBar(
                         ToolPill(
                             label = tool?.let { toolLabel(it.id) }.orEmpty().ifEmpty { title },
                             onClick = onToolPillClick,
-                            pillMinWidth = effectivePillMin,
+                            width = pillWidth,
                         )
                         centerOverlay?.invoke()
                     }
@@ -249,10 +253,9 @@ private fun TopBarDarkPreview() {
 @Composable
 private fun TopBarCompactDarkPreview() {
     PenguinIQTheme(themePref = ThemePref.DARK) {
-        // Phase 11-Step 2.5 small-screen guard: full Chat cluster
-        // (NewChat+History+Settings + longest "Exercise Maker" pill) at 320 dp.
-        // Decision: pill min 72 dp below 360 dp width — no clipping, no code
-        // beyond the TopBar-internal guard above.
+        // 320 dp multi-window: full Chat cluster (Back + 3 right icons).
+        // The pill formula floors at 72 dp and caps by the real slot width —
+        // no clipping, no special branch.
         PenguinTopBar(
             onMenuClick = {},
             leftIcon = PenguinIcons.Back,
@@ -291,6 +294,67 @@ private fun TopBarLightPreview() {
             center = TopBarCenter.TITLE,
             title = "History — Answer Maker (a very long title here)",
             showSettings = false,
+        )
+    }
+}
+
+@Preview(name = "TopBar — large phone (412×915) Dark", showBackground = true, widthDp = 412, heightDp = 915)
+@Composable
+private fun TopBarLargeDarkPreview() {
+    PenguinIQTheme(themePref = ThemePref.DARK) {
+        // Longest label + full Chat cluster: pill stays at the 176 cap with
+        // the label+arrow group centered, no ellipsis at this width.
+        PenguinTopBar(
+            onMenuClick = {},
+            leftIcon = PenguinIcons.Back,
+            leftContentDescription = "Back",
+            center = TopBarCenter.TOOL_PILL,
+            tool = Tool.EXERCISE,
+            showNewChat = true,
+            showHistory = true,
+        )
+    }
+}
+
+@Preview(name = "TopBar — large phone (412×915) Light", showBackground = true, widthDp = 412, heightDp = 915)
+@Composable
+private fun TopBarLargeLightPreview() {
+    PenguinIQTheme(themePref = ThemePref.LIGHT) {
+        PenguinTopBar(
+            onMenuClick = {},
+            leftIcon = PenguinIcons.Back,
+            leftContentDescription = "Back",
+            center = TopBarCenter.TOOL_PILL,
+            tool = Tool.EXERCISE,
+            showNewChat = true,
+            showHistory = true,
+        )
+    }
+}
+
+@Preview(name = "TopBar — tablet (800×1280) Dark", showBackground = true, widthDp = 800, heightDp = 1280)
+@Composable
+private fun TopBarTabletDarkPreview() {
+    PenguinIQTheme(themePref = ThemePref.DARK) {
+        // Home config on tablet: pill at the 176 cap, "Select" centered.
+        PenguinTopBar(
+            onMenuClick = {},
+            center = TopBarCenter.TOOL_PILL,
+            tool = null,
+            title = "Select",
+        )
+    }
+}
+
+@Preview(name = "TopBar — tablet (800×1280) Light", showBackground = true, widthDp = 800, heightDp = 1280)
+@Composable
+private fun TopBarTabletLightPreview() {
+    PenguinIQTheme(themePref = ThemePref.LIGHT) {
+        PenguinTopBar(
+            onMenuClick = {},
+            center = TopBarCenter.TOOL_PILL,
+            tool = null,
+            title = "Select",
         )
     }
 }

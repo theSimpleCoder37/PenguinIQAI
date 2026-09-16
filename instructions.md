@@ -407,6 +407,15 @@ Completed 2026-09-16 (user: white bars portrait + landscape with drawer open):
 
 ---
 
+## Phase 11a (pill + drawer responsiveness) — done
+
+Completed 2026-09-16:
+- Pill: stable per-device width (`toolPillWidthDp` = 46 % clamped [128, 176], slot-capped, 72 floor); slot measured via `BoxWithConstraints`; label+arrow centered; `ToolPillMinWidth` deleted.
+- Drawer: responsive width (`drawerWidthDp` = 82 % clamped [260, 400], phone look preserved); internals tokenized; footer labels aligned at 24 dp.
+- Build: 56 passing tests (2 new) + androidTest compiles. Full-bleed shell, menu, sheets, reducer untouched.
+
+---
+
 ## Phase 10 (interaction): haptics, selectable answers, 3-line composer, cold-start bg, lazy history — done
 
 Completed 2026-09-16:

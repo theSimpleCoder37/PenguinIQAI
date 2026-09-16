@@ -40,9 +40,6 @@ val IconSize = 24.dp
 val IconSizeSm = 18.dp
 
 val ToolPillHeight = 40.dp
-// Phase 11-Step 2 post-audit tightening (was 116, the frontend.md value):
-// the pill now hugs its content ("Select" ≈ 88, "Exercise Maker" ≈ 150).
-val ToolPillMinWidth = 88.dp
 
 val DdButtonHeight = 44.dp
 val BlockButtonHeight = 52.dp
@@ -54,7 +51,6 @@ val HistoryRowMinHeight = 64.dp
 val InputBarMinHeight = 56.dp
 val FieldBoxMinHeight = 56.dp
 
-val DrawerWidth = 296.dp
 val ToastBottomOffset = 88.dp
 val SheetMaxHeightFraction = 0.78f
 
@@ -84,6 +80,36 @@ fun contentColumnWidthDp(screenWidthDp: Int): Int = screenWidthDp
 fun dialogContentWidthDp(screenWidthDp: Int): Int =
     if (screenWidthDp < CompactMaxWidthDp) screenWidthDp
     else minOf((screenWidthDp * WideContentFraction).roundToInt(), WideContentMaxDp)
+
+// ToolPill: stable per-device width. Proportional to the window (like
+// dialogContentWidthDp), clamped [128, 176] so it is never tiny and never
+// oversized, and capped by the center slot's real available width (the right
+// icon cluster eats space on Chat/Exercise). Label centers inside; ellipsis
+// only when the layout genuinely cannot fit (e.g. "Exercise Maker" on a
+// 360 dp Chat screen).
+const val ToolPillWidthFraction = 0.46f
+const val ToolPillWidthMinDp = 128
+const val ToolPillWidthMaxDp = 176
+const val ToolPillHardFloorDp = 72   // 320 dp multi-window absolute floor
+const val ToolPillSpaceGapDp = 8     // keep 4 dp breathing room each side of the slot
+
+fun toolPillWidthDp(screenWidthDp: Int, availableCenterDp: Int): Int =
+    (screenWidthDp * ToolPillWidthFraction).roundToInt()
+        .coerceIn(ToolPillWidthMinDp, ToolPillWidthMaxDp)
+        .coerceAtMost((availableCenterDp - ToolPillSpaceGapDp)
+            .coerceAtLeast(ToolPillHardFloorDp))
+        .coerceAtLeast(ToolPillHardFloorDp)
+
+// Drawer: ~82 % of window on compact (the existing 296/360 phone look, preserved),
+// capped 400 dp on regular/wide — the M3 modal-navigation-drawer production pattern
+// (Gmail/YouTube: capped side panel, never full-width, scrim always visible).
+const val DrawerWidthFraction = 0.82f
+const val DrawerWidthMinDp = 260
+const val DrawerWidthMaxDp = 400
+
+fun drawerWidthDp(screenWidthDp: Int): Int =
+    (screenWidthDp * DrawerWidthFraction).roundToInt()
+        .coerceIn(DrawerWidthMinDp, DrawerWidthMaxDp)
 
 fun userBubbleMaxWidthDp(screenWidthDp: Int): Float =
     contentColumnWidthDp(screenWidthDp) * UserBubbleMaxWidthFraction
