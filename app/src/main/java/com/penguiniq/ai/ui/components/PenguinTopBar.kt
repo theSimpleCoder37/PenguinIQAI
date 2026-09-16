@@ -138,9 +138,8 @@ fun PenguinTopBar(
     onHistoryClick: () -> Unit = {},
     showSettings: Boolean = true,
     onSettingsClick: () -> Unit = {},
-    // Phase 11-Step 2: overlay composed INSIDE the center Box so a Popup
-    // anchored here coincides with the pill's position (was: zero-size Box
-    // under the bar → menu floated 16 dp below the pill).
+    // Phase 11-Step 2: overlay composed around the pill (pill-anchored Box)
+    // so a Popup coincides with the pill's position and centers on it.
     centerOverlay: (@Composable () -> Unit)? = null,
     pillMinWidth: androidx.compose.ui.unit.Dp = ToolPillMinWidth,
 ) {
@@ -181,11 +180,17 @@ fun PenguinTopBar(
                 // min there instead of clipping; wider screens are untouched.
                 val effectivePillMin = if (LocalConfiguration.current.screenWidthDp < 360) 72.dp else pillMinWidth
                 when (center) {
-                    TopBarCenter.TOOL_PILL -> ToolPill(
-                        label = tool?.let { toolLabel(it.id) }.orEmpty().ifEmpty { title },
-                        onClick = onToolPillClick,
-                        pillMinWidth = effectivePillMin,
-                    )
+                    // The overlay anchor Box wraps ONLY the pill (not the whole
+                    // center slot), so a Popup with alignment TopCenter centers
+                    // exactly on the pill, whatever the slot width is.
+                    TopBarCenter.TOOL_PILL -> Box {
+                        ToolPill(
+                            label = tool?.let { toolLabel(it.id) }.orEmpty().ifEmpty { title },
+                            onClick = onToolPillClick,
+                            pillMinWidth = effectivePillMin,
+                        )
+                        centerOverlay?.invoke()
+                    }
                     TopBarCenter.TITLE -> Text(
                         text = title,
                         style = MaterialTheme.typography.titleLarge,
@@ -195,7 +200,6 @@ fun PenguinTopBar(
                     )
                     TopBarCenter.NONE -> {}
                 }
-                centerOverlay?.invoke()
             }
 
             // Right: optional NewChat, History, then Settings; else spacer

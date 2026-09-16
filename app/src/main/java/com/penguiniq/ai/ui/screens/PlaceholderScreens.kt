@@ -181,10 +181,10 @@ fun HomeScreen(
             title = if (isSetup) "Select" else "",
             onToolPillClick = if (isSetup) onToggleDropdown else ({}),
             onSettingsClick = onOpenSettings,
-            // Phase 11-Step 2: menu anchored to the pill (inside the center
-            // Box). Offset math (named constants): TopBarHeight(64) − 32
-            // (pill center from bar top: (64−40)/2 + 40/2) + 4 (gap) = 36 dp,
-            // so the menu lands exactly 4 dp below the pill.
+            // Pill-anchored tool menu: the anchor Box wraps the pill itself, so
+            // TopCenter centers on the pill. Offset (named constants):
+            // ToolPillHeight(40) + 4 (gap) = 44 dp below the pill's top edge,
+            // i.e. exactly 4 dp below the pill.
             centerOverlay = {
                 if (isInDropdown) {
                     PenguinMenuPopup(
@@ -193,7 +193,7 @@ fun HomeScreen(
                         },
                         onDismiss = onDismissDropdown,
                         alignment = Alignment.TopCenter,
-                        popupOffsetY = 36.dp,
+                        popupOffsetY = 44.dp,
                     )
                 }
             },
@@ -325,14 +325,14 @@ fun ChatScreen(
             showHistory = true,
             onHistoryClick = onOpenHistory,
             onSettingsClick = onOpenSettings,
-            // Phase 11-Step 2: pill-anchored tool menu (same 36 dp math as Home).
+            // Pill-anchored tool menu (44 dp = pill 40 + 4 gap, same as Home).
             centerOverlay = {
                 if (dropdown == com.penguiniq.ai.ui.state.DropdownKind.TOOL) {
                     PenguinMenuPopup(
                         items = Tool.entries.map { t -> PenguinMenuItem(toolLabel(t.id)) { onPickTool(t) } },
                         onDismiss = onDismissDropdown,
                         alignment = Alignment.TopCenter,
-                        popupOffsetY = 36.dp,
+                        popupOffsetY = 44.dp,
                     )
                 }
             },
@@ -508,14 +508,14 @@ fun ExerciseScreen(
             tool = Tool.EXERCISE,
             onToolPillClick = onToggleDropdown,
             onSettingsClick = onOpenSettings,
-            // Phase 11-Step 2: pill-anchored tool menu (same 36 dp math as Home).
+            // Pill-anchored tool menu (44 dp = pill 40 + 4 gap, same as Home).
             centerOverlay = {
                 if (dropdown == com.penguiniq.ai.ui.state.DropdownKind.TOOL) {
                     PenguinMenuPopup(
                         items = Tool.entries.map { t -> PenguinMenuItem(toolLabel(t.id)) { onPickTool(t) } },
                         onDismiss = onDismissDropdown,
                         alignment = Alignment.TopCenter,
-                        popupOffsetY = 36.dp,
+                        popupOffsetY = 44.dp,
                     )
                 }
             },

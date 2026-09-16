@@ -388,6 +388,16 @@ Completed 2026-09-16:
 
 ---
 
+## Phase 11 follow-up 2 (fluid tablet layout) — done
+
+Completed 2026-09-16 (user override: no fixed-width strip on tablets):
+- `contentColumnWidthDp` is now proportional: full-bleed below 600dp (phones identical), `round(w × 0.84)` capped at 900dp above (800→672, 1280→900); fixed 400dp consts removed.
+- `RootShell` measures with `BoxWithConstraints` (rotation/multi-window/foldables remeasure), single centered path; sheets + bubble clamp follow the same rule.
+- Tool menu anchors to the pill itself (centered), offset 44dp = pill 40 + 4 gap.
+- Build: 54 passing tests + androidTest compiles. Drawer/tokens/strings/reducer/dependencies untouched.
+
+---
+
 ## Phase 10 (interaction): haptics, selectable answers, 3-line composer, cold-start bg, lazy history — done
 
 Completed 2026-09-16:

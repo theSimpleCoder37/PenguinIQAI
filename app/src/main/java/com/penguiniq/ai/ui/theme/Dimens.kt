@@ -1,6 +1,7 @@
 package com.penguiniq.ai.ui.theme
 
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 
 /*
  * Dimension tokens — PenguinIQ AI design system (frontend.md §2, §2.4, §12).
@@ -57,14 +58,26 @@ val DrawerWidth = 296.dp
 val ToastBottomOffset = 88.dp
 val SheetMaxHeightFraction = 0.78f
 
-/** 16.5 responsive breakpoints (frontend.md §11). */
-const val ExpandedWidthDp = 840   // §11 "tablet (Expanded ≥840 dp)"
-// Spec §11 allows a 360–420 dp column; 400 is the chosen premium middle.
-const val ContentColumnDp = 400   // §11 "center the 360–420 dp content column"
+/**
+ * Fluid responsive content width (replaces the old fixed 360/400 dp strip).
+ * No hardcoded per-device sizes: the rule scales with whatever width the
+ * window actually has (phones, foldables, multi-window, tablets, rotation).
+ *
+ * - Below [CompactMaxWidthDp] (phones): full-bleed, 1 dp per dp — the phone
+ *   UI is designed edge-to-edge and must not shrink.
+ * - At/above: a centered column taking [WideContentFraction] of the window,
+ *   capped at [WideContentMaxDp] so text lines stay readable on very wide
+ *   screens (standard max-width practice, same idea as web containers).
+ * The 600 dp boundary is the conventional compact/medium size-class split.
+ */
+const val CompactMaxWidthDp = 600
+const val WideContentFraction = 0.84f
+const val WideContentMaxDp = 900
 
-/** Pure helpers — Compose-free so the JVM suite can pin them. */
+/** Pure helper — Compose-free so the JVM suite can pin it. */
 fun contentColumnWidthDp(screenWidthDp: Int): Int =
-    if (screenWidthDp >= ExpandedWidthDp) ContentColumnDp else screenWidthDp
+    if (screenWidthDp < CompactMaxWidthDp) screenWidthDp
+    else minOf((screenWidthDp * WideContentFraction).roundToInt(), WideContentMaxDp)
 
 fun userBubbleMaxWidthDp(screenWidthDp: Int): Float =
     contentColumnWidthDp(screenWidthDp) * UserBubbleMaxWidthFraction

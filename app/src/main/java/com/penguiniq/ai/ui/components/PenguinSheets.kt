@@ -123,16 +123,18 @@ private fun SheetScaffold(
                 content()
             }
         }
-        // Phase 11-Step 4: ModalBottomSheet renders in its own window → on a
-        // tablet the sheet background spans the full width (M3 design, kept);
-        // only the CONTENT is capped to the 400 dp column + centered. Phone
-        // path is byte-identical (fillMaxWidth, no wrapper).
-        if (LocalConfiguration.current.screenWidthDp >= com.penguiniq.ai.ui.theme.ExpandedWidthDp) {
+        // Fluid tablet rule (same as RootShell): ModalBottomSheet renders in its
+        // own window → the sheet background spans the full width (M3 design,
+        // kept); only the CONTENT follows the proportional column, centered.
+        // Phone path is byte-identical (fillMaxWidth, no wrapper).
+        val screenWidth = LocalConfiguration.current.screenWidthDp
+        if (screenWidth >= com.penguiniq.ai.ui.theme.CompactMaxWidthDp) {
+            val fluidCap = com.penguiniq.ai.ui.theme.contentColumnWidthDp(screenWidth)
             Box(
                 modifier = Modifier.fillMaxWidth(),
                 contentAlignment = Alignment.TopCenter,
             ) {
-                SheetBody(Modifier.widthIn(max = com.penguiniq.ai.ui.theme.ContentColumnDp.dp))
+                SheetBody(Modifier.widthIn(max = fluidCap.dp))
             }
         } else {
             SheetBody(Modifier.fillMaxWidth())
