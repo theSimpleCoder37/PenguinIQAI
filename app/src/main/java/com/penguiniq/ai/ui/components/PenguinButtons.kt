@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -229,11 +230,6 @@ fun SegmentedPill(
 }
 
 /**
- * §5 `.session-row` / `.history-row` — card: 12/16 padding, r12, surface-container + e1;
- * history flat variant: transparent, min-h 64, pressed surface-variant.
- * Supports swipe-to-delete in history mode (swipe left→right to reveal delete).
- */
-/**
  * Row content shared by both plain and swipeable variants — single source of
  * truth so tap behavior/typography never diverge.
  */
@@ -298,7 +294,7 @@ fun SessionRow(
         )
         return
     }
-    // Swipeable variant (History only): left→right swipe reveals the delete
+    // Swipeable variant (History only): right→left swipe reveals the delete
     // affordance and deletes past threshold. M3 SwipeToDismissBox owns the
     // gesture (anchored-drag, coexists with the parent verticalScroll —
     // this is why the hand-rolled combinedClickable/pointerInput long-press
@@ -306,7 +302,7 @@ fun SessionRow(
     val dismissState = rememberSwipeToDismissBoxState(
         positionalThreshold = { totalDistance -> totalDistance * 0.35f },
         confirmValueChange = { value ->
-            if (value == SwipeToDismissBoxValue.StartToEnd) {
+            if (value == SwipeToDismissBoxValue.EndToStart) {
                 onDelete()
                 true
             } else {
@@ -319,26 +315,32 @@ fun SessionRow(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = HistoryRowMinHeight),
-        enableDismissFromStartToEnd = true, // left → right reveals delete
-        enableDismissFromEndToStart = false,
+        enableDismissFromStartToEnd = false,
+        enableDismissFromEndToStart = true, // right → left reveals delete
         backgroundContent = {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = HistoryRowMinHeight)
-                    .background(
-                        color = MaterialTheme.colorScheme.errorContainer,
-                        shape = RoundedCornerShape(R_MD),
+            // The red affordance renders ONLY while a swipe is in progress.
+            // (M3 always composes backgroundContent — and History rows are
+            // flat/transparent, so an unconditional red box bled through at
+            // rest. Gating on Settled keeps the resting row pixel-identical
+            // to the plain variant.)
+            if (dismissState.dismissDirection != SwipeToDismissBoxValue.Settled) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            color = MaterialTheme.colorScheme.errorContainer,
+                            shape = RoundedCornerShape(R_MD),
+                        )
+                        .padding(horizontal = 16.dp),
+                    contentAlignment = Alignment.CenterEnd,
+                ) {
+                    Icon(
+                        imageVector = PenguinIcons.Delete,
+                        contentDescription = "Delete",
+                        tint = MaterialTheme.colorScheme.onErrorContainer,
+                        modifier = Modifier.size(24.dp),
                     )
-                    .padding(horizontal = 16.dp),
-                contentAlignment = Alignment.CenterStart,
-            ) {
-                Icon(
-                    imageVector = PenguinIcons.Delete,
-                    contentDescription = "Delete",
-                    tint = MaterialTheme.colorScheme.onErrorContainer,
-                    modifier = Modifier.size(24.dp),
-                )
+                }
             }
         },
     ) {

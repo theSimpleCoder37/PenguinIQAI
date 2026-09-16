@@ -9,7 +9,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.test.swipeRight
+import androidx.compose.ui.test.swipeLeft
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -117,9 +117,9 @@ class GoldenPathTest {
         composeTestRule.onNodeWithContentDescription("History").performClick()
         composeTestRule.onNodeWithText("Answer Maker (History)").assertIsDisplayed()
 
-        // Delete session: swipe row left → right -> toast + undo
+        // Delete session: swipe row right → left -> toast + undo
         composeTestRule.onNodeWithText("Why does the sky look blue?", substring = true)
-            .performTouchInput { swipeRight() }
+            .performTouchInput { swipeLeft() }
         composeTestRule.onNodeWithText("Session deleted").assertIsDisplayed()
 
         composeTestRule.onNodeWithText("Undo").performClick()
