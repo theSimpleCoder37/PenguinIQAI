@@ -1,6 +1,8 @@
 package com.penguiniq.ai
 
+import com.penguiniq.ai.data.AttachImage
 import com.penguiniq.ai.data.BuddyMode
+import com.penguiniq.ai.data.ImageStore
 import com.penguiniq.ai.data.MockAi
 import com.penguiniq.ai.data.Syllabus
 import com.penguiniq.ai.data.Tool
@@ -9,7 +11,6 @@ import com.penguiniq.ai.data.titlize
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.util.Calendar
 
 class MockDataTest {
 
@@ -109,16 +110,48 @@ class MockDataTest {
     // 3.10 fmtDate
     @Test
     fun fmtDate_today_yesterday_other() {
-        val cal = Calendar.getInstance()
+        val cal = java.util.Calendar.getInstance()
         fun at(month: Int, day: Int): Long {
             cal.set(2026, month, day, 12, 0, 0)
-            cal.set(Calendar.MILLISECOND, 0)
+            cal.set(java.util.Calendar.MILLISECOND, 0)
             return cal.timeInMillis
         }
-        val sep14 = at(Calendar.SEPTEMBER, 14)
+        val sep14 = at(java.util.Calendar.SEPTEMBER, 14)
         assertEquals("Today", fmtDate(sep14, sep14))
-        assertEquals("Yesterday", fmtDate(at(Calendar.SEPTEMBER, 13), sep14))
-        assertTrue(fmtDate(at(Calendar.SEPTEMBER, 12), sep14).matches(Regex("12 Sep[t]?")))
-        assertTrue(fmtDate(at(Calendar.SEPTEMBER, 1), sep14).matches(Regex("1 Sep[t]?")))
+        assertEquals("Yesterday", fmtDate(at(java.util.Calendar.SEPTEMBER, 13), sep14))
+        assertTrue(fmtDate(at(java.util.Calendar.SEPTEMBER, 12), sep14).matches(Regex("12 Sep[t]?")))
+        assertTrue(fmtDate(at(java.util.Calendar.SEPTEMBER, 1), sep14).matches(Regex("1 Sep[t]?")))
+    }
+
+    // Phase 7: ImageStore sample size calculations
+    @Test
+    fun calcInSampleSize_largeImage() {
+        // 4000x3000 → longest=4000; 4000/1>1280→2, 4000/2=2000>1280→4, 4000/4=1000≤1280 stop → 4
+        assertEquals(4, ImageStore.calcInSampleSize(4000, 3000))
+    }
+
+    @Test
+    fun calcInSampleSize_smallImage() {
+        // Already small image should return 1
+        assertEquals(1, ImageStore.calcInSampleSize(800, 600))
+    }
+
+    @Test
+    fun calcInSampleSize_exactBoundary() {
+        // Exactly at boundary
+        assertEquals(1, ImageStore.calcInSampleSize(1280, 1280))
+    }
+
+    @Test
+    fun calcInSampleSize_justOverBoundary() {
+        // Just over boundary should double to 2
+        assertEquals(2, ImageStore.calcInSampleSize(1281, 1281))
+    }
+
+    @Test
+    fun attachImage_dataclass() {
+        val img = AttachImage(name = "test.jpg", uri = "/data/test.jpg")
+        assertEquals("test.jpg", img.name)
+        assertEquals("/data/test.jpg", img.uri)
     }
 }

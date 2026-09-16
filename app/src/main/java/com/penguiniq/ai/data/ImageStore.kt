@@ -1,0 +1,97 @@
+package com.penguiniq.ai.data
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.provider.OpenableColumns
+import android.util.Log
+
+/**
+ * ImageStore — image copy and downscale pipeline (Phase 7).
+ *
+ * - Bound storage: max dimension 1280px
+ * - Output: JPEG at quality 80
+ * - Fallback: plain byte copy for non-decodable formats (HEIC, etc.)
+ */
+object ImageStore {
+    const val MAX_DIMENSION = 1280
+    const val JPEG_QUALITY = 80
+
+    /** Calculate inSampleSize for BitmapFactory.Options to achieve maxDim limit. */
+    fun calcInSampleSize(srcW: Int, srcH: Int, maxDim: Int = MAX_DIMENSION): Int {
+        var sample = 1
+        val longest = maxOf(srcW, srcH)
+        while (longest / sample > maxDim) {
+            sample *= 2
+        }
+        return sample
+    }
+
+    /** Copy and downscale image from URI to internal attachments folder. Returns AttachImage or null. */
+    fun copyImageToInternal(context: Context, uri: Uri): AttachImage? {
+        return try {
+            val resolver = context.contentResolver
+
+            // 1. Extract display name
+            val name = queryDisplayName(context, uri) ?: "attached-image"
+            val safe = name.replace(Regex("[^A-Za-z0-9._-]"), "_")
+            val file = java.io.File(context.filesDir, "attachments/$safe-${System.currentTimeMillis()}")
+            file.parentFile?.mkdirs()
+
+            // 2. Decode bounds to get dimensions
+            val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            resolver.openInputStream(uri)?.use { input ->
+                BitmapFactory.decodeStream(input, null, options)
+            }
+
+            val srcW = options.outWidth
+            val srcH = options.outHeight
+
+            // 3. Decode with sample size if image is large
+            val sampleSize = if (srcW > MAX_DIMENSION || srcH > MAX_DIMENSION) {
+                calcInSampleSize(srcW, srcH, MAX_DIMENSION)
+            } else {
+                1
+            }
+
+            val bitmap: Bitmap? = resolver.openInputStream(uri)?.use { input ->
+                val decoded = BitmapFactory.Options().apply {
+                    inSampleSize = sampleSize
+                    inPreferredConfig = Bitmap.Config.ARGB_8888
+                }
+                BitmapFactory.decodeStream(input, null, decoded)
+            }
+
+            if (bitmap != null) {
+                // JPEG compression at quality 80
+                file.outputStream().use { output ->
+                    bitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, output)
+                }
+                bitmap.recycle()
+                Log.d("ImageStore", "stored $name: ${file.length()} bytes")
+            } else {
+                // 4. Fallback: plain byte copy for non-decodable formats
+                resolver.openInputStream(uri)?.use { input ->
+                    file.outputStream().use { output -> input.copyTo(output) }
+                } ?: return null
+                Log.d("ImageStore", "fallback copy $name: ${file.length()} bytes")
+            }
+
+            AttachImage(name = name, uri = file.absolutePath)
+        } catch (e: Exception) {
+            Log.e("ImageStore", "copy failed: ${e.message}")
+            null
+        }
+    }
+
+    private fun queryDisplayName(context: Context, uri: Uri): String? {
+        return try {
+            context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                if (c.moveToFirst() && !c.isNull(0)) c.getString(0) else null
+            }
+        } catch (e: Exception) {
+            null
+        }
+    }
+}
