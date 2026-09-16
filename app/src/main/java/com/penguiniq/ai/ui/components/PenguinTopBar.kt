@@ -128,6 +128,8 @@ fun PenguinTopBar(
     showNewChat: Boolean = false,
     newChatEnabled: Boolean = true, // 14.1: blank screen par New Chat disabled (default true = purane call-sites untouched)
     onNewChatClick: () -> Unit = {},
+    showHistory: Boolean = false,
+    onHistoryClick: () -> Unit = {},
     showSettings: Boolean = true,
     onSettingsClick: () -> Unit = {},
 ) {
@@ -177,13 +179,20 @@ fun PenguinTopBar(
                 }
             }
 
-            // Right: optional NewChat then Settings; else spacer
+            // Right: optional NewChat, History, then Settings; else spacer
             if (showNewChat) {
                 PenguinIconButton(
                     icon = PenguinIcons.NewChat,
                     contentDescription = "New chat",
                     onClick = onNewChatClick,
                     enabled = newChatEnabled, // N2: pehle enabled param hi nahi tha → hamesha true
+                )
+            }
+            if (showHistory) {
+                PenguinIconButton(
+                    icon = PenguinIcons.History,
+                    contentDescription = "History",
+                    onClick = onHistoryClick,
                 )
             }
             if (showSettings) {

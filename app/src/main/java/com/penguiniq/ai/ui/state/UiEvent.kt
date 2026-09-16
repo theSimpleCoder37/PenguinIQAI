@@ -51,6 +51,7 @@ sealed class UiEvent {
 
     // --- history (§7 actions 21, 23) ---
     data class OpenHistory(val tool: Tool) : UiEvent()
+    data class DeleteSession(val tool: Tool, val id: String) : UiEvent()
     data object HistoryBack : UiEvent()       // goHome()
 
     // --- splash (§7 action 1) ---

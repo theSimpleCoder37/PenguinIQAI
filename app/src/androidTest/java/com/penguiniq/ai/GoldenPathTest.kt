@@ -111,15 +111,22 @@ class GoldenPathTest {
         composeTestRule.onNodeWithText("Undo").performClick()
         composeTestRule.onNodeWithText("Why does the sky look blue?", substring = true).assertIsDisplayed()
 
-        // 7. Open drawer via Menu
-        composeTestRule.onNodeWithContentDescription("Menu").performClick()
-        composeTestRule.onNodeWithText("Answer Maker").performClick()
-
-        // History screen opens
+        // 7. Click History icon in chat TopBar -> History screen opens
+        composeTestRule.onNodeWithContentDescription("History").performClick()
         composeTestRule.onNodeWithText("Answer Maker (History)").assertIsDisplayed()
 
-        // Click session row -> back to chat
+        // Delete session: long-press -> dialog -> Delete -> undo
         composeTestRule.onNodeWithText("Explain", substring = true).performClick()
+        composeTestRule.onNodeWithText("Why does the sky look blue?", substring = true).assertIsDisplayed()
+
+        composeTestRule.onNodeWithContentDescription("History").performClick()
+        composeTestRule.onNodeWithText("Why does the sky look blue?", substring = true).performClick()
+
+        composeTestRule.onNodeWithText("Delete").performClick()
+        composeTestRule.onNodeWithText("Session deleted").assertIsDisplayed()
+
+        composeTestRule.onNodeWithText("Undo").performClick()
+        composeTestRule.onNodeWithText("Why does the sky look blue?", substring = true).assertIsDisplayed()
 
         // Verify content visible
         composeTestRule.onNodeWithText("Why does the sky look blue?", substring = true).assertIsDisplayed()

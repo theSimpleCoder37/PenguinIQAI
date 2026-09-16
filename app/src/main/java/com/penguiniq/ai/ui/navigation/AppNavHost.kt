@@ -189,6 +189,9 @@ fun AppNavHost(
                         else -> navController.navigate(Routes.chat(tool)) { launchSingleTop = true }
                     }
                 },
+                onDelete = { session ->
+                    onEvent(com.penguiniq.ai.ui.state.UiEvent.DeleteSession(tool, session.id))
+                },
                 onBack = {
                     // 13.1: Back -> goHome(). HOME stack mein na ho to plain pop fallback.
                     if (!navController.popBackStack(Routes.HOME, inclusive = false)) {

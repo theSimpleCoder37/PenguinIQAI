@@ -180,6 +180,39 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
             // --- history ---
             is UiEvent.OpenHistory -> _uiState.update { it.copy(historyTool = event.tool, drawerOpen = false) }
+            is UiEvent.DeleteSession -> {
+                val s = _uiState.value
+                val session = s.sessions[event.tool]?.firstOrNull { it.id == event.id } ?: return@onEvent
+                // Cancel stream if deleting the active session
+                if (s.activeId[event.tool] == event.id) {
+                    streamingJob?.cancel()
+                }
+                // Build undo payload
+                val payload = UndoPayload(
+                    tool = event.tool,
+                    sessionId = session.id,
+                    title = session.title,
+                    ts = session.ts,
+                    subject = session.subject,
+                    chapter = session.chapter,
+                    messages = session.messages,
+                    draft = s.draft,
+                    attached = s.attached,
+                    filterSubject = s.subject,
+                    filterChapter = s.chapter,
+                )
+                _uiState.update {
+                    val list = (it.sessions[event.tool] ?: emptyList()).filter { sess -> sess.id != event.id }
+                    it.copy(
+                        sessions = it.sessions + (event.tool to list),
+                        activeId = it.activeId + (event.tool to null),
+                        streaming = false,
+                        toast = ToastData("Session deleted", payload),
+                    )
+                }
+                viewModelScope.launch { repository.deleteSession(event.id) }
+                persist()
+            }
             UiEvent.HistoryBack -> goHome()
 
             // --- splash ---
