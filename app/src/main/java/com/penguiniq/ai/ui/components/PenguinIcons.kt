@@ -5,12 +5,15 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AddComment
+import androidx.compose.material.icons.filled.Assignment
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.EmojiNature
 import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.QuestionAnswer
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Visibility
@@ -38,4 +41,15 @@ object PenguinIcons {
     val Search: ImageVector = Icons.Default.Search                      // picker search lead
     val Check: ImageVector = Icons.Default.Check                        // picker selected (primary)
     val NewChat: ImageVector = Icons.Default.AddComment                 // topbar action
+
+    // tool glyphs — post-audit addition (Phase 1)
+    val Answer: ImageVector = Icons.Default.QuestionAnswer
+    val Exercise: ImageVector = Icons.Default.Assignment
+    val Buddy: ImageVector = Icons.Default.EmojiNature
+}
+
+fun toolIcon(tool: com.penguiniq.ai.data.Tool) = when (tool) {
+    com.penguiniq.ai.data.Tool.ANSWER -> PenguinIcons.Answer
+    com.penguiniq.ai.data.Tool.EXERCISE -> PenguinIcons.Exercise
+    com.penguiniq.ai.data.Tool.BUDDY -> PenguinIcons.Buddy
 }

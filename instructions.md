@@ -130,6 +130,7 @@ Fonts:
   `PenguinTokenTest` (token-exactness unit tests). Template `PenguinIQAITheme` removed.
 - Phases 3–11 done (Models, data.js corpus, mock AI, seed sessions, nav shell, DataStore+Room state,
   shared components, overlays, Lottie splash, Home gate, FilterRow/pickers, Chat screen).
+- Phase 18.1 done (Home tool cards + primary CTA, dead `[Settings]` link removed).
 - Next implementation checkpoint is Phase 12 — Exercise Maker Screen (staged empty copy, Generate CTA, pane).
 
 ## 4. Locked project/architecture decisions

@@ -499,8 +499,23 @@ motion stands; its spec-aligned defaults are the current platform behavior):
       launcher icon/minify/version decisions documented; E11 + send-drop-window backlog
       documented (not implemented). Full report: PHASE17-REPORT.md.
 
-**Done jab:** upar ke saare checkboxes tick + side-by-side parity approved.
+ **Done jab:** upar ke saare checkboxes tick + side-by-side parity approved.
 
+---
+
+## 18. Post-Audit Polish
+
+### Phase 18.1 — Home tool cards + primary CTA
+
+- [x] Add 3 tool glyphs to `PenguinIcons` (QuestionAnswer, Assignment, EmojiNature) + `toolIcon` helper
+- [x] Create new `ToolCard.kt` composable with spec-exact design tokens
+- [x] Update `HomeScreen` body: replace dead `[Settings]` Text with `PenguinPrimaryButton("Open Settings")`
+- [x] Show 3 tappable `ToolCard`s when `isSetup`, primary CTA when not
+- [x] Add dark/light 360×800 previews for `ToolCard` and both Home states
+- [x] Build gate green (`./gradlew :app:assembleDebug :app:testDebugUnitTest`) → 44 passing tests
+- [x] Update `ROADMAP.md` + `instructions.md`
+
+---
 ---
 
 ## 9. Progress Tracker
@@ -525,6 +540,7 @@ motion stands; its spec-aligned defaults are the current platform behavior):
 | 15 | Animations & Motion | ✅ Done |
 | 16 | States / Accessibility / Responsive | 🟨 In-Progress |
 | 17 | Verification & Final | ✅ Done (device pass pending) |
+| 18 | Post-Audit Polish | 🟨 In-Progress |
 
 Legend: ⬜ Pending · 🟨 In-Progress · ✅ Done
 
@@ -533,8 +549,13 @@ Legend: ⬜ Pending · 🟨 In-Progress · ✅ Done
 ## 10. Exact Strings Quick Reference (frontend.md §3 / data.js)
 
 **Home gate**
-- Not setup: `Please select your class and add your Gemini API key` + `[Settings]`
+- Not setup: `Please select your class and add your Gemini API key` + `Open Settings` button (post-audit addition)
 - Setup: `Select a tool from above`
+
+**ToolCard descriptors** (post-audit addition)
+- Answer Maker → `Board-exam-ready answers, step by step`
+- Exercise Maker → `Practice sets with marks & diagrams`
+- Learner Buddy → `Explain it like a friend would`
 
 **Chat empty (4)**
 - no subject, answer: `Pick a subject above, then ask your question.`
@@ -656,7 +677,8 @@ inhe baad me "frontend enhancements" ke roop me add karenge (backend-ready hone 
 | 2026-09-14 | **PHASE 3 COMPLETE** — `data/Models.kt` (`Session`/`Message`/`AttachImage`/`Tool`/`Screen`/`BuddyMode`), `data/Syllabus.kt` (verbatim corpus 14/16/9/9/16), `data/MockAi.kt` (WAITING_WORDS, waitWordsFor, answerReplies + buddyReplies simple/hinglish, exerciseGen, replyFor seed=length, seedSessions 13, titlize, fmtDate en-IN). `MockDataTest` 11 tests. Errors fixed: titlize length 31 (30+…), en-IN Sept abbreviation. |
 | 2026-09-14 | **PHASE 2 COMPLETE** — fonts WOFF2→TTF (`res/font/` me 6 files, usWeightClass verified); `Dimens.kt`/`Color.kt`/`Shape.kt`/`Type.kt`/`Theme.kt` spec-exact; `ThemePref` + `PenguinIQTheme`; user-bubble slot `surfaceContainerHighest` + `LocalPenguinColors`; template `PenguinIQAITheme` removed; `TokenGallery.kt` (dark/light 360×800 previews) + `MainActivity` wiring; `PenguinTokenTest` (14 tests) se saare hexes/dimens/type/shape assert hote hain. Errors fixed live: merged-line syntax (TokenGallery), missing `em` import, CornerSize-vs-Dp assertion, JVM android.graphics "not mocked" (→ `CornerSize.toPx`). |
 
-| 2026-09-15 | **BUGFIX PASS (F0–F12, F14)** — test-branch @ 77a9b41 defect sweep per external analysis: F0 ExerciseScreen call-site 3 missing args (build was broken); F1 Home tool-pill `onToolPillClick` wired (dropdown was dead); F2 two-way drawer sync via `snapshotFlow(targetValue)` (swipe-close stuck scrim); F3+F11 custom scrim removed — M3 built-in token scrims (`colorScheme.scrim`) only; F4 `PenguinMenuPopup` is a real window-level `Popup` (outside-tap dismiss, 4 dp-below anchor, 150 ms fade+scale .95) — Class 11 select fixed; F5 TopBar status-bar spacer + navBarsPadding on chat + theme-aware edge-to-edge icon contrast; F6 `MainActivity` reads persisted `themePref` (theme toggle works); F7 InputBar Enter=send (ImeAction.Send) + draft/attach cleared on tool switch; F8 BackHandler closes top-most overlay; F9 real attach flow (PickVisualMedia ImageOnly → copy to internal storage → file path, name from DISPLAY_NAME); F10 duplicate PickerSheet removed from screens (RootShell owns overlays); F12 ScrimTap/OpenSettings close dropdown; F14 tracker + instructions.md reconciled. `assembleDebug` + `testDebugUnitTest` → BUILD SUCCESSFUL, 30/30 tests. |
+| 2026-09-15 | **BUGFIX PASS (F0–F12, F14)** — test-branch @ 77a9b41 defect sweep per external analysis: F0 ExerciseScreen call-site 3 missing args (build was broken); F1 Home tool-pill `onToolPillClick` wired (dropdown was dead); F2 two-way drawer sync via `snapshotFlow(targetValue)` (swipe-close stuck scrim); F3+F11 custom scrim removed — M3 built-in token scrims (`colorScheme.scrim`) only; F4 `PenguinMenuPopup` is a real window-level `Popup` (outside-tap dismiss, 4 dp-below anchor, 150 ms fade+scale .95) — Class 11 select fixed; F5 TopBar status-bar spacer + navBarsPadding on chat + theme-aware edge-to-edge icon contrast; F6 `MainActivity` reads persisted `themePref` (theme toggle works); F7 InputBar Enter=send (ImeAction.Send) + draft/attach cleared on tool switch; F8 BackHandler closes top-most overlay; F9 real attach flow (PickVisualMedia ImageOnly → copy to internal storage → file path, name from DISPLAY_NAME); F10 duplicate PickerSheet removed from screens (RootShell owns overlays); F12 ScrimTap/OpenSettings close dropdown; F14 tracker + instructions.md reconciled. `assembleDebug` + `testDebugUnitTest` → BUILD SUCCESSFUL, 30/30 tests.
+| 2026-09-16 | **PHASE 18.1 — Home tool cards + primary CTA**: Added 3 tool glyphs (QuestionAnswer, Assignment, EmojiNature) to PenguinIcons; created ToolCard.kt composable with spec-exact design; replaced HomeScreen dead `[Settings]` Text with `PenguinPrimaryButton("Open Settings")`; updated Home body to show 3 tappable ToolCards when setup, primary CTA when not. Build gate green (44 tests). | |
 | 2026-09-15 | **DROPDOWN-DISMISS FIX + PHASE 15 COMPLETE (15.1–15.5)** — FIX: `UiEvent.CloseDropdown` added; reducer branch `dropdown = null`; all four `onDismiss` call-sites (Home, Chat, Exercise, Settings class-menu) rewired from the TOGGLE to explicit close — selecting an item fired PickTool/PickClass (dropdown=null) then the dismiss-toggle re-opened it (Chat pill, Exercise pill, Home → landed-on-Chat popup, Settings Class 11). Triggers stay toggles (§3.10/§7.5 re-tap toggle). 15.1 splash composable gets its own 250 ms exit/popEnter (FADE_MS 200 unchanged elsewhere); 15.3 toast wrapped in AnimatedVisibility 250 ms fade+slide-8dp with matching exit (early Undo exits cleanly); waiting-word crossfade corrected 200→480 ms (§9 row ties crossfade = rotation interval). 15.2: M3 drawer/sheet/scrim have no duration parameter — platform defaults documented, no custom rewrite. 15.4/15.5 audited: no custom indication, only Lottie IterateForever infinite, all timings ≤300 ms except splash. +2 JVM tests (42 total).
 | 2026-09-15 | **P1 + A2 + PHASE 14 COMPLETE (14.1–14.4)** — P1: `send()`/`generate()` ab session create hone par `persist()` karte hain — DataStore activeIds update, process death ke baad bhi "resume last active session" sahi. A2: `pickTool()` ab streamingJob cancel + `wasStreaming` par partial-save + toast dismiss karta hai — exercise TTFT ke dauraan tool chhoda to naye tool ka PEHLA send drop nahi hota. 14.1: New Chat IME blur (`focusManager.clearFocus()`, UI concern) + `PenguinTopBar` ko `newChatEnabled` param (blank screen par disabled; dead `screenBlank` ab used; IconButton .38 spec-matching). 14.2 verified (no blank rows). 14.3: UndoPayload +`filterSubject`/`filterChapter` — Undo §3.11 ke mutabik FILTER restore karta hai (+ `persist()` restored filters ke liye). 14.4: tool pill Chat + Exercise par wired — dropdown `PenguinMenuPopup` reuse, Home push (unchanged), same-screen answer↔buddy `popUpTo(CHAT, inclusive)` stack-depth-preserving, exercise↔chat `popUpTo(EXERCISE, inclusive)` replaceTop; EXERCISE pill par EXERCISE pick = sirf dropdown band. +3 JVM tests (40 total).
 | 2026-09-15 | **M4 + PHASE 13 COMPLETE (13.1–13.4)** — M4: drawer tool headings + session rows ab navigate karte hain (RootShell callbacks `navController.navigate` karte hain `launchSingleTop` ke saath — callback one-shot-safe, LaunchedEffect(historyTool) same-tool re-open par re-fire nahi hota). 13.1 TopBar Back→goHome (`popBackStack(HOME)` + plain-pop fallback), title "<Tool Label> (History)". 13.2 real HistoryScreen — card r24/surface-container/e1, flat SessionRow + 0.5 dp hairline dividers, newest-first; SessionRow typography spec-corrected (titleMedium→**t-body-medium**, subtitle **date-only** — frontend.md §3.5 verbatim). 13.3 sorted desc; empty "No sessions yet". 13.4 `Resume` ab har overlay close karta hai (drawer/settings/info/picker/dropdown) + exercise sessions (messages empty) render hote hain. L3 closed: `MockAi.seedSessions()` placeholder deleted — sessions Room-backed `uiState.sessions` se. +2 JVM tests (37 total).

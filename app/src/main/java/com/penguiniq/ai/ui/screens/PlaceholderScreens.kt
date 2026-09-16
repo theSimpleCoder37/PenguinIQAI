@@ -54,6 +54,7 @@ import com.penguiniq.ai.ui.components.AiText
 import com.penguiniq.ai.ui.components.FilterRow
 import com.penguiniq.ai.ui.components.InputBar
 import com.penguiniq.ai.ui.components.PenguinIcons
+import com.penguiniq.ai.ui.components.PenguinPrimaryButton
 import com.penguiniq.ai.ui.components.PenguinMenuPopup
 import com.penguiniq.ai.ui.components.PenguinMenuItem
 import com.penguiniq.ai.ui.components.PenguinTertiaryButton
@@ -61,9 +62,11 @@ import com.penguiniq.ai.ui.components.PenguinTopBar
 import com.penguiniq.ai.ui.components.SegmentedPill
 import com.penguiniq.ai.ui.components.SessionRow
 import com.penguiniq.ai.ui.components.TopBarCenter
+import com.penguiniq.ai.ui.components.ToolCard
 import com.penguiniq.ai.ui.components.UserBubble
 import com.penguiniq.ai.ui.components.WaitingWords
 import com.penguiniq.ai.ui.theme.CaveatTitle
+import com.penguiniq.ai.ui.theme.S3
 import com.penguiniq.ai.ui.theme.ChatEmptyMaxWidth
 import com.penguiniq.ai.ui.theme.E1
 import com.penguiniq.ai.ui.theme.GateTextMaxWidth
@@ -165,31 +168,50 @@ fun HomeScreen(
                 )
             }
         }
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(24.dp),
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(
-                    text = if (isSetup) "Select a tool from above"
-                           else "Please select your class and add your Gemini API key",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.widthIn(max = GateTextMaxWidth),
-                )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(24.dp),
+                contentAlignment = Alignment.Center,
+            ) {
                 if (!isSetup) {
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        text = "[Settings]",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier
-                            .clickable(onClick = onOpenSettings)
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
-                    )
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            text = "Please select your class and add your Gemini API key",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.widthIn(max = GateTextMaxWidth),
+                        )
+                        Spacer(Modifier.height(16.dp))
+                        PenguinPrimaryButton(
+                            text = "Open Settings",
+                            onClick = onOpenSettings,
+                            modifier = Modifier.widthIn(max = 240.dp),
+                        )
+                    }
+                } else {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            text = "Select a tool from above",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                        )
+                        Spacer(Modifier.height(24.dp))
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(S3),
+                        ) {
+                            ToolCard(tool = Tool.ANSWER, onClick = { onPickTool(Tool.ANSWER) })
+                            ToolCard(tool = Tool.EXERCISE, onClick = { onPickTool(Tool.EXERCISE) })
+                            ToolCard(tool = Tool.BUDDY, onClick = { onPickTool(Tool.BUDDY) })
+                        }
+                    }
                 }
             }
         }
