@@ -136,7 +136,7 @@ Fonts:
 - Phase 18.4 done (Golden-path UI smoke test: `GoldenPathTest.kt` for regression testing; run with `connectedDebugAndroidTest`).
 - Phase 18.5 done (Setup flow: guided "Welcome" sheet for first-run, auto-focus key field, clickable `aistudio.google.com` link).
 - Phase 18.6 done (History: top-bar history entry; delete + undo reusing UndoPayload).
-- Phase 18.6 fix: long-press never fired on-device (parent verticalScroll won the gesture race) → re-designed as right→left swipe-to-delete via M3 `SwipeToDismissBox` (35% threshold, errorContainer + Delete glyph, Undo toast as safety net); red renders only mid-swipe (transparent flat rows bled through at rest); plain SessionRow path unchanged.
+- Phase 18.6 fix: long-press never fired on-device (parent verticalScroll won the gesture race) → re-designed as right→left swipe-to-delete via M3 `SwipeToDismissBox` (35% threshold, errorContainer + Delete glyph, Undo toast as safety net); red renders only mid-swipe (transparent flat rows bled through at rest); rows keyed by `session.id` (stale dismissed state otherwise survived deletion on the reused positional slot); plain SessionRow path unchanged.
 - Next implementation checkpoint is Phase 12 — Exercise Maker Screen (staged empty copy, Generate CTA, pane).
 
 ## 4. Locked project/architecture decisions

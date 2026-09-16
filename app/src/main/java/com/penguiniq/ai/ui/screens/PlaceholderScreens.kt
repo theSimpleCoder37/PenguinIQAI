@@ -38,6 +38,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -585,14 +586,21 @@ fun HistoryScreen(
             ) {
                 Column {
                     ordered.forEachIndexed { i, session ->
-                        SessionRow(
-                            session = session,
-                            onClick = { onResume(session.id) },
-                            onDelete = {
-                                onDelete(session)
-                            },
-                            flat = true,
-                        )
+                        // Keyed by session id: each row's remembered swipe state
+                        // lives and dies with its session. Without this, deletion
+                        // reuses position 0's composable (with its dismissed /
+                        // red-background state still set) for the next session —
+                        // the "red remains after delete" bug.
+                        key(session.id) {
+                            SessionRow(
+                                session = session,
+                                onClick = { onResume(session.id) },
+                                onDelete = {
+                                    onDelete(session)
+                                },
+                                flat = true,
+                            )
+                        }
                         if (i < ordered.lastIndex) {
                             HorizontalDivider(
                                 color = MaterialTheme.colorScheme.outlineVariant,
