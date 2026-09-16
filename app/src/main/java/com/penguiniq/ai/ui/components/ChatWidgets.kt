@@ -45,7 +45,9 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -171,6 +173,36 @@ fun AiText(
         color = MaterialTheme.colorScheme.onSurface,
         modifier = modifier.fillMaxWidth(),
     )
+}
+
+/**
+ * Phase 9 — AiError: first-class generation-failure state. Dormant with the mock
+ * (it never fails); a real backend surfaces its message here with a 48 dp Retry.
+ * Tokens only; the Retry word announces as a button (16.3 pattern).
+ */
+@Composable
+fun AiError(
+    error: String,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier) {
+        Text(
+            text = error,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            text = "Retry",
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier
+                .heightIn(min = 48.dp)
+                .padding(horizontal = 8.dp, vertical = 4.dp)
+                .clickable(onClick = onRetry)
+                .semantics { role = Role.Button },
+        )
+    }
 }
 
 /** Refer-line styling: every line starting with "Refer" gets primary + bold. */

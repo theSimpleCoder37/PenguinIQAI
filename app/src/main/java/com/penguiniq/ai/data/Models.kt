@@ -36,6 +36,12 @@ data class Message(
     val pending: Boolean = false,
     /** waiting words currently displayed on a pending bubble. */
     val words: List<String>? = null,
+    /**
+     * Generation failure surfaced on this message (Phase 9). Transient by design:
+     * Room has NO error column, so on reload `error` is always null and any persisted
+     * partial text renders as a normal message.
+     */
+    val error: String? = null,
 )
 
 /** Top-level routes (Phase 4 wires these to Navigation-Compose). */

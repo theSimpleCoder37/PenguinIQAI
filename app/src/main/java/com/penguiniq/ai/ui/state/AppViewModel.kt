@@ -4,16 +4,17 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.penguiniq.ai.data.MockAi
+import com.penguiniq.ai.data.MockAiService
 import com.penguiniq.ai.data.Session
 import com.penguiniq.ai.data.Tool
 import com.penguiniq.ai.data.titlize
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.firstOrNull
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
@@ -33,10 +34,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val _uiState = MutableStateFlow(AppUiState())
     val uiState: StateFlow<AppUiState> = _uiState.asStateFlow()
 
-    /** Exercise TTFT (§7 action 17 shared engine spec: 1200 ms — waiting words meanwhile). */
-    private companion object {
-        const val EXERCISE_TTFT_MS = 1200L
-    }
+    /**
+     * Phase 9 seam: ALL generation flows through this interface. Production default is
+     * `MockAiService()` with exact §7 action 17 timing. A real backend later injects via
+     * a ViewModel factory — do NOT add constructor params now: the default `viewModel()`
+     * factory requires an `(Application)`-only constructor.
+     */
+    private val aiService = MockAiService()
 
     init {
         viewModelScope.launch { boot() }
@@ -177,6 +181,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             UiEvent.NewChat -> newChat()
             UiEvent.ToastUndo -> undo()
             UiEvent.DismissToast -> _uiState.update { it.copy(toast = null) }
+            UiEvent.RetryMessage -> retry()
 
             // --- history ---
             is UiEvent.OpenHistory -> _uiState.update { it.copy(historyTool = event.tool, drawerOpen = false) }
@@ -291,18 +296,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private var streamingJob: kotlinx.coroutines.Job? = null
 
-    /** §7 action 17 — deterministic mock reply, streamed char-tick by char-tick. */
+    /**
+     * §7 action 17 — stream via the [aiService] seam (Phase 9). Timing (TTFT 1200 ms,
+     * 1–2 chars / 15–25 ms) now lives in `MockAiService`; this function only patches
+     * chunks into state. Job cancellation (New Chat / tool switch / delete) throws
+     * out of `collect`, so the partial text already patched is kept — today's rule,
+     * unchanged — and callers reset `streaming` themselves.
+     */
     private suspend fun streamReply(tool: Tool, question: String) {
         val s = _uiState.value
         val subject = s.subject ?: ""
-        val reply = MockAi.replyFor(tool, question, subject, s.chapter, s.buddyMode)
 
-        // TTFT 1200 ms — waiting words show meanwhile.
-        delay(1200)
-        if (!currentCoroutineContext().isActive) return
-
-        // First token: swap pending → text node with the first chunk + caret.
-        var emitted = 0
+        // Swap pending → text node with the first chunk + caret.
         fun patch(aiText: String, caret: Boolean) {
             _uiState.update {
                 val id = it.activeId[tool] ?: return@update it
@@ -318,16 +323,81 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
 
-        while (emitted < reply.length) {
-            if (!currentCoroutineContext().isActive) return
-            val chunk = (1..2).random()
-            emitted = (emitted + chunk).coerceAtMost(reply.length)
-            patch(reply.substring(0, emitted) + "▎", caret = true)
-            delay((15..25).random().toLong())
+        try {
+            var full = ""
+            aiService.streamAnswer(tool, question, subject, s.chapter, s.buddyMode)
+                .collect { chunk ->
+                    full += chunk
+                    patch(full + "▎", caret = true)
+                }
+            // Completion: drop caret, streaming=false, save.
+            patch(full, caret = false)
+            persistSessions()
+        } catch (e: CancellationException) {
+            throw e // coroutines 1.9: cancellation must propagate — partial stays, callers clean up
+        } catch (e: Exception) {
+            markError(tool, e.message ?: "Something went wrong")
         }
-        // Completion: drop caret, streaming=false, save.
-        patch(reply, caret = false)
-        persistSessions()
+    }
+
+    /**
+     * Phase 9: stamp a generation failure onto the active session's trailing AI
+     * message. Partial text (if any chunks arrived) stays in `text`; `error` is
+     * transient — Room has no error column, so reloads render the partial as normal.
+     */
+    private fun markError(tool: Tool, msg: String) {
+        _uiState.update {
+            val id = it.activeId[tool] ?: return@update it.copy(streaming = false)
+            val list = (it.sessions[tool] ?: emptyList()).map { sess ->
+                if (sess.id != id) sess
+                else sess.copy(messages = sess.messages.mapIndexed { i, m ->
+                    if (i == sess.messages.lastIndex && m.role == com.penguiniq.ai.data.MessageRole.AI)
+                        m.copy(pending = false, words = null, error = msg)
+                    else m
+                })
+            }
+            it.copy(sessions = it.sessions + (tool to list), streaming = false)
+        }
+    }
+
+    /**
+     * Phase 9 (`UiEvent.RetryMessage`): re-run the trailing failed AI message. Takes the
+     * preceding user message's text/image as the question, swaps the error message for a
+     * fresh pending one (waiting words honor the image rule), and relaunches the same
+     * `streamReply` job. Guarded: ignored while streaming or with nothing to retry.
+     */
+    private fun retry() {
+        val s = _uiState.value
+        val tool = s.tool ?: return
+        if (s.streaming) return
+        if (tool == Tool.EXERCISE) return
+        val id = s.activeId[tool] ?: return
+        val session = (s.sessions[tool] ?: emptyList()).firstOrNull { it.id == id } ?: return
+        val errIdx = session.messages.indexOfLast {
+            it.role == com.penguiniq.ai.data.MessageRole.AI && it.error != null
+        }
+        if (errIdx < 0) return
+        val userMsg = session.messages.take(errIdx)
+            .lastOrNull { it.role == com.penguiniq.ai.data.MessageRole.USER } ?: return
+        val question = userMsg.text.ifBlank { userMsg.image?.name ?: "image question" }
+        val words = MockAi.waitWordsFor(tool, hasImage = userMsg.image != null)
+        _uiState.update {
+            val list = (it.sessions[tool] ?: emptyList()).map { sess ->
+                if (sess.id != id) sess
+                else sess.copy(messages = sess.messages.mapIndexed { i, m ->
+                    if (i == errIdx) com.penguiniq.ai.data.Message(
+                        role = com.penguiniq.ai.data.MessageRole.AI,
+                        text = "",
+                        pending = true,
+                        words = words,
+                    )
+                    else m
+                })
+            }
+            it.copy(sessions = it.sessions + (tool to list), streaming = true, toast = null)
+        }
+        streamingJob?.cancel()
+        streamingJob = viewModelScope.launch { streamReply(tool, question) }
     }
 
     /** §7 action 16 — generate: reuse-or-create exercise session keyed by subject+chapter. */
@@ -369,19 +439,28 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         streamingJob?.cancel()
         streamingJob = viewModelScope.launch {
             try {
-                delay(EXERCISE_TTFT_MS)                       // 12.5: waiting words render hote hain
-                val reply = MockAi.exerciseGen(subject, chapter)
-                if (!currentCoroutineContext().isActive) return@launch
-                _uiState.update {
-                    val list = (it.sessions[Tool.EXERCISE] ?: emptyList()).map { sess ->
-                        if (sess.id == session.id) sess.copy(exercise = reply) else sess
+                // Phase 9: exercise flows through the same seam (ONE chunk after TTFT).
+                aiService.streamExercise(subject, chapter).collect { chunk ->
+                    _uiState.update {
+                        val list = (it.sessions[Tool.EXERCISE] ?: emptyList()).map { sess ->
+                            if (sess.id == session.id) sess.copy(exercise = chunk) else sess
+                        }
+                        it.copy(sessions = it.sessions + (Tool.EXERCISE to list))
                     }
+                }
+                _uiState.update { it.copy(streaming = false) }
+                persistSessions()
+            } catch (e: CancellationException) {
+                throw e // cancel path: partial exercise text stays, finally unsticks streaming
+            } catch (e: Exception) {
+                // Exercise has no message list, so no inline error UI in this phase:
+                // reuse the AttachFailed toast pattern (message only, no new UI).
+                _uiState.update {
                     it.copy(
-                        sessions = it.sessions + (Tool.EXERCISE to list),
                         streaming = false,
+                        toast = ToastData(text = "Couldn't generate that exercise", undoPayload = null),
                     )
                 }
-                persistSessions()
             } finally {
                 // H4-style cleanup: TTFT ke beech cancel hua to streaming stuck true na rahe.
                 // Normal path par isActive true → koi extra write nahi.

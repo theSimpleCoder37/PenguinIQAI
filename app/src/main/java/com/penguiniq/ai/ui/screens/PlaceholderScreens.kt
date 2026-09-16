@@ -59,6 +59,7 @@ import com.penguiniq.ai.data.Tool
 import com.penguiniq.ai.data.toolLabel
 import com.penguiniq.ai.data.fmtDate
 import com.penguiniq.ai.ui.components.AttachChip
+import com.penguiniq.ai.ui.components.AiError
 import com.penguiniq.ai.ui.components.AiText
 import com.penguiniq.ai.ui.components.EmptyState
 import com.penguiniq.ai.ui.components.FilterRow
@@ -252,6 +253,7 @@ fun ChatScreen(
     onRemoveAttach: () -> Unit,
     onSend: () -> Unit,
     onNewChat: () -> Unit,
+    onRetry: () -> Unit,
     onSetMode: (com.penguiniq.ai.data.BuddyMode) -> Unit,
     onOpenSettings: () -> Unit,
     dropdown: com.penguiniq.ai.ui.state.DropdownKind?,
@@ -399,7 +401,12 @@ fun ChatScreen(
                         )
                         com.penguiniq.ai.data.MessageRole.AI ->
                             if (m.pending && m.words != null) PendingWaitingWords(words = m.words)
-                            else AiText(text = m.text)
+                            else Column {
+                                // Phase 9: partial text (if any chunks arrived) stays
+                                // readable above the error + Retry.
+                                if (m.text.isNotEmpty()) AiText(text = m.text)
+                                if (m.error != null) AiError(error = m.error, onRetry = onRetry)
+                            }
                     }
                 }
             }

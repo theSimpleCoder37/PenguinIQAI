@@ -129,6 +129,7 @@ fun AppNavHost(
                 onRemoveAttach = { onEvent(com.penguiniq.ai.ui.state.UiEvent.RemoveAttach) },
                 onSend = { onEvent(com.penguiniq.ai.ui.state.UiEvent.Send) },
                 onNewChat = { onEvent(com.penguiniq.ai.ui.state.UiEvent.NewChat) },
+                onRetry = { onEvent(com.penguiniq.ai.ui.state.UiEvent.RetryMessage) },
                 onSetMode = { onEvent(com.penguiniq.ai.ui.state.UiEvent.SetMode(it)) },
                 onOpenSettings = { onEvent(com.penguiniq.ai.ui.state.UiEvent.OpenSettings) }, // H2
                 dropdown = uiState.dropdown,

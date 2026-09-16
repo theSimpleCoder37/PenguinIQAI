@@ -48,6 +48,7 @@ sealed class UiEvent {
     data object NewChat : UiEvent()           // cancel stream, clear, Undo snackbar
     data object ToastUndo : UiEvent()
     data object DismissToast : UiEvent()
+    data object RetryMessage : UiEvent()      // Phase 9: re-run a failed AI message
 
     // --- history (§7 actions 21, 23) ---
     data class OpenHistory(val tool: Tool) : UiEvent()

@@ -352,3 +352,15 @@ Completed 2026-09-16:
 - Disabled Send uses onSurface .38 alpha; picker whole-subject bullet is now a 6dp dot
 - Restored Phase 7 ChatScreen wiring (ImageStore, viewer, onImageClick) that a mid-session checkout had reverted
 - Build: 49 passing tests
+
+---
+
+## Phase 9 (seam): AiService + Message.error + Retry — done
+
+Completed 2026-09-16:
+- NEW `data/AiService.kt`: `AiService` interface + `MockAiService` (TTFT 1200ms, 1–2 chars/15–25ms; injectable timing for tests). `MockAi` unchanged.
+- `Message.error: String? = null` (transient; Room has no error column). `UiEvent.RetryMessage` + VM `markError()`/`retry()`; exercise failure → toast (no new UI).
+- `AiError` composable (tokens, 48dp Retry, Role.Button) rendered in ChatScreen AI branch; dormant with mock (zero visible change).
+- NEW `AiServiceTest` (5 pure JVM tests). Reducer `retry()` is Android-bound — manual/device verification only.
+- Architecture note: ALL generation now flows through `aiService` (plain VM property; no ctor params — `(Application)`-only ctor required). Future real backend = second impl + ViewModel factory; no UI/reducer/Room changes at swap. Key encryption + API syllabus deferred to backend phase.
+- Build: 54 passing tests. Golden-path execution device-pending (compiles; no emulator in workspace).

@@ -592,6 +592,23 @@ motion stands; its spec-aligned defaults are the current platform behavior):
 - [x] Picker dot: whole-subject row number-slot `Text("•")` → 6 dp `CircleShape` dot (`primary` when selected, else `onSurfaceVariant`)
 - [x] Build gate green (49 unit tests)
 
+### Phase 18.9 — Backend-ready seam: AiService + message error state + Retry
+
+- [x] NEW `data/AiService.kt` — `AiService` interface (`streamAnswer` incremental chunks / `streamExercise` one chunk) + `MockAiService(ttftMs = 1200, tickMs = 15..25, chunkSize = 1..2)`; injectable timing for tests, no new test dependency (`runBlocking` is coroutines-core)
+- [x] `Message.error: String? = null` — transient; Room mapping unchanged (no error column, reloads render partials as normal)
+- [x] `AppViewModel`: `private val aiService = MockAiService()` (no constructor params — `(Application)`-only ctor required); `streamReply`/`generate` consume the service via `collect` + unchanged `patch` closure; `CancellationException` rethrown (1.9 semantics), other exceptions → `markError()`; exercise failure → `Couldn't generate that exercise` toast (AttachFailed pattern, no new UI); `retry()` on `UiEvent.RetryMessage` (preceding user msg → fresh pending + same job)
+- [x] `UiEvent.RetryMessage` (`data object`); `AiError` composable (error `bodyMedium`/`onSurfaceVariant` + 48 dp `Retry` word in `primary`, `Role.Button`); ChatScreen AI branch renders partial `AiText` (if non-empty) + `AiError`
+- [x] NEW `AiServiceTest` (5 pure JVM tests: full-reply reassembly, TTFT honored, Hinglish path, single-chunk exercise, error-field shape)
+- [x] Behavior-preserving: production timing identical (only the imperceptible trailing tick-delay after the final chunk is gone); cancel semantics (New Chat/Undo/pickTool/H4), caret `▎`, waiting words, Room/DataStore untouched; mock never fails → error UI dormant by design
+- [x] Build gate green (54 unit tests) + `compileDebugAndroidTestKotlin` green; golden-path execution `[DEVICE — to run]` (no emulator in workspace; outcomes argued identical by construction, see 18.9 notes)
+
+### Backend seam (pre-implementation)
+
+- **Contract:** `AiService.streamAnswer(tool, question, subject, chapter, mode): Flow<String>` (incremental, non-cumulative chunks) and `streamExercise(subject, chapter): Flow<String>` (one chunk). The VM owns TTFT-agnostic patching, caret, waiting words, cancel/partial-keep, and error stamping — a real service only produces chunks.
+- **Drop-in:** the future real service is a second `AiService` implementation, injected via a ViewModel factory created at that time. `MockAi` stays as the offline fallback / test double. No UI, reducer, Room, or DataStore changes needed at swap time.
+- **Error-state behavior:** chat failures stamp `Message.error` (transient) with partial text preserved → `AiError` + Retry; exercise failures toast (no message list exists there). With the mock both paths are dormant.
+- **Deferred to the backend phase:** API-key encryption/storage hardening, syllabus-from-API (Bundled `Syllabus.kt` remains the corpus until then), real-stream failure surfacing beyond the dormant UI, per-tool custom prompts.
+
 ---
 ---
 
@@ -725,6 +742,7 @@ inhe baad me "frontend enhancements" ke roop me add karenge (backend-ready hone 
 |---|---|
 | 2026-09-16 | **Phase 7.7 (attachments)**: ImageStore.kt with 1280px max + JPEG q80 downscale, fullscreen viewer, UserBubble/AttachChip onImageClick. Build: 49 passing tests. |
 | 2026-09-16 | **Phase 18.8 (polish)**: drawer status inset (content-root wrapper); `mascotPlate` token (dark → BellyWhite / light → IceMist — penguin body is dark navy, invisible on PolarNight without a plate); NEW `PenguinEmptyState` + 4 previews; applied to Chat/Exercise/History/Picker no-match (exact bodies intact, captions §10-marked additions); disabled Send `.38` alpha; picker whole-subject dot replaces `•`. Storage now bounded per image (≤1280px JPEG q80). Build gate green (49 unit tests). |
+| 2026-09-16 | **Phase 18.9 (seam)**: NEW `data/AiService.kt` (`AiService` + `MockAiService` with exact §7.17 timing, injectable for tests); `Message.error` transient (Room unchanged); VM consumes the seam (`streamReply`/`generate` via `collect`, `CancellationException` rethrown, `markError` + `retry()` on `UiEvent.RetryMessage`); `AiError` + ChatScreen render (dormant with mock); NEW `AiServiceTest` (5 tests). Zero visible change with mock (trailing tick-delay nuance documented). Backend swap = factory-injected second impl; key encryption + API syllabus deferred. Build gate green (54 unit tests), golden-path execution device-pending. |
 | 2026-09-12 | Roadmap created (generic frontend plan). |
 | 2026-09-12 | Rewritten end-to-end per `frontend.md` — 17 phases, exact tokens/strings/timings, verification, discrepancies. |
 | 2026-09-12 | Review fixes applied: phase reorder (Mock Data → Phase 3), fonts WOFF2→TTF task, dependencies plan, domain models, image-attach breakdown (file path storage), splash route clarification, class-dropdown-in-sheet, focus/caret, accessibility labels, acceptance criteria, multi-window, Future Enhancements (Plan.md) section. |
