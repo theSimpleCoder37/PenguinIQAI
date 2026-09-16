@@ -24,6 +24,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -591,10 +594,19 @@ fun HistoryScreen(
             ) {
                 Column {
                     ordered.forEachIndexed { i, session ->
+                        val rowModifier = Modifier
+                            .fillMaxWidth()
+                            .pointerInput(session) {
+                                detectTapGestures(
+                                    onLongPress = {
+                                        pendingDelete = session
+                                    }
+                                )
+                            }
                         SessionRow(
                             session = session,
                             onClick = { onResume(session.id) },
-                            onLongClick = { pendingDelete = session },
+                            modifier = rowModifier,
                             flat = true,
                         )
                         if (i < ordered.lastIndex) {

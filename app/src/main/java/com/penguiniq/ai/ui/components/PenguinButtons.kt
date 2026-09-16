@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -235,19 +234,12 @@ fun SessionRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     flat: Boolean = false,
-    onLongClick: (() -> Unit)? = null,
 ) {
     Surface(
         onClick = onClick,
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = HistoryRowMinHeight)
-            .then(
-                if (onLongClick != null) Modifier.combinedClickable(
-                    onClick = onClick,
-                    onLongClick = onLongClick,
-                ) else Modifier.combinedClickable(onClick = onClick)
-            ),
+            .heightIn(min = HistoryRowMinHeight),
         shape = RoundedCornerShape(R_MD),
         color = if (flat) Color.Transparent else MaterialTheme.colorScheme.surfaceContainer,
         shadowElevation = if (flat) 0.dp else com.penguiniq.ai.ui.theme.E1,
