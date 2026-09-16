@@ -378,14 +378,17 @@ Completed 2026-09-16:
 
 ---
 
-## Phase 10 (interaction): haptics, selectable answers, 3-line composer, cold-start bg, lazy history — done
+## Phase 11 follow-up fix (tablet screenshots) — done
 
 Completed 2026-09-16:
-- Drawer content `systemBarsPadding()` (footer clears 3-button/gesture nav) + Home `navigationBarsPadding()`; rest audited-sufficient (unchanged).
-- Tokens tightened: `ToolPillMinWidth` 116→88, `DropdownMinWidth` 168→120, `ContentColumnDp` 360→400; tool menu moved into new `PenguinTopBar.centerOverlay` slot (pill-anchored, 36dp offset; <360dp pill min 72).
-- Picker: 48dp search + Search IME + auto-focus, 12dp search→list, 56dp rows + selected fill, `outlineVariant` dividers; sheets content-capped + centered on tablets (background full-width).
-- `nearBottomPx` raw-px → density-converted; 20 size-class previews (both themes); golden-path latent bugs fixed (`chat_input`/`api_key_field` tags, Espresso `pressBack`, bounded streaming wait) — androidTest compiles, on-device run pending (no device in workspace).
-- Build: 54 passing tests. BOM still pinned (Compose BOM 2025.06.01 + ui-test 1.7.8).
+- Tool menu full-width root cause fixed: menu Surface `width(IntrinsicSize.Max)` (hugs widest item; rows uniform); pill label `weight(1f)` removed (content-hug + ellipsis).
+- Drawer sheet starts below the status bar (sheet-level `statusBarsPadding`); content keeps bottom/side insets only.
+- Rotation audit: breakpoint + column + sheets all recompose correctly; 400dp centered column on wide screens is by design.
+- Build: 54 passing tests + androidTest compiles. Nothing else changed.
+
+---
+
+## Phase 10 (interaction): haptics, selectable answers, 3-line composer, cold-start bg, lazy history — done
 
 Completed 2026-09-16:
 - Haptics (composable level, VM untouched): send/new-chat LongPress; PickerRow + toast Undo TextHandleMove (KeyboardTap is deprecated-platform-only).

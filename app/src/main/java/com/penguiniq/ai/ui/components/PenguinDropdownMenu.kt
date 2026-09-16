@@ -5,10 +5,12 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -85,6 +87,13 @@ fun PenguinMenuPopup(
             shadowElevation = com.penguiniq.ai.ui.theme.E2,
             modifier = modifier
                 .widthIn(min = DropdownMinWidth)
+                // FIX (tablet report): Popup renders in its own window, so the
+                // incoming max width is the full screen — item rows using
+                // fillMaxWidth() stretched the menu edge-to-edge (min-width
+                // tokens can never fix that). IntrinsicSize.Max sizes the menu
+                // to its widest item instead; rows keep fillMaxWidth() so they
+                // stay uniform *within* the menu. Tiny menu → negligible cost.
+                .width(IntrinsicSize.Max)
                 .graphicsLayer {
                     this.alpha = alpha
                     scaleX = scale

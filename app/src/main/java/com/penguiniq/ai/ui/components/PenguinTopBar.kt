@@ -99,8 +99,12 @@ fun ToolPill(
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
-                modifier = Modifier.weight(1f),
+                overflow = TextOverflow.Ellipsis,
+                // NO weight here: the label must hug its content. A weight(1f)
+                // stretched the pill to fill the whole center slot (tablet
+                // report: oversized pill). The center Box still centers the pill.
             )
+            Spacer(Modifier.width(8.dp))
             Icon(
                 imageVector = PenguinIcons.DropDown,
                 contentDescription = null,

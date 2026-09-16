@@ -5,7 +5,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -69,17 +70,22 @@ fun PenguinDrawer(
                 drawerTonalElevation = E2,
                 windowInsets = WindowInsets(0, 0, 0, 0),
                 modifier = Modifier
+                    // FIX (tablet report): the sheet container itself started at
+                    // the screen edge, sliding under the status bar. The sheet
+                    // now starts below the status bar; width / 8 dp padding /
+                    // 1 dp border / elevation untouched.
+                    .statusBarsPadding()
                     .width(DrawerWidth)
                     .fillMaxHeight()
                     .padding(8.dp)
                     .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(R_XL)),
             ) {
-                // Content root: system-bar insets on both edges (Phase 11-Step 1) —
-                // header clears the status bar AND the footer clears the 3-button
-                // nav bar / gesture bar. 8 dp outer padding + 1 dp border untouched.
+                // Content root: bottom (+ gesture sides) inset only — the top
+                // inset lives on the sheet above, so no double top padding.
+                // Footer (About/Tutorial/Help) clears the 3-button nav bar.
                 Column(
                     modifier = Modifier
-                        .systemBarsPadding()
+                        .navigationBarsPadding()
                         .weight(1f),
                 ) {
                     DrawerHeader(onClose = onClose)
