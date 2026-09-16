@@ -32,6 +32,7 @@ data class PersistedPrefs(
     val buddyMode: BuddyMode = BuddyMode.SIMPLE,
     val activeIds: Map<Tool, String?> = emptyMap(),
     val seeded: Boolean = false,
+    val splashSeen: Boolean = false,
 )
 
 class PrefsStore(private val context: Context) {
@@ -46,6 +47,7 @@ class PrefsStore(private val context: Context) {
         val BUDDY_MODE = stringPreferencesKey("buddyMode")
         val ACTIVE_IDS = stringSetPreferencesKey("activeIds")
         val SEEDED = booleanPreferencesKey("seeded")
+        val SPLASH_SEEN = booleanPreferencesKey("splashSeen")
     }
 
     val prefs: Flow<PersistedPrefs> = context.dataStore.data.map { p ->
@@ -64,6 +66,7 @@ class PrefsStore(private val context: Context) {
                 tool to entry.substring(idx + 1).ifEmpty { null }
             }.toMap(),
             seeded = p[Keys.SEEDED] ?: false,
+            splashSeen = p[Keys.SPLASH_SEEN] ?: false,
         )
     }
 
@@ -107,9 +110,15 @@ class PrefsStore(private val context: Context) {
         inline fun <reified T : Enum<T>> enumOr(name: String?, default: T): T =
             enumValues<T>().firstOrNull { it.name == name } ?: default
 
-        /** Chapter valid only if it belongs to the subject's corpus (task 5.8). */
+         /** Chapter valid only if it belongs to the subject's corpus (task 5.8). */
         fun chapterValid(subject: String?, chapter: String?): Boolean =
             subject != null && chapter != null &&
                 (com.penguiniq.ai.data.Syllabus.SUBJECTS[subject]?.contains(chapter) == true)
+    }
+
+    suspend fun markSplashSeen() {
+        context.dataStore.edit { p ->
+            p[Keys.SPLASH_SEEN] = true
+        }
     }
 }

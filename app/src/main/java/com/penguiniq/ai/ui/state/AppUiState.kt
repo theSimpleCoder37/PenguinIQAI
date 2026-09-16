@@ -17,6 +17,8 @@ data class AppUiState(
     // --- navigation (transient; Android uses NavController back stack) ---
     val splashVisible: Boolean = true,
     val splashFading: Boolean = false,
+    /** splashFull = true on cold start (2.4s splash), false on warm (0.6s). */
+    val splashFull: Boolean = true,
 
     // --- overlays (transient booleans, NOT routes — frontend.md §1) ---
     val drawerOpen: Boolean = false,

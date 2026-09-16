@@ -131,6 +131,7 @@ Fonts:
 - Phases 3–11 done (Models, data.js corpus, mock AI, seed sessions, nav shell, DataStore+Room state,
   shared components, overlays, Lottie splash, Home gate, FilterRow/pickers, Chat screen).
 - Phase 18.1 done (Home tool cards + primary CTA, dead `[Settings]` link removed).
+- Phase 18.2 done (Splash warm-start skip via splashSeen preference; pop/bob replaces 360° spin).
 - Next implementation checkpoint is Phase 12 — Exercise Maker Screen (staged empty copy, Generate CTA, pane).
 
 ## 4. Locked project/architecture decisions

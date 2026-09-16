@@ -82,6 +82,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 sessions = sessions,
                 activeId = prefs.activeIds,
                 splashVisible = it.splashVisible,   // C1: re-assert mat karo — RootShell restored route se reconcile karta hai; AppUiState default (true) cold start cover karta hai
+                splashFull = !prefs.splashSeen,    // warm-start skip: false if already seen
             )
         }
     }
@@ -182,7 +183,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             UiEvent.HistoryBack -> goHome()
 
             // --- splash ---
-            UiEvent.SplashFinished -> _uiState.update { it.copy(splashVisible = false, splashFading = false) }
+            UiEvent.SplashFinished -> {
+                _uiState.update { it.copy(splashVisible = false, splashFading = false) }
+                viewModelScope.launch { prefsStore.markSplashSeen() }
+            }
         }
     }
 

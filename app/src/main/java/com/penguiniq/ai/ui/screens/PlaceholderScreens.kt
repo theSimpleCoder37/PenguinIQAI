@@ -76,7 +76,7 @@ import com.penguiniq.ai.ui.theme.S5
 import kotlinx.coroutines.delay
 
 @Composable
-fun SplashScreen(onSplashDone: () -> Unit) {
+fun SplashScreen(full: Boolean, onSplashDone: () -> Unit) {
     val context = LocalContext.current
 
     val entered by animateFloatAsState(
@@ -129,8 +129,12 @@ fun SplashScreen(onSplashDone: () -> Unit) {
     }
 
     LaunchedEffect(Unit) {
-        drawable?.start()
-        delay(2400L)
+        if (full) {
+            drawable?.start()
+            delay(2400L)
+        } else {
+            delay(600L)
+        }
         onSplashDone()
         drawable?.stop()
     }

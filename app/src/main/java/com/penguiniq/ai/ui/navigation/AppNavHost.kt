@@ -75,6 +75,7 @@ fun AppNavHost(
             popEnterTransition = { fadeIn(tween(SPLASH_FADE_MS)) },
         ) {
             SplashScreen(
+                full = uiState.splashFull,
                 onSplashDone = {
                     // §7 action 1 completion — unblocks OpenSettings in the reducer.
                     // (Was missing: splashVisible stayed true forever, so the guard
