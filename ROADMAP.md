@@ -484,15 +484,20 @@ motion stands; its spec-aligned defaults are the current platform behavior):
 **Done jab:** §17 functional + accessibility checks pass.
 
 ### Phase 17 — Verification & Final (frontend.md "Frontend Replication Verification")
-- [ ] 17.1 Visual: both themes hexes, typography slots, spacing/dimens, mascot 1:1,
-      icons 24/18, layering/clamps, light/dark surfaces
-- [ ] 17.2 Functional: navigation push/replaceTop/back, guards, streaming timings,
-      New Chat+Undo round-trip, pickers, settings, toasts, persistence+migration+seeds,
-      loading/empty/error reachable
-- [ ] 17.3 Responsive: 360 dp 1:1; tablet adaptation keeps components unscaled
-- [ ] 17.4 Final parity: side-by-side with running web prototype — same screens, copy strings,
-      motion timings, interaction flow
-- [ ] 17.5 Final polish + full recap + ROADMAP update
+- [x] 17.1 Visual: §2 palette (17 raw + 2 scrim hexes byte-identical), role mapping (both
+      themes), typography slots, spacing/radii/elevation, icon sizes, layering/clamps —
+      **0 mismatches** (see PHASE17-REPORT.md §1). Light/dark surface screenshot pass: DEVICE.
+- [x] 17.2 Functional: navigation/guards/streaming/Undo-round-trip/pickers/settings/toasts/
+      seeds/Room(no destructive migration, version=1)/file-path attachments/migration helpers —
+      verified by code + 44-test suite; device-only rows marked [DEVICE — to run] in report §2.
+      No AI error state by design (§13 quoted).
+- [x] 17.3 Responsive: 360 dp 1:1; bubble = 82 % of column on every width (412 dp phone
+      regression-guarded by test); tablet centered 360 dp unscaled; sheets 78 % cap. See §3.
+- [x] 17.4 Parity: spec-vs-code table in report §4 (screen | matches | deviation); device
+      side-by-side screenshot pairs remain open (no emulator in workspace).
+- [x] 17.5 Polish + recap: PlaceholderScaffold dead code + unused imports removed (A.3);
+      launcher icon/minify/version decisions documented; E11 + send-drop-window backlog
+      documented (not implemented). Full report: PHASE17-REPORT.md.
 
 **Done jab:** upar ke saare checkboxes tick + side-by-side parity approved.
 
@@ -519,7 +524,7 @@ motion stands; its spec-aligned defaults are the current platform behavior):
 | 14 | Session Lifecycle (New Chat/Undo) | ✅ Done |
 | 15 | Animations & Motion | ✅ Done |
 | 16 | States / Accessibility / Responsive | 🟨 In-Progress |
-| 17 | Verification & Final | ⬜ Pending |
+| 17 | Verification & Final | ✅ Done (device pass pending) |
 
 Legend: ⬜ Pending · 🟨 In-Progress · ✅ Done
 

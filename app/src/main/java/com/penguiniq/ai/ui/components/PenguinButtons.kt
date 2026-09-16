@@ -288,7 +288,7 @@ private fun ButtonsDarkPreview() {
                 PenguinDropdownButton("Select Subject", onClick = {}, modifier = Modifier.weight(1f))
                 PenguinDropdownButton("Select Chapter", onClick = {}, enabled = false, modifier = Modifier.weight(1f))
             }
-            SegmentedPill(listOf("Simple English", "Hinglish"), 0, {})
+            SegmentedPill(listOf("English", "Hinglish"), 0, {})
             SessionRow(
                 session = Session("s1", Tool.ANSWER, "Explain Ohm's law with derivation", System.currentTimeMillis(), "Physics", "Optics"),
                 onClick = {},
