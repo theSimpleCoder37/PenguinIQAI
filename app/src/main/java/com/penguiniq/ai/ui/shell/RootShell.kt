@@ -162,6 +162,7 @@ fun RootShell(
                 // window, so nesting here does not affect its z-order.
                 if (uiState.settingsOpen) {
                     SettingsSheet(
+                        isSetup = uiState.isSetup,
                         klass = uiState.klass,
                         apiKey = uiState.apiKey,
                         themePref = uiState.themePref,

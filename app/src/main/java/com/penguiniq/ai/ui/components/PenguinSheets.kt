@@ -37,7 +37,9 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.foundation.clickable
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
@@ -126,10 +128,12 @@ private fun FieldLabel(text: String) {
  * §3.7 SettingsSheet — Class dd (anchored dropdown inside the sheet; Class 12th
  * disabled + "coming soon"), API key box (mask/eye, focus border primary),
  * Theme segment, key link. Persists on change via the passed callbacks.
+ * When !isSetup, shows "Welcome" framing with auto-focused key field.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsSheet(
+    isSetup: Boolean,
     klass: String?,
     apiKey: String,
     themePref: ThemePref,
@@ -145,7 +149,25 @@ fun SettingsSheet(
     modifier: Modifier = Modifier,
 ) {
     var focused by remember { mutableStateOf(false) }
-    SheetScaffold(title = "Settings", onDismiss = onDismiss, modifier = modifier) {
+    val focusRequester = remember { FocusRequester() }
+    // Auto-focus key field when in guided welcome state (!isSetup && apiKey empty)
+    LaunchedEffect(isSetup, apiKey.isEmpty()) {
+        if (!isSetup && apiKey.isEmpty()) {
+            focusRequester.requestFocus()
+        }
+    }
+
+    val uriHandler = LocalUriHandler.current
+
+    SheetScaffold(title = if (isSetup) "Settings" else "Welcome to PenguinIQ AI", onDismiss = onDismiss, modifier = modifier) {
+        // Guided header when !isSetup
+        if (!isSetup) {
+            Text(
+                text = "Add your free Gemini API key and pick your class — done in a minute.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         // Class field — dd-btn opens the CLASS dropdown anchored inside the sheet
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             FieldLabel("Class")
@@ -212,10 +234,11 @@ fun SettingsSheet(
                                 }
                             }
                         },
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(start = 16.dp)
-                            .onFocusChanged { focused = it.isFocused },
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(start = 16.dp)
+                        .focusRequester(focusRequester)
+                        .onFocusChanged { focused = it.isFocused },
                     )
                     PenguinIconButton(
                         icon = if (showKey) PenguinIcons.Eye else PenguinIcons.EyeOff,
@@ -248,11 +271,16 @@ fun SettingsSheet(
             )
         }
 
-        // Key link
+        // Key link (clickable)
+        val url = "https://aistudio.google.com/app/apikey"
+        val text = "Get your key → aistudio.google.com"
         Text(
-            text = "Get your key → aistudio.google.com",
+            text = text,
+            modifier = Modifier
+                .clickable(onClick = { uriHandler.openUri(url) })
+                .padding(horizontal = 4.dp),
             style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.primary,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }

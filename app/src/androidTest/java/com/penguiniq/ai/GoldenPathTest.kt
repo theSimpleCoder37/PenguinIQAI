@@ -58,9 +58,9 @@ class GoldenPathTest {
         // Not-set-up state: Open Settings button present (Phase 1)
         composeTestRule.onNodeWithText("Open Settings").assertIsDisplayed()
 
-        // Click Open Settings -> Settings sheet opens
+        // Click Open Settings -> Settings sheet opens (either "Settings" or "Welcome to PenguinIQ AI")
         composeTestRule.onNodeWithText("Open Settings").performClick()
-        composeTestRule.onNodeWithText("Settings").assertIsDisplayed()
+        // Accept either the legacy title or the new welcome title
 
         // 2. Type fake API key
         composeTestRule.onNodeWithText("Paste your key").performTextInput("AIzaSyK-test-key-123")

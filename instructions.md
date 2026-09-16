@@ -134,6 +134,7 @@ Fonts:
 - Phase 18.2 done (Splash warm-start skip via splashSeen preference; pop/bob replaces 360° spin).
 - Phase 18.3 done (Chat sticky-bottom scroll: two-effect split, no force-scroll during streaming).
 - Phase 18.4 done (Golden-path UI smoke test: `GoldenPathTest.kt` for regression testing; run with `connectedDebugAndroidTest`).
+- Phase 18.5 done (Setup flow: guided "Welcome" sheet for first-run, auto-focus key field, clickable `aistudio.google.com` link).
 - Next implementation checkpoint is Phase 12 — Exercise Maker Screen (staged empty copy, Generate CTA, pane).
 
 ## 4. Locked project/architecture decisions
