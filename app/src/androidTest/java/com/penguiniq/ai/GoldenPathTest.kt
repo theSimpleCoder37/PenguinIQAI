@@ -8,6 +8,8 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeRight
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -115,14 +117,9 @@ class GoldenPathTest {
         composeTestRule.onNodeWithContentDescription("History").performClick()
         composeTestRule.onNodeWithText("Answer Maker (History)").assertIsDisplayed()
 
-        // Delete session: long-press -> dialog -> Delete -> undo
-        composeTestRule.onNodeWithText("Explain", substring = true).performClick()
-        composeTestRule.onNodeWithText("Why does the sky look blue?", substring = true).assertIsDisplayed()
-
-        composeTestRule.onNodeWithContentDescription("History").performClick()
-        composeTestRule.onNodeWithText("Why does the sky look blue?", substring = true).performClick()
-
-        composeTestRule.onNodeWithText("Delete").performClick()
+        // Delete session: swipe row left → right -> toast + undo
+        composeTestRule.onNodeWithText("Why does the sky look blue?", substring = true)
+            .performTouchInput { swipeRight() }
         composeTestRule.onNodeWithText("Session deleted").assertIsDisplayed()
 
         composeTestRule.onNodeWithText("Undo").performClick()

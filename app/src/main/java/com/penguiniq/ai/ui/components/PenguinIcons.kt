@@ -11,6 +11,7 @@ import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.EmojiNature
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.QuestionAnswer
@@ -43,6 +44,7 @@ object PenguinIcons {
     val Check: ImageVector = Icons.Default.Check                        // picker selected (primary)
     val NewChat: ImageVector = Icons.Default.AddComment                 // topbar action
     val History: ImageVector = Icons.Default.AccessTime                 // chat topbar action (accessed icon)
+    val Delete: ImageVector = Icons.Default.Delete                      // history swipe-to-delete (post-audit)
 
     // tool glyphs — post-audit addition (Phase 1)
     val Answer: ImageVector = Icons.Default.QuestionAnswer

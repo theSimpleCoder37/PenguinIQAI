@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -27,6 +26,11 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import com.penguiniq.ai.data.Session
 import com.penguiniq.ai.data.Tool
 import com.penguiniq.ai.data.fmtDate
@@ -227,13 +231,18 @@ fun SegmentedPill(
 /**
  * §5 `.session-row` / `.history-row` — card: 12/16 padding, r12, surface-container + e1;
  * history flat variant: transparent, min-h 64, pressed surface-variant.
+ * Supports swipe-to-delete in history mode (swipe left→right to reveal delete).
+ */
+/**
+ * Row content shared by both plain and swipeable variants — single source of
+ * truth so tap behavior/typography never diverge.
  */
 @Composable
-fun SessionRow(
+private fun SessionRowContent(
     session: Session,
     onClick: () -> Unit,
+    flat: Boolean,
     modifier: Modifier = Modifier,
-    flat: Boolean = false,
 ) {
     Surface(
         onClick = onClick,
@@ -251,7 +260,6 @@ fun SessionRow(
             Column(Modifier.weight(1f)) {
                 Text(
                     text = session.title,
-                    // §3.5/13.2: t-body-medium (titleMedium nahi) — spec-exact row typography.
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
@@ -259,7 +267,6 @@ fun SessionRow(
                 )
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    // §3.5: subtitle = DATE ONLY ("date (t-label-small muted)") — subject/chapter nahi.
                     text = fmtDate(session.ts),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -268,6 +275,74 @@ fun SessionRow(
                 )
             }
         }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SessionRow(
+    session: Session,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    flat: Boolean = false,
+    onDelete: (() -> Unit)? = null,
+) {
+    // Plain variant (drawer, gallery, previews): zero behavior change —
+    // identical modifier chain + Surface as before the swipe work.
+    if (onDelete == null) {
+        SessionRowContent(
+            session = session,
+            onClick = onClick,
+            flat = flat,
+            modifier = modifier,
+        )
+        return
+    }
+    // Swipeable variant (History only): left→right swipe reveals the delete
+    // affordance and deletes past threshold. M3 SwipeToDismissBox owns the
+    // gesture (anchored-drag, coexists with the parent verticalScroll —
+    // this is why the hand-rolled combinedClickable/pointerInput long-press
+    // never fired: vertical scroll won the gesture race).
+    val dismissState = rememberSwipeToDismissBoxState(
+        positionalThreshold = { totalDistance -> totalDistance * 0.35f },
+        confirmValueChange = { value ->
+            if (value == SwipeToDismissBoxValue.StartToEnd) {
+                onDelete()
+                true
+            } else {
+                false
+            }
+        },
+    )
+    SwipeToDismissBox(
+        state = dismissState,
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = HistoryRowMinHeight),
+        enableDismissFromStartToEnd = true, // left → right reveals delete
+        enableDismissFromEndToStart = false,
+        backgroundContent = {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = HistoryRowMinHeight)
+                    .background(
+                        color = MaterialTheme.colorScheme.errorContainer,
+                        shape = RoundedCornerShape(R_MD),
+                    )
+                    .padding(horizontal = 16.dp),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                Icon(
+                    imageVector = PenguinIcons.Delete,
+                    contentDescription = "Delete",
+                    tint = MaterialTheme.colorScheme.onErrorContainer,
+                    modifier = Modifier.size(24.dp),
+                )
+            }
+        },
+    ) {
+        SessionRowContent(session = session, onClick = onClick, flat = flat)
     }
 }
 
