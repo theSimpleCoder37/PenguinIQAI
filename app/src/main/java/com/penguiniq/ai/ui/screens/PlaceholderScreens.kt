@@ -604,47 +604,46 @@ fun HistoryScreen(
                             )
                         }
                     }
+                    // Delete confirmation dialog (rendered inside Column for proper overlay)
+                    pendingDelete?.let { session ->
+                        AlertDialog(
+                            onDismissRequest = { pendingDelete = null },
+                            title = { Text("Delete session?", style = MaterialTheme.typography.titleMedium) },
+                            text = {
+                                Column {
+                                    Text(
+                                        text = session.title,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                    Spacer(Modifier.height(S2))
+                                    Text(
+                                        text = fmtDate(session.ts),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            },
+                            confirmButton = {
+                                TextButton(onClick = {
+                                    onDelete(session)
+                                    pendingDelete = null
+                                }) {
+                                    Text(
+                                        text = "Delete",
+                                        color = MaterialTheme.colorScheme.error,
+                                    )
+                                }
+                            },
+                            dismissButton = {
+                                TextButton(onClick = { pendingDelete = null }) {
+                                    Text("Cancel")
+                                }
+                            },
+                        )
+                    }
                 }
             }
         }
-    }
-
-    // Delete confirmation dialog
-    pendingDelete?.let { session ->
-        AlertDialog(
-            onDismissRequest = { pendingDelete = null },
-            title = { Text("Delete session?", style = MaterialTheme.typography.titleMedium) },
-            text = {
-                Column {
-                    Text(
-                        text = session.title,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Spacer(Modifier.height(S2))
-                    Text(
-                        text = fmtDate(session.ts),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    onDelete(session)
-                    pendingDelete = null
-                }) {
-                    Text(
-                        text = "Delete",
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { pendingDelete = null }) {
-                    Text("Cancel")
-                }
-            },
-        )
     }
 }
