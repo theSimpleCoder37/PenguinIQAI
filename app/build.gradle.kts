@@ -56,6 +56,7 @@ dependencies {
     implementation(libs.androidx.compose.material.icons.extended)
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.room.ktx)
+    implementation(libs.androidx.security.crypto)
     ksp(libs.androidx.room.compiler)
     implementation(libs.lottie.compose)
     testImplementation(libs.junit)

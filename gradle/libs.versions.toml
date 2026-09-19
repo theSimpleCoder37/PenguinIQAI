@@ -14,6 +14,7 @@ datastore = "1.1.1"
 coroutines = "1.9.0"
 coil = "3.0.4"
 room = "2.7.0"
+securityCrypto = "1.0.0"
 lottie = "6.6.0"
 ksp = "2.2.10-2.0.2"
 vectordrawableAnimated = "1.2.0"
@@ -44,6 +45,7 @@ androidx-compose-foundation-layout = { group = "androidx.compose.foundation", na
 androidx-room-runtime = { group = "androidx.room", name = "room-runtime", version.ref = "room" }
 androidx-room-ktx = { group = "androidx.room", name = "room-ktx", version.ref = "room" }
 androidx-room-compiler = { group = "androidx.room", name = "room-compiler", version.ref = "room" }
+androidx-security-crypto = { group = "androidx.security", name = "security-crypto", version.ref = "securityCrypto" }
 lottie-compose = { group = "com.airbnb.android", name = "lottie-compose", version.ref = "lottie" }
 androidx-vectordrawable-animated = { group = "androidx.vectordrawable", name = "vectordrawable-animated", version.ref = "vectordrawableAnimated" }
 

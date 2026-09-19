@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.penguiniq.ai.data.BuddyMode
 import com.penguiniq.ai.data.Tool
+import com.penguiniq.ai.net.DEFAULT_PROVIDER_ID
 import com.penguiniq.ai.ui.theme.ThemePref
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -15,16 +16,28 @@ import kotlinx.coroutines.flow.map
 
 /*
  * PrefsStore — DataStore-backed persisted prefs (frontend.md §8; roadmap 5.5).
- * Keys: klass, apiKey, themePref, tool, subject, chapter, buddyMode,
- *       activeIds (map tool→id encoded as a set of "tool:id" strings).
- * showKey is deliberately NOT persisted (forced false on load — §8).
+ * Keys: klass, themePref, tool, subject, chapter, buddyMode,
+ *       activeIds (map tool→id encoded as a set of "tool:id" strings),
+ *       providerId + keyMigrated (Phase 2 credential metadata).
+ * Phase 2: the user key is NEVER stored here. `setup.apiKey` remains only as
+ * a legacy migration source: it is read once at boot, moved into the
+ * Keystore-backed CredentialStore, and removed. showKey is deliberately NOT
+ * persisted (forced false on load — §8).
  */
 
 private val Context.dataStore by preferencesDataStore(name = "penguiniq")
 
 data class PersistedPrefs(
     val klass: String? = null,
-    val apiKey: String = "",
+    /**
+     * Legacy plaintext key (pre-Phase 2). Migration source only: read once at
+     * boot, moved to CredentialStore, then removed. Never written by new code.
+     */
+    val legacyApiKey: String = "",
+    /** Selected provider ID (opaque string, no secret). */
+    val providerId: String = DEFAULT_PROVIDER_ID,
+    /** True once the legacy key has been migrated out of DataStore. */
+    val keyMigrated: Boolean = false,
     val themePref: ThemePref = ThemePref.SYSTEM,
     val tool: Tool? = null,
     val subject: String? = null,
@@ -39,7 +52,10 @@ class PrefsStore(private val context: Context) {
 
     private object Keys {
         val KLASS = stringPreferencesKey("setup.klass")
+        /** Legacy only: read for migration, removed after. Never written. */
         val API_KEY = stringPreferencesKey("setup.apiKey")
+        val PROVIDER_ID = stringPreferencesKey("setup.providerId")
+        val KEY_MIGRATED = booleanPreferencesKey("setup.keyMigrated")
         val THEME = stringPreferencesKey("themePref")
         val TOOL = stringPreferencesKey("tool")
         val SUBJECT = stringPreferencesKey("subject")
@@ -53,7 +69,9 @@ class PrefsStore(private val context: Context) {
     val prefs: Flow<PersistedPrefs> = context.dataStore.data.map { p ->
         PersistedPrefs(
             klass = p[Keys.KLASS],
-            apiKey = p[Keys.API_KEY] ?: "",
+            legacyApiKey = p[Keys.API_KEY] ?: "",
+            providerId = p[Keys.PROVIDER_ID] ?: DEFAULT_PROVIDER_ID,
+            keyMigrated = p[Keys.KEY_MIGRATED] ?: false,
             themePref = enumOr(p[Keys.THEME], ThemePref.SYSTEM),
             tool = p[Keys.TOOL]?.let { Tool.fromId(it) },
             subject = p[Keys.SUBJECT],
@@ -74,25 +92,34 @@ class PrefsStore(private val context: Context) {
 
     suspend fun saveSnapshot(
         klass: String?,
-        apiKey: String,
         themePref: ThemePref,
         tool: Tool?,
         subject: String?,
         chapter: String?,
         buddyMode: BuddyMode,
         activeIds: Map<Tool, String?>,
+        providerId: String,
+        keyMigrated: Boolean,
         seeded: Boolean? = null,
     ) {
         context.dataStore.edit { p ->
             putOrRemove(p, Keys.KLASS, klass)
-            p[Keys.API_KEY] = apiKey
             p[Keys.THEME] = themePref.name
             putOrRemove(p, Keys.TOOL, tool?.id)
             putOrRemove(p, Keys.SUBJECT, subject)
             putOrRemove(p, Keys.CHAPTER, chapter) // H1: null = key REMOVE, purani chapter clear
             p[Keys.BUDDY_MODE] = buddyMode.name
             p[Keys.ACTIVE_IDS] = activeIds.entries.map { (t, id) -> "${t.id}:${id ?: ""}" }.toSet()
+            p[Keys.PROVIDER_ID] = providerId
+            p[Keys.KEY_MIGRATED] = keyMigrated
             seeded?.let { p[Keys.SEEDED] = it }
+        }
+    }
+
+    /** Removes the legacy plaintext key after (or during) migration. */
+    suspend fun clearLegacyApiKey() {
+        context.dataStore.edit { p ->
+            p.remove(Keys.API_KEY)
         }
     }
 

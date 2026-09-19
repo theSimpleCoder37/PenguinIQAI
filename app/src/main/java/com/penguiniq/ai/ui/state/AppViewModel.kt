@@ -8,6 +8,12 @@ import com.penguiniq.ai.data.MockAiService
 import com.penguiniq.ai.data.Session
 import com.penguiniq.ai.data.Tool
 import com.penguiniq.ai.data.titlize
+import com.penguiniq.ai.net.CredentialStore
+import com.penguiniq.ai.net.DEFAULT_PROVIDER_ID
+import com.penguiniq.ai.net.KeyMigrationOutcome
+import com.penguiniq.ai.net.KeystoreCredentialStore
+import com.penguiniq.ai.net.isValidApiKeyFormat
+import com.penguiniq.ai.net.migrateLegacyKey
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -42,6 +48,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      */
     private val aiService = MockAiService()
 
+    /**
+     * Phase 2: the ViewModel never reads raw key storage. All key persistence
+     * goes through this abstraction (Keystore-backed). `uiState.apiKey` is a
+     * memory-only display value for the frozen setup UI; it is never written
+     * to DataStore, Room, logs, or diagnostics.
+     */
+    private val credentialStore: CredentialStore = KeystoreCredentialStore(app)
+
+    /** Selected provider ID (opaque string; details come from config, not UI). */
+    private var providerId: String = DEFAULT_PROVIDER_ID
+
+    /** True once no plaintext legacy key remains in DataStore. */
+    private var keyMigrated: Boolean = false
+
     init {
         viewModelScope.launch { boot() }
     }
@@ -60,16 +80,55 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (repository.isEmpty()) {
             repository.saveSessions(MockAi.seedSessions())
         }
+        providerId = prefs.providerId
+        // Phase 2: migrate the legacy plaintext key into the Keystore store.
+        // A valid existing key is never lost: if the secure write fails, the
+        // legacy value stays in place, migration stays incomplete, and the
+        // in-memory key below still unlocks setup until the next boot retry.
+        // Failures are never logged with the key (nothing is logged at all).
+        val migration = migrateLegacyKey(
+            legacyKey = prefs.legacyApiKey.ifEmpty { null },
+            providerId = providerId,
+            store = credentialStore,
+            clearLegacy = { prefsStore.clearLegacyApiKey() },
+        )
+        val legacyGone = try {
+            prefsStore.snapshot().legacyApiKey.isEmpty()
+        } catch (e: Exception) {
+            false
+        }
+        if (migration != KeyMigrationOutcome.KeptLegacyUsable && legacyGone) {
+            keyMigrated = true
+        } else if (prefs.keyMigrated && legacyGone) {
+            keyMigrated = true
+        }
+        // Memory-only display key: secure store first; while migration is
+        // incomplete the still-usable legacy value keeps setup working.
+        // Killed mid-request: the stored key (if valid) is simply here again;
+        // no request auto-resumes — the user retries explicitly.
+        val storedKey = try {
+            credentialStore.loadKey(providerId)
+        } catch (e: Exception) {
+            null
+        }
+        val memoryKey = when {
+            storedKey != null && isValidApiKeyFormat(storedKey.trim()) -> storedKey.trim()
+            migration == KeyMigrationOutcome.KeptLegacyUsable ->
+                prefs.legacyApiKey.trim().takeIf { isValidApiKeyFormat(it) } ?: ""
+            else -> ""
+        }
         // H1: boot migration bhi full snapshot — null chapter = removal, baaki prefs unchanged.
+        // Phase 2: the snapshot no longer carries key material (metadata only).
         prefsStore.saveSnapshot(
             klass = prefs.klass,
-            apiKey = prefs.apiKey,
             themePref = prefs.themePref,
             tool = prefs.tool,
             subject = migratedSubject,
             chapter = migratedChapter,
             buddyMode = prefs.buddyMode,
             activeIds = prefs.activeIds,
+            providerId = providerId,
+            keyMigrated = keyMigrated,
             seeded = true,
         )
 
@@ -77,7 +136,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _uiState.update {
             it.copy(
                 klass = prefs.klass,
-                apiKey = prefs.apiKey,
+                apiKey = memoryKey,
                 themePref = prefs.themePref,
                 tool = prefs.tool,
                 subject = migratedSubject,
@@ -132,7 +191,34 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
             UiEvent.ClearSearch -> _uiState.update { it.copy(pickerQuery = "") }
             is UiEvent.SetApiKey -> {
+                // Phase 2 key rotation: a changed key invalidates the active
+                // request. Cancel first so no chunk can mix old and new
+                // credentials; the kept partial stays and the user retries
+                // cleanly with a fresh send. Clearing (blank) drops the stored
+                // key and safely unsets setup via the unchanged isSetup rule.
+                val hadStreaming = _uiState.value.streaming
+                if (hadStreaming) streamingJob?.cancel()
                 _uiState.update { it.copy(apiKey = event.key) }
+                viewModelScope.launch {
+                    try {
+                        val trimmed = event.key.trim()
+                        if (trimmed.isEmpty()) {
+                            credentialStore.clearKey(providerId)
+                        } else {
+                            // Stored trimmed as-is; keyForRequest enforces
+                            // format at request time so typing is never
+                            // blocked mid-paste. Failures stay silent apart
+                            // from the memory value driving setup UI.
+                            credentialStore.saveKey(providerId, trimmed)
+                        }
+                    } catch (e: Exception) {
+                        // Never log key material.
+                    }
+                }
+                if (hadStreaming) {
+                    _uiState.update { it.copy(streaming = false) }
+                    persistSessions() // partial kept & saved, same rule as tool switch
+                }
                 persist()
             }
             is UiEvent.SetPickerQuery -> _uiState.update { it.copy(pickerQuery = event.query) }
@@ -608,19 +694,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private fun newSessionId(): String =
         "s" + java.util.UUID.randomUUID().toString().replace("-", "").take(7)
 
-    /** H1: full-snapshot writer — har persist() poori state likhta hai, null = key removal. */
+    /** H1: full-snapshot writer — har persist() poori state likhta hai, null = key removal. Phase 2: key material excluded (metadata only). */
     private fun persist() {
         val s = _uiState.value
         viewModelScope.launch {
             prefsStore.saveSnapshot(
                 klass = s.klass,
-                apiKey = s.apiKey,
                 themePref = s.themePref,
                 tool = s.tool,
                 subject = s.subject,
                 chapter = s.chapter,
                 buddyMode = s.buddyMode,
                 activeIds = s.activeId,
+                providerId = providerId,
+                keyMigrated = keyMigrated,
             )
         }
     }
