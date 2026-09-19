@@ -3,6 +3,8 @@ build/
 app/build/
 .kotlin/
 local.properties
+# Local Firebase artifact (credential gate: never commit).
+app/google-services.json
 .idea/
 .fonts-venv/
 .freebuff/
