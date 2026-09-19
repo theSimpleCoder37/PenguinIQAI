@@ -1,0 +1,241 @@
+package com.penguiniq.ai.net
+
+import com.penguiniq.ai.data.Tool
+import java.net.URI
+import java.security.MessageDigest
+import kotlinx.serialization.Serializable
+
+/*
+ * Phase 3 — Typed Remote Config payload (UI-free, transport-free).
+ *
+ * Small versioned surface: three prompts, one provider catalog, one flag
+ * set, plus schema/app-gating metadata. No per-user, per-subject,
+ * per-chapter, or per-session parameters. Secrets can never be represented:
+ * the schema has no secret fields, and every string value is secret-scanned.
+ *
+ * Prompt TEXT is never generated here — it arrives either from the exact
+ * bundled assets or from a validated fetched payload, byte-for-byte, with no
+ * prepended wrappers, appended instructions, or interpolated variables.
+ */
+
+/** Wire schema version. Payloads with any other version are rejected. */
+const val CONFIG_SCHEMA_VERSION = 1
+
+/** Versioned prompt parameter keys. */
+const val PROMPT_ANSWER_KEY = "answer_prompt_v1"
+const val PROMPT_BUDDY_KEY = "buddy_prompt_v1"
+const val PROMPT_EXERCISE_KEY = "exercise_prompt_v1"
+
+val REQUIRED_PROMPT_KEYS: Set<String> = setOf(PROMPT_ANSWER_KEY, PROMPT_BUDDY_KEY, PROMPT_EXERCISE_KEY)
+
+/** Upper bound for one prompt body; larger bodies are rejected as oversized. */
+const val MAX_PROMPT_CHARS = 200_000
+
+/** Protocols an installed generation adapter can speak. */
+val INSTALLED_PROTOCOLS: Map<String, ProviderProtocol> = mapOf(
+    "GEMINI_GENERATIVE_LANGUAGE" to ProviderProtocol.GEMINI_GENERATIVE_LANGUAGE,
+    "OPENAI_COMPATIBLE" to ProviderProtocol.OPENAI_COMPATIBLE,
+)
+
+/** Auth schemes an installed adapter supports. Keys travel via secure header only. */
+val SUPPORTED_AUTH_SCHEMES: Set<String> = setOf("API_KEY_HEADER")
+
+/** Hosts that may serve provider traffic only when explicitly allowlisted. */
+fun isPrivateOrLocalHost(host: String): Boolean {
+    val h = host.lowercase().trimEnd('.')
+    if (h == "localhost" || h == "0.0.0.0" || h == "::1") return true
+    val v4 = Regex("""^\d{1,3}(\.\d{1,3}){3}$""")
+    if (!v4.matches(h)) return false
+    val parts = h.split(".").mapNotNull { it.toIntOrNull() }
+    if (parts.size != 4 || parts.any { it !in 0..255 }) return false
+    val (a, b) = parts
+    return a == 10 || a == 127 || (a == 172 && b in 16..31) || (a == 192 && b == 168) || (a == 169 && b == 254)
+}
+
+@Serializable
+data class WirePrompt(
+    val text: String,
+    val version: String,
+    val sha256: String? = null,
+)
+
+@Serializable
+data class WireProvider(
+    val providerId: String,
+    val displayName: String,
+    val keyGenerationUrl: String,
+    val baseUrl: String,
+    val generationModelId: String,
+    val protocol: String,
+    val authScheme: String,
+    val supportsStreaming: Boolean,
+    val supportsVision: Boolean,
+    val maximumContext: Int,
+    val enabled: Boolean,
+    val configVersion: String,
+)
+
+@Serializable
+data class WireFlags(
+    val generationEnabled: Boolean,
+    val answerMakerEnabled: Boolean,
+    val buddyEnabled: Boolean,
+    val exerciseMakerEnabled: Boolean,
+    val retrievalEnabled: Boolean,
+)
+
+@Serializable
+data class WirePayload(
+    val schemaVersion: Int,
+    val configVersion: String,
+    val minAppVersionCode: Int,
+    val prompts: Map<String, WirePrompt>,
+    val providers: List<WireProvider>,
+    val flags: WireFlags,
+    /** Set by the manager when a payload activates; 0 = bundled at build. */
+    val fetchedAtMs: Long = 0L,
+)
+
+/** SHA-256 hex (lowercase) of UTF-8 text. Used for prompt integrity metadata. */
+fun sha256Hex(text: String): String {
+    val digest = MessageDigest.getInstance("SHA-256").digest(text.toByteArray(Charsets.UTF_8))
+    return digest.joinToString("") { "%02x".format(it) }
+}
+
+/**
+ * Provider URL gate: HTTPS only, no embedded credentials, no unsupported
+ * schemes, no local/private target unless [allowlistedHosts] names it.
+ */
+fun isValidProviderUrl(raw: String, allowlistedHosts: Set<String> = emptySet()): Boolean {
+    val uri = try {
+        URI(raw)
+    } catch (e: Exception) {
+        return false
+    }
+    if (!uri.scheme.equals("https", ignoreCase = true)) return false
+    if (uri.userInfo != null) return false
+    val host = uri.host ?: return false
+    if (host.isBlank()) return false
+    if (host !in allowlistedHosts && isPrivateOrLocalHost(host)) return false
+    return true
+}
+
+private val SECRET_VALUE_PATTERNS: List<Regex> = listOf(
+    Regex("""AIza[0-9A-Za-z_\-]{10,}"""),
+    Regex("""sk-[A-Za-z0-9]{8,}"""),
+    Regex("""xox[bpas]-[A-Za-z0-9\-]+"""),
+    Regex("""(?i)\bservice_role\b"""),
+    Regex("""(?i)\bsupabase[_-]?(service|secret)\b"""),
+)
+
+/** True when any string value in the payload looks like secret material. */
+fun WirePayload.containsSecretMaterial(): Boolean {
+    val strings = buildList {
+        prompts.forEach { (key, prompt) ->
+            add(key); add(prompt.text); add(prompt.version); prompt.sha256?.let { add(it) }
+        }
+        providers.forEach { provider ->
+            add(provider.providerId); add(provider.displayName)
+            add(provider.keyGenerationUrl); add(provider.baseUrl)
+            add(provider.generationModelId); add(provider.protocol)
+            add(provider.authScheme); add(provider.configVersion)
+        }
+        add(configVersion)
+    }
+    return strings.any { value -> SECRET_VALUE_PATTERNS.any { pattern -> pattern.containsMatchIn(value) } }
+}
+
+/** Validates one provider entry. Null = valid. */
+fun validateProvider(entry: WireProvider): NetworkFailure.RemoteConfigInvalid? {
+    if (entry.providerId.isBlank()) return invalid("provider without id")
+    if (entry.displayName.isBlank()) return invalid("provider without display name")
+    if (!isValidProviderUrl(entry.keyGenerationUrl)) return invalid("provider key link is not valid https")
+    if (!isValidProviderUrl(entry.baseUrl)) return invalid("provider base url is not valid https")
+    if (entry.generationModelId.isBlank()) return invalid("provider without model id")
+    if (!INSTALLED_PROTOCOLS.containsKey(entry.protocol)) return invalid("unsupported provider protocol")
+    if (entry.authScheme !in SUPPORTED_AUTH_SCHEMES) return invalid("unsupported auth scheme")
+    if (entry.maximumContext <= 0) return invalid("provider context must be positive")
+    if (entry.configVersion.isBlank()) return invalid("provider without config version")
+    return null
+}
+
+private fun invalid(reason: String): NetworkFailure.RemoteConfigInvalid =
+    NetworkFailure.RemoteConfigInvalid(requestId = null, reason = reason)
+
+/**
+ * Full payload validation. Returns null when the payload may activate.
+ * Reasons stay generic so validation can never leak payload contents.
+ */
+fun validateWirePayload(payload: WirePayload): NetworkFailure? {
+    if (payload.schemaVersion != CONFIG_SCHEMA_VERSION) {
+        return NetworkFailure.RemoteConfigInvalid(null, "unsupported schema version")
+    }
+    if (payload.configVersion.isBlank()) {
+        return NetworkFailure.RemoteConfigInvalid(null, "config without version")
+    }
+    if (payload.minAppVersionCode < 0) {
+        return NetworkFailure.RemoteConfigInvalid(null, "invalid minimum app version")
+    }
+    for (key in REQUIRED_PROMPT_KEYS) {
+        val prompt = payload.prompts[key]
+            ?: return NetworkFailure.RemoteConfigInvalid(null, "missing prompt")
+        if (prompt.text.isBlank()) {
+            return NetworkFailure.RemoteConfigInvalid(null, "blank prompt")
+        }
+        if (prompt.text.length > MAX_PROMPT_CHARS) {
+            return NetworkFailure.RemoteConfigInvalid(null, "oversized prompt")
+        }
+        if (prompt.version.isBlank()) {
+            return NetworkFailure.RemoteConfigInvalid(null, "prompt without version")
+        }
+        val declared = prompt.sha256
+        if (declared != null && !declared.equals(sha256Hex(prompt.text), ignoreCase = true)) {
+            return NetworkFailure.RemoteConfigInvalid(null, "prompt integrity mismatch")
+        }
+    }
+    if (payload.providers.isEmpty()) {
+        return NetworkFailure.RemoteConfigInvalid(null, "empty provider catalog")
+    }
+    val ids = payload.providers.map { it.providerId }
+    if (ids.any { it.isBlank() } || ids.toSet().size != ids.size) {
+        return NetworkFailure.RemoteConfigInvalid(null, "duplicate provider id")
+    }
+    for (entry in payload.providers) {
+        validateProvider(entry)?.let { return it }
+    }
+    if (payload.containsSecretMaterial()) {
+        return NetworkFailure.RemoteConfigInvalid(null, "forbidden value in config")
+    }
+    return null
+}
+
+/** Maps a validated catalog entry onto the Phase 1 provider config. */
+fun WireProvider.toProviderConfig(): ProviderConfig {
+    val capabilities = buildSet {
+        if (supportsStreaming) add(ProviderCapability.STREAMING)
+        if (supportsVision) add(ProviderCapability.VISION)
+    }
+    return ProviderConfig(
+        providerId = providerId,
+        protocol = INSTALLED_PROTOCOLS[protocol] ?: ProviderProtocol.GEMINI_GENERATIVE_LANGUAGE,
+        baseUrl = baseUrl,
+        generationModelId = generationModelId,
+        platformLink = keyGenerationUrl,
+        capabilities = capabilities,
+        configVersion = configVersion,
+    )
+}
+
+/** Kill-switch evaluation. Generation kill dominates every tool. */
+fun WireFlags.isToolEnabled(tool: Tool): Boolean {
+    if (!generationEnabled) return false
+    return when (tool) {
+        Tool.ANSWER -> answerMakerEnabled
+        Tool.BUDDY -> buddyEnabled
+        Tool.EXERCISE -> exerciseMakerEnabled
+    }
+}
+
+/** Minimum-version gate. */
+fun WirePayload.isAppSupported(appVersionCode: Int): Boolean =
+    appVersionCode >= minAppVersionCode

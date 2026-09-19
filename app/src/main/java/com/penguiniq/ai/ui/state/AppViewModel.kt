@@ -10,8 +10,13 @@ import com.penguiniq.ai.data.Tool
 import com.penguiniq.ai.data.titlize
 import com.penguiniq.ai.net.CredentialStore
 import com.penguiniq.ai.net.DEFAULT_PROVIDER_ID
+import com.penguiniq.ai.net.FileConfigDisk
+import com.penguiniq.ai.net.AndroidAssetReader
 import com.penguiniq.ai.net.KeyMigrationOutcome
 import com.penguiniq.ai.net.KeystoreCredentialStore
+import com.penguiniq.ai.net.NoRemoteFetcher
+import com.penguiniq.ai.net.RemoteConfigManager
+import com.penguiniq.ai.net.appVersionCodeOf
 import com.penguiniq.ai.net.isValidApiKeyFormat
 import com.penguiniq.ai.net.migrateLegacyKey
 import kotlinx.coroutines.CancellationException
@@ -61,6 +66,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** True once no plaintext legacy key remains in DataStore. */
     private var keyMigrated: Boolean = false
+
+    /**
+     * Phase 3: typed Remote Config (prompts, catalog, flags). Ready
+     * synchronously at boot from bundled exact defaults or the cached
+     * snapshot — first render never waits for it. A background refresh runs
+     * after boot; until the Firebase phase lands there is no remote
+     * transport, so refresh resolves to bundled/cached. Not exposed to
+     * screens yet (no UI change); consumed by later network phases.
+     */
+    val remoteConfig: RemoteConfigManager = RemoteConfigManager(
+        disk = FileConfigDisk(app),
+        assets = AndroidAssetReader(app),
+        appVersionCode = appVersionCodeOf(app),
+    )
 
     init {
         viewModelScope.launch { boot() }
@@ -148,6 +167,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 splashFull = !prefs.splashSeen,    // warm-start skip: false if already seen
             )
         }
+        // Phase 3: background Remote Config refresh. Non-blocking by
+        // construction: boot state was already emitted above, so first render
+        // and the splash timer never wait for this job.
+        viewModelScope.launch { remoteConfig.refresh(NoRemoteFetcher) }
     }
 
     private suspend fun currentSessions(): Map<Tool, List<Session>> =
