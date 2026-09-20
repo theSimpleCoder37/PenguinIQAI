@@ -54,11 +54,15 @@ fun List<Inline>.toAnnotatedString(styles: MdTextStyle = MdTextStyle()): Annotat
                     pop()
                 }
                 is Inline.Math -> {
+                    // Phase 11 follow-up: render the SIMPLIFIED form (readable
+                    // symbols/grids) while the raw `$` delimiters stay hidden
+                    // but present, so selection still copies valid `$...$`.
+                    val simplified = simplifyLatex(n.latex)
                     pushStyle(styles.hidden)
                     append("$")
                     pop()
                     val start = length
-                    append(n.latex)
+                    append(simplified)
                     addStyle(styles.math, start, length)
                     pushStyle(styles.hidden)
                     append("$")

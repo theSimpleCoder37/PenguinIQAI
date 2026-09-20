@@ -173,6 +173,9 @@ private fun MdBlockView(block: MdBlock, styles: MdTextStyle) {
             }
         }
         is MdBlock.MathBlock -> {
+            // Grids (multi-line after simplification) need monospace to keep
+            // columns aligned; single-line formulas stay proportional italic.
+            val simplified = simplifyLatex(block.latex)
             val math = listOf(Inline.Math(block.latex)).toAnnotatedString(styles)
             Box(
                 contentAlignment = Alignment.Center,
@@ -182,7 +185,11 @@ private fun MdBlockView(block: MdBlock, styles: MdTextStyle) {
             ) {
                 Text(
                     text = math,
-                    style = MaterialTheme.typography.bodyLarge,
+                    style = if (simplified.contains('\n')) {
+                        MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace)
+                    } else {
+                        MaterialTheme.typography.bodyLarge
+                    },
                     color = MaterialTheme.colorScheme.onSurface,
                     textAlign = TextAlign.Center,
                 )
