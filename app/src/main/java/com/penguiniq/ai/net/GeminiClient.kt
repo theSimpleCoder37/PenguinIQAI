@@ -9,6 +9,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.flow
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -68,7 +69,18 @@ private data class EmbeddingBody(val values: List<Float> = emptyList())
 private data class EmbedResponse(val embedding: EmbeddingBody? = null)
 
 @Serializable
-private data class GenerateRequest(val contents: List<Content>)
+private data class GenerateRequest(
+    val contents: List<Content>,
+    val generationConfig: GenerationParams,
+    @SerialName("system_instruction")
+    val systemInstruction: Content? = null,
+)
+
+@Serializable
+data class GenerationParams(
+    val temperature: Double = 0.20,
+    val maxOutputTokens: Int = 2048,
+)
 
 @Serializable
 private data class Candidate(val content: Content? = null, val finishReason: String? = null)
@@ -89,6 +101,11 @@ private val wireJson = Json {
     // outputDimensionality as defaulted properties, and omitting them makes
     // the server fall back to 3072-dim untyped vectors (found live).
     encodeDefaults = true
+}
+
+/** Request encoder: explicit nulls are dropped (the API rejects null fields). */
+private val wireRequestJson = Json(wireJson) {
+    explicitNulls = false
 }
 private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
 
@@ -150,9 +167,20 @@ class GeminiClient(
     }
 
     /** Short text generation. Returns redacted-size result; throws typed failures. */
-    suspend fun generateText(userText: String, requestId: String? = null): GenerationResult {
+    suspend fun generateText(
+        userText: String,
+        requestId: String? = null,
+        systemInstruction: String? = null,
+        params: GenerationParams = GenerationParams(),
+    ): GenerationResult {
         val key = requireKey(requestId)
-        val body = wireJson.encodeToString(GenerateRequest(listOf(Content(listOf(Part(userText))))))
+        val body = wireRequestJson.encodeToString(
+            GenerateRequest(
+                listOf(Content(listOf(Part(userText)))),
+                params,
+                systemInstruction?.let { Content(listOf(Part(it))) },
+            ),
+        )
         var attempt = 0
         while (true) {
             try {
@@ -202,7 +230,12 @@ class GeminiClient(
      * stream as Failed (the collector already holds the partial text); no
      * retry is allowed once a delta has been emitted.
      */
-    fun streamText(userText: String, requestId: String? = null): Flow<GenerationEvent> = channelFlow {
+    fun streamText(
+        userText: String,
+        requestId: String? = null,
+        systemInstruction: String? = null,
+        params: GenerationParams = GenerationParams(),
+    ): Flow<GenerationEvent> = channelFlow {
         val id = requestId ?: newRequestId()
         send(GenerationEvent.Started(id))
         val key = try {
@@ -211,7 +244,13 @@ class GeminiClient(
             send(GenerationEvent.Failed(id, e.failure))
             return@channelFlow
         }
-        val body = wireJson.encodeToString(GenerateRequest(listOf(Content(listOf(Part(userText))))))
+        val body = wireRequestJson.encodeToString(
+            GenerateRequest(
+                listOf(Content(listOf(Part(userText)))),
+                params,
+                systemInstruction?.let { Content(listOf(Part(it))) },
+            ),
+        )
         var attempt = 0
         while (true) {
             // Deltas stream to the collector as they arrive; a retried
