@@ -4,7 +4,6 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.penguiniq.ai.data.MockAi
-import com.penguiniq.ai.data.MockAiService
 import com.penguiniq.ai.data.Session
 import com.penguiniq.ai.data.Tool
 import com.penguiniq.ai.data.titlize
@@ -46,12 +45,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val uiState: StateFlow<AppUiState> = _uiState.asStateFlow()
 
     /**
-     * Phase 9 seam: ALL generation flows through this interface. Production default is
-     * `MockAiService()` with exact §7 action 17 timing. A real backend later injects via
-     * a ViewModel factory — do NOT add constructor params now: the default `viewModel()`
-     * factory requires an `(Application)`-only constructor.
+     * Phase 9 seam: ALL generation flows through this interface.
+     * Phase 4: selection is explicit via AiServiceGraph — the mock stays
+     * ONLY as a flagged debug opt-in until Phase 5 wires the real facade.
+     * A real failure never falls back to it (bridges carry typed errors).
      */
-    private val aiService = MockAiService()
+    private val aiService: com.penguiniq.ai.data.AiService =
+        com.penguiniq.ai.net.AiServiceGraph.create(real = null, enableMock = true)
 
     /**
      * Phase 2: the ViewModel never reads raw key storage. All key persistence

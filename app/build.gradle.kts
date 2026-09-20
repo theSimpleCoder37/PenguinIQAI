@@ -2,6 +2,7 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
+    alias(libs.plugins.google.services)
     alias(libs.plugins.ksp)
 }
 
@@ -59,6 +60,10 @@ dependencies {
     implementation(libs.androidx.room.ktx)
     implementation(libs.androidx.security.crypto)
     implementation(libs.kotlinx.serialization.json)
+    // Pinned to the version already on the classpath via Coil (no upgrade).
+    implementation(libs.okhttp)
+    implementation(platform(libs.firebase.bom))
+    implementation(libs.firebase.config)
     ksp(libs.androidx.room.compiler)
     implementation(libs.lottie.compose)
     testImplementation(libs.junit)
