@@ -5,6 +5,8 @@ app/build/
 local.properties
 # Local Firebase artifact (credential gate: never commit).
 app/google-services.json
+# Lab reference files (read-only; never compiled or committed).
+app/*.py
 .idea/
 .fonts-venv/
 .freebuff/

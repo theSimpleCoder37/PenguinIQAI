@@ -5,7 +5,11 @@ import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import javax.net.ssl.SSLException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.coroutineContext
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.MediaType.Companion.toMediaType
@@ -109,6 +113,12 @@ fun failureForTransport(
  * Executes one POST with header auth and manual same-host redirect handling.
  * Throws [BridgedFailure] for HTTP errors and [CancellationException] on
  * cancel (call aborted). Never logs URL, headers, or body.
+ *
+ * Blocking network IO always runs on an IO child awaited cancellably (never
+ * bare withContext around a blocking read): on cancel, await() throws
+ * immediately and the in-flight call is aborted synchronously, so no join
+ * can hang and no socket leaks. The child is total, so fast failures flow
+ * through the catch chain instead of escaping as uncaught worker errors.
  */
 suspend fun postJsonOnce(
     calls: Call.Factory,
@@ -121,42 +131,82 @@ suspend fun postJsonOnce(
     var currentUrl = url
     var redirects = 0
     while (true) {
-        val request = Request.Builder()
-            .url(currentUrl)
-            .header(GEMINI_API_HEADER, apiKey)
-            .post(bodyJson.toRequestBody(JSON_MEDIA_TYPE))
-            .build()
-        val response = executeCall(calls, request)
+        val call = calls.newCall(
+            Request.Builder()
+                .url(currentUrl)
+                .header(GEMINI_API_HEADER, apiKey)
+                .post(bodyJson.toRequestBody(JSON_MEDIA_TYPE))
+                .build(),
+        )
+        val reader = CoroutineScope(coroutineContext).async(Dispatchers.IO) {
+            try {
+                PostHop.fromCall(call, requestId, providerId)
+            } catch (e: Throwable) {
+                PostHop.Threw(e)
+            }
+        }
         try {
-            val status = response.code
-            if (status in 300..399) {
-                if (redirects >= MAX_REDIRECTS) {
-                    throw BridgedFailure(NetworkFailure.MalformedResponse(requestId, providerId = providerId))
+            when (val hop = reader.await()) {
+                is PostHop.Done -> return hop.result
+                is PostHop.Redirect -> {
+                    if (redirects >= MAX_REDIRECTS) {
+                        throw BridgedFailure(NetworkFailure.MalformedResponse(requestId, providerId = providerId))
+                    }
+                    currentUrl = hop.nextUrl
+                    redirects++
                 }
-                val location = response.header("Location")
-                val next = try {
-                    request.url.resolve(location ?: "")
-                } catch (e: Exception) {
-                    null
-                }
-                val sameHost = next != null &&
-                    next.scheme.equals("https", ignoreCase = true) &&
-                    next.host == request.url.host
-                if (!sameHost) {
-                    throw BridgedFailure(NetworkFailure.MalformedResponse(requestId, providerId = providerId))
-                }
-                currentUrl = next.toString()
-                redirects++
-                continue
+                is PostHop.Threw -> throw hop.error
             }
-            if (status !in 200..299) {
-                val headers = mapOf("retry-after" to (response.header("Retry-After") ?: ""))
-                throw BridgedFailure(failureForStatus(status, headers, requestId, providerId))
+        } catch (e: CancellationException) {
+            try {
+                call.cancel()
+            } catch (cancelError: Exception) {
+                // Best-effort; the orphaned read ends on the abort.
             }
-            val bytes = readCapped(response, requestId, providerId)
-            return HttpResult(status, emptyMap(), bytes)
-        } finally {
-            response.close()
+            reader.cancel()
+            throw e
+        }
+    }
+}
+
+private sealed interface PostHop {
+    data class Done(val result: HttpResult) : PostHop
+    data class Redirect(val nextUrl: String) : PostHop
+    data class Threw(val error: Throwable) : PostHop
+
+    companion object {
+        suspend fun fromCall(
+            call: Call,
+            requestId: String?,
+            providerId: String?,
+        ): PostHop {
+            val response = executeCall(call)
+            try {
+                val status = response.code
+                if (status in 300..399) {
+                    val location = response.header("Location")
+                    val next = try {
+                        call.request().url.resolve(location ?: "")
+                    } catch (e: Exception) {
+                        null
+                    }
+                    val sameHost = next != null &&
+                        next.scheme.equals("https", ignoreCase = true) &&
+                        next.host == call.request().url.host
+                    if (!sameHost) {
+                        throw BridgedFailure(NetworkFailure.MalformedResponse(requestId, providerId = providerId))
+                    }
+                    return Redirect(next.toString())
+                }
+                if (status !in 200..299) {
+                    val headers = mapOf("retry-after" to (response.header("Retry-After") ?: ""))
+                    throw BridgedFailure(failureForStatus(status, headers, requestId, providerId))
+                }
+                val bytes = readCapped(response, requestId, providerId)
+                return Done(HttpResult(status, emptyMap(), bytes))
+            } finally {
+                response.close()
+            }
         }
     }
 }
@@ -179,10 +229,15 @@ fun readCapped(response: Response, requestId: String?, providerId: String?): Byt
     return sink.readByteArray()
 }
 
-private suspend fun executeCall(calls: Call.Factory, request: Request): Response =
+private suspend fun executeCall(call: Call): Response =
     suspendCancellableCoroutine { cont ->
-        val call = calls.newCall(request)
-        cont.invokeOnCancellation { call.cancel() }
+        cont.invokeOnCancellation {
+            try {
+                call.cancel()
+            } catch (e: Exception) {
+                // Best-effort abort while suspended for headers.
+            }
+        }
         call.enqueue(object : Callback {
             override fun onFailure(call: Call, e: IOException) {
                 if (cont.isCancelled) {

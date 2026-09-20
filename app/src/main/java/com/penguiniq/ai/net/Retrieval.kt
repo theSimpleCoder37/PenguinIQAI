@@ -43,6 +43,8 @@ data class Citation(
 data class RetrievedUnit(
     val unitId: String,
     val citationId: String,
+    /** Textbook unit title (source-chip display). */
+    val title: String = "",
     val unitType: UnitType,
     val subject: String,
     val chapter: String?,

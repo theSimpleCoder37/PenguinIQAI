@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -20,6 +22,22 @@ android {
         versionName = "1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        // Phase 5: public Supabase config from gitignored local.properties.
+        // Absent values become empty strings; the client then refuses to send
+        // anything (MissingConfig) instead of guessing.
+        val localProps = Properties().apply {
+            val f = rootProject.file("local.properties")
+            if (f.exists()) f.inputStream().use(::load)
+        }
+        buildConfigField(
+            "String", "SUPABASE_URL",
+            "\"" + (localProps.getProperty("SUPABASE_URL", "").trim()) + "\"",
+        )
+        buildConfigField(
+            "String", "SUPABASE_ANON_KEY",
+            "\"" + (localProps.getProperty("SUPABASE_ANON_KEY", "").trim()) + "\"",
+        )
     }
 
     buildTypes {
@@ -35,6 +53,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 
