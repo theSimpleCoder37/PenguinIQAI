@@ -430,6 +430,10 @@ fun ChatScreen(
                                 if (m.text.isNotEmpty()) AiText(
                                     text = m.text,
                                     selectable = !m.pending && m.error == null,
+                                    markdown = true,
+                                    // Only the trailing bubble can stream; settled
+                                    // history always parses immediately.
+                                    streaming = streaming && i == messages.lastIndex,
                                 )
                                 if (m.error != null) AiError(error = m.error, onRetry = onRetry)
                             }
@@ -537,7 +541,12 @@ fun ExerciseScreen(
                 streaming -> PendingWaitingWords(
                     words = com.penguiniq.ai.data.MockAi.waitWordsFor(Tool.EXERCISE, hasImage = false),
                 )
-                exercise.isNotEmpty() -> AiText(text = exercise, selectable = true)
+                exercise.isNotEmpty() -> AiText(
+                    text = exercise,
+                    selectable = true,
+                    markdown = true,
+                    streaming = streaming,
+                )
                 subject == null -> EmptyState(
                     caption = "Ready when you are",
                     text = "Select a subject and chapter, then tap Generate Exercise.",

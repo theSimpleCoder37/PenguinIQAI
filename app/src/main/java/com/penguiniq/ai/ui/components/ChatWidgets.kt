@@ -164,20 +164,33 @@ fun UserBubble(
  * lines matching ^Refer… are primary + bold via buildAnnotatedString.
  * Phase 10: `selectable` wraps the Text in a SelectionContainer (opt-in per
  * call site — settled answers only, never while the caret ticks).
+ * Phase 11: `markdown = true` renders through the in-house MarkdownText
+ * (same tokens); `streaming` throttles re-parses during the caret tick.
+ * Non-markdown path is byte-identical to before.
  */
 @Composable
 fun AiText(
     text: String,
     modifier: Modifier = Modifier,
     selectable: Boolean = false,
+    markdown: Boolean = false,
+    streaming: Boolean = false,
 ) {
     val content: @Composable () -> Unit = {
-        Text(
-            text = annotateReferLines(text, MaterialTheme.colorScheme.primary),
-            style = MaterialTheme.typography.bodyLarge, // --t-ai-body maps to bodyLarge 16/26
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = modifier.fillMaxWidth(),
-        )
+        if (markdown) {
+            com.penguiniq.ai.ui.markdown.MarkdownText(
+                text = text,
+                streaming = streaming,
+                modifier = modifier,
+            )
+        } else {
+            Text(
+                text = annotateReferLines(text, MaterialTheme.colorScheme.primary),
+                style = MaterialTheme.typography.bodyLarge, // --t-ai-body maps to bodyLarge 16/26
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = modifier.fillMaxWidth(),
+            )
+        }
     }
     if (selectable) {
         androidx.compose.foundation.text.selection.SelectionContainer(content = content)
