@@ -20,6 +20,11 @@ import kotlinx.coroutines.flow.channelFlow
  * each). This avoids inventing output markers the asset never defines and
  * matches the single-question composer; the quota cost is N calls instead
  * of 1 and is recorded per request.
+ *
+ * Answer language divergence (documented, Phase 7): the Answer asset's
+ * INPUTS carry no `language` variable (answers are always simple-English),
+ * so answerVariables() sends no language line. Buddy keeps its `language`
+ * input (SIMPLE -> "Simple English", HINGLISH -> "Simple Hinglish").
  */
 
 /** Language strings matching the Buddy asset's language input. */
@@ -114,7 +119,6 @@ fun answerVariables(
     subject: String,
     chapter: Int?,
     marks: Int?,
-    language: String,
     query: String,
     imageDescription: String?,
     units: List<RankedUnit>,
@@ -122,7 +126,6 @@ fun answerVariables(
     appendLine("subject: $subject")
     appendLine("chapter: ${chapter?.toString() ?: "not specified"}")
     appendLine("marks: ${marks?.toString() ?: "not specified"}")
-    appendLine("language: $language")
     if (imageDescription != null) appendLine("user_image_description: $imageDescription")
     appendLine("user_query: ${query.trim()}")
     appendLine("units:")
@@ -222,7 +225,6 @@ class AnswerMaker(
         subject: String,
         classNumber: Int,
         questions: List<AnswerQuestion>,
-        language: String = "Simple English",
         imageDescription: String? = null,
         requestId: String? = null,
     ): Flow<QuestionEvent> = channelFlow {
@@ -230,7 +232,6 @@ class AnswerMaker(
         val system = prompts.promptText(ANSWER_PROMPT_KEY)
             ?: throw IllegalStateException("answer prompt unavailable")
         if (questions.isEmpty()) throw IllegalArgumentException("questions must not be empty")
-        if (language.isBlank()) throw IllegalArgumentException("language must be non-empty")
         for (question in questions) {
             send(QuestionEvent.Started(id, question.questionId))
             val retrieval = try {
@@ -244,7 +245,6 @@ class AnswerMaker(
                 subject = retrieval.subjectCode.let { SUBJECT_NAMES[it] ?: subject },
                 chapter = retrieval.chapter,
                 marks = question.marks,
-                language = language,
                 query = question.text,
                 imageDescription = imageDescription,
                 units = retrieval.units,

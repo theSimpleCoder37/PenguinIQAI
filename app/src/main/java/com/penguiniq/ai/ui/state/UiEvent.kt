@@ -57,4 +57,7 @@ sealed class UiEvent {
 
     // --- splash (§7 action 1) ---
     data object SplashFinished : UiEvent()
+
+    // --- phase 7: Test Connection (SettingsSheet; transient, never persisted) ---
+    data class TestConnection(val fieldValue: String) : UiEvent()
 }

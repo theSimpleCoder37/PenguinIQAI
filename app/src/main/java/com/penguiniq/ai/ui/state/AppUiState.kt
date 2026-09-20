@@ -57,6 +57,9 @@ data class AppUiState(
 
     // --- toast (transient; SnackbarHostState on screen) ---
     val toast: ToastData? = null,
+
+    // --- connection test (transient per-session; never persisted) ---
+    val connectionTest: ConnectionTestState? = null,
 ) {
     /** isSetup() — frontend.md §8: `klass != null && apiKey.trim() != ""` (task 5.9). */
     val isSetup: Boolean
@@ -73,6 +76,13 @@ data class AppUiState(
         return if (s.subject == subject && s.chapter == chapter) s.exercise else ""
     }
 }
+
+/** Phase 7 Test Connection status (transient; never persisted). */
+data class ConnectionTestState(
+    val running: Boolean = false,
+    val message: String? = null,
+    val success: Boolean? = null,
+)
 
 /** Toast payload with optional Undo restore data (§7 action 19). */
 data class ToastData(

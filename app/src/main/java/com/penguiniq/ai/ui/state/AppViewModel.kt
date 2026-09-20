@@ -11,14 +11,32 @@ import com.penguiniq.ai.net.CredentialStore
 import com.penguiniq.ai.net.DEFAULT_PROVIDER_ID
 import com.penguiniq.ai.net.FileConfigDisk
 import com.penguiniq.ai.net.AndroidAssetReader
+import com.penguiniq.ai.net.BridgedFailure
+import com.penguiniq.ai.net.BuddyState
+import com.penguiniq.ai.net.FirebaseRemoteFetcher
+import com.penguiniq.ai.net.GeminiClient
+import com.penguiniq.ai.net.GenerationEvent
+import com.penguiniq.ai.net.GenerationParams
 import com.penguiniq.ai.net.KeyMigrationOutcome
+import com.penguiniq.ai.net.KeyProvider
 import com.penguiniq.ai.net.KeystoreCredentialStore
-import com.penguiniq.ai.net.NoRemoteFetcher
+import com.penguiniq.ai.net.NetworkFailure
+import com.penguiniq.ai.net.PenguinHttp
+import com.penguiniq.ai.net.RealStreamingFacade
 import com.penguiniq.ai.net.RemoteConfigManager
+import com.penguiniq.ai.net.RequestSnapshot
+import com.penguiniq.ai.net.SupabaseClient
 import com.penguiniq.ai.net.appVersionCodeOf
+import com.penguiniq.ai.net.classNumberOf
+import com.penguiniq.ai.net.friendlyMessage
+import com.penguiniq.ai.net.geminiKeyProvider
 import com.penguiniq.ai.net.isValidApiKeyFormat
+import com.penguiniq.ai.net.keyForRequest
 import com.penguiniq.ai.net.migrateLegacyKey
+import com.penguiniq.ai.net.newRequestId
+import com.penguiniq.ai.net.supabaseConfigFromBuild
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -45,13 +63,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val uiState: StateFlow<AppUiState> = _uiState.asStateFlow()
 
     /**
-     * Phase 9 seam: ALL generation flows through this interface.
-     * Phase 4: selection is explicit via AiServiceGraph — the mock stays
-     * ONLY as a flagged debug opt-in until Phase 5 wires the real facade.
-     * A real failure never falls back to it (bridges carry typed errors).
+     * Phase 7 seam: ALL generation flows through the real Gemini+Supabase
+     * facade. No mock lives in the production graph (MockAiService stays for
+     * unit tests only via AiServiceGraph debug opt-in; a real failure never
+     * falls back to it — typed errors surface via BridgedFailure).
      */
-    private val aiService: com.penguiniq.ai.data.AiService =
-        com.penguiniq.ai.net.AiServiceGraph.create(real = null, enableMock = true)
+    private val realFacade: RealStreamingFacade by lazy {
+        RealStreamingFacade(
+            credentialStore = credentialStore,
+            remoteConfig = remoteConfig,
+            supabase = SupabaseClient(config = supabaseConfigFromBuild()),
+        )
+    }
+
+    /** Phase 7: in-memory BuddyState per active Buddy session (Room lands in Phase 10). */
+    private val buddyStates = mutableMapOf<String, BuddyState>()
 
     /**
      * Phase 2: the ViewModel never reads raw key storage. All key persistence
@@ -85,19 +111,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { boot() }
     }
 
-    /** §7 action 1 — Boot: restore persisted; else seed; migrate invalid values. */
+    /** §7 action 1 — Boot: restore persisted; migrate invalid values. */
     private suspend fun boot() {
         val prefs = prefsStore.snapshot()
 
-        // Migration rule (task 5.8): keep setup/prefs/tool/subject-valid/chapter-valid;
-        // reseed sessions with the new corpus when the db is empty (first launch
-        // or a v1→v2-style wipe).
+        // Migration rule (task 5.8): keep setup/prefs/tool/subject-valid/chapter-valid.
+        // Phase 7: first launch shows NO demo sessions — an empty db stays
+        // empty and HistoryScreen renders its "No sessions yet" empty state.
+        // (MockAi.seedSessions stays for unit tests only.)
         val migratedSubject = prefs.subject?.takeIf { it in MockAiSyllabus }
         val migratedChapter = prefs.chapter
             .takeIf { PrefsStore.chapterValid(migratedSubject, it) }
 
         if (repository.isEmpty()) {
-            repository.saveSessions(MockAi.seedSessions())
+            // Phase 7: intentionally no seeding — empty stays empty.
         }
         providerId = prefs.providerId
         // Phase 2: migrate the legacy plaintext key into the Keystore store.
@@ -169,8 +196,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
         // Phase 3: background Remote Config refresh. Non-blocking by
         // construction: boot state was already emitted above, so first render
-        // and the splash timer never wait for this job.
-        viewModelScope.launch { remoteConfig.refresh(NoRemoteFetcher) }
+        // and the splash timer never wait for this job. Phase 7: fetches the
+        // approved console parameter; any failure keeps bundled/cached.
+        viewModelScope.launch { remoteConfig.refresh(FirebaseRemoteFetcher("penguiniq_config_v1")) }
     }
 
     private suspend fun currentSessions(): Map<Tool, List<Session>> =
@@ -334,6 +362,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 _uiState.update { it.copy(splashVisible = false, splashFading = false) }
                 viewModelScope.launch { prefsStore.markSplashSeen() }
             }
+
+            // --- phase 7: Test Connection (transient; never persisted) ---
+            is UiEvent.TestConnection -> testConnection(event.fieldValue)
         }
     }
 
@@ -405,16 +436,95 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private var streamingJob: kotlinx.coroutines.Job? = null
 
+    /** Phase 7 Test Connection: single flight + 3 s cooldown; a failure never deletes the key. */
+    private var connectionTestJob: Job? = null
+    private val connectionTestGate = com.penguiniq.ai.net.ConnectionTestGate()
+
+    private fun testConnection(fieldValue: String) {
+        if (connectionTestJob?.isActive == true) return // single flight: running press ignored
+        if (!connectionTestGate.tryAcquire(System.currentTimeMillis(), running = false)) return // cooldown
+        _uiState.update {
+            it.copy(connectionTest = ConnectionTestState(running = true, message = "Testing…", success = null))
+        }
+        connectionTestJob?.cancel()
+        connectionTestJob = viewModelScope.launch {
+            try {
+                val override = fieldValue.trim()
+                // Field value (latest keystroke) wins; else the stored key.
+                val keyProvider = KeyProvider {
+                    if (override.isNotEmpty()) override else credentialStore.keyForRequest(providerId)
+                }
+                val cfg = remoteConfig.current.providerConfigs()[providerId]
+                if (cfg == null) {
+                    _uiState.update {
+                        it.copy(
+                            connectionTest = ConnectionTestState(
+                                running = false,
+                                message = "This feature isn't available with your current setup.",
+                                success = false,
+                            ),
+                        )
+                    }
+                    return@launch
+                }
+                val client = GeminiClient(
+                    calls = PenguinHttp.client,
+                    keyProvider = keyProvider,
+                    baseUrl = cfg.baseUrl,
+                    model = cfg.generationModelId,
+                    providerId = providerId,
+                )
+                // (a) embedding must be 768-dim non-zero; (b) one tiny generation.
+                client.embedQuery("ping", newRequestId())
+                client.generateText(
+                    "Say OK",
+                    newRequestId(),
+                    systemInstruction = null,
+                    params = GenerationParams(maxOutputTokens = 10),
+                )
+                _uiState.update {
+                    it.copy(
+                        connectionTest = ConnectionTestState(
+                            running = false,
+                            message = "✓ Connection successful — you're good to go.",
+                            success = true,
+                        ),
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: BridgedFailure) {
+                val msg = com.penguiniq.ai.net.connectionTestMessage(e.failure)
+                _uiState.update {
+                    it.copy(connectionTest = ConnectionTestState(running = false, message = msg, success = false))
+                }
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        connectionTest = ConnectionTestState(
+                            running = false,
+                            message = "Google's server didn't respond. Try again in a bit.",
+                            success = false,
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
     /**
-     * §7 action 17 — stream via the [aiService] seam (Phase 9). Timing (TTFT 1200 ms,
-     * 1–2 chars / 15–25 ms) now lives in `MockAiService`; this function only patches
-     * chunks into state. Job cancellation (New Chat / tool switch / delete) throws
-     * out of `collect`, so the partial text already patched is kept — today's rule,
-     * unchanged — and callers reset `streaming` themselves.
+     * §7 action 17 — stream via the real facade (Phase 7). Timing (TTFT,
+     * ticks) now lives in the network path; this function only patches
+     * chunks into state. Job cancellation (New Chat / tool switch / delete)
+     * throws out of `collect`, so the partial text already patched is kept —
+     * today's rule, unchanged — and callers reset `streaming` themselves.
+     * The patch is activeId-bound: a stale stream never writes into a newly
+     * selected session.
      */
     private suspend fun streamReply(tool: Tool, question: String) {
         val s = _uiState.value
         val subject = s.subject ?: ""
+        val sessionId = s.activeId[tool]
 
         // Swap pending → text node with the first chunk + caret.
         fun patch(aiText: String, caret: Boolean) {
@@ -432,20 +542,64 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
 
+        // Phase 7 double-guard: Class 12 (or unset klass) never hits network.
+        if (classNumberOf(s.klass) == null) {
+            markError(tool, friendlyMessage(NetworkFailure.Validation(null, "class not available")) ?: "Something went wrong. Please try again.")
+            return
+        }
+        // Phase 7: swap this session's BuddyState into the facade's working
+        // copy (TODO Phase 10: streaming + Room persistence).
+        if (tool == Tool.BUDDY && sessionId != null) {
+            realFacade.setBuddyState(buddyStates.getOrPut(sessionId) { BuddyState() })
+        }
+        val snapshot = RequestSnapshot(
+            requestId = newRequestId(),
+            tool = tool,
+            query = question,
+            subject = subject,
+            chapter = s.chapter,
+            buddyMode = s.buddyMode,
+            attachment = null,
+            conversation = emptyList(),
+            providerId = providerId,
+            configVersion = remoteConfig.current.payload.configVersion,
+            createdAtMs = System.currentTimeMillis(),
+        )
+
         try {
             var full = ""
-            aiService.streamAnswer(tool, question, subject, s.chapter, s.buddyMode)
-                .collect { chunk ->
-                    full += chunk
-                    patch(full + "▎", caret = true)
+            realFacade.streamAnswer(snapshot).collect { event ->
+                when (event) {
+                    is GenerationEvent.Started -> Unit
+                    is GenerationEvent.Delta -> {
+                        full += event.delta
+                        patch(full + "▎", caret = true)
+                    }
+                    is GenerationEvent.Completed -> {
+                        // Bridged Buddy path emits no deltas — full text arrives here.
+                        if (full.isEmpty()) full = event.result.text
+                    }
+                    is GenerationEvent.Failed -> throw BridgedFailure(event.failure)
+                    is GenerationEvent.Cancelled ->
+                        throw CancellationException("cancelled: ${event.requestId}")
                 }
+            }
             // Completion: drop caret, streaming=false, save.
+            if (tool == Tool.BUDDY && sessionId != null) {
+                buddyStates[sessionId] = realFacade.buddyState
+            }
             patch(full, caret = false)
             persistSessions()
         } catch (e: CancellationException) {
             throw e // coroutines 1.9: cancellation must propagate — partial stays, callers clean up
+        } catch (e: BridgedFailure) {
+            // Cancelled is silent (user cancelled); every other typed failure
+            // becomes one short student-friendly message — never raw output.
+            val msg = friendlyMessage(e.failure)
+            if (msg == null) _uiState.update { it.copy(streaming = false) }
+            else markError(tool, msg)
         } catch (e: Exception) {
-            markError(tool, e.message ?: "Something went wrong")
+            markError(tool, friendlyMessage(NetworkFailure.Unknown(null)) ?: "Something went wrong. Please try again.")
         }
     }
 
@@ -516,6 +670,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         // chapter MANDATORY hai (§1: no whole-subject pseudo-item), chat se alag.
         if (s.streaming || s.subject == null || s.chapter == null) return
         if (s.tool != Tool.EXERCISE) return
+        // Phase 7 double-guard: Class 12 never hits network (toast, no session).
+        if (classNumberOf(s.klass) == null) {
+            _uiState.update {
+                it.copy(
+                    toast = ToastData(
+                        text = friendlyMessage(NetworkFailure.Validation(null, "class not available"))
+                            ?: "Something went wrong. Please try again.",
+                        undoPayload = null,
+                    ),
+                )
+            }
+            return
+        }
         val subject = s.subject!!
         val chapter = s.chapter!!
 
@@ -548,26 +715,70 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         streamingJob?.cancel()
         streamingJob = viewModelScope.launch {
             try {
-                // Phase 9: exercise flows through the same seam (ONE chunk after TTFT).
-                aiService.streamExercise(subject, chapter).collect { chunk ->
-                    _uiState.update {
-                        val list = (it.sessions[Tool.EXERCISE] ?: emptyList()).map { sess ->
-                            if (sess.id == session.id) sess.copy(exercise = chunk) else sess
+                // Phase 7: exercise flows through the real facade (ONE chunk).
+                val snapshot = RequestSnapshot(
+                    requestId = newRequestId(),
+                    tool = Tool.EXERCISE,
+                    query = "",
+                    subject = subject,
+                    chapter = chapter,
+                    buddyMode = _uiState.value.buddyMode,
+                    attachment = null,
+                    conversation = emptyList(),
+                    providerId = providerId,
+                    configVersion = remoteConfig.current.payload.configVersion,
+                    createdAtMs = System.currentTimeMillis(),
+                )
+                realFacade.streamExercise(snapshot).collect { event ->
+                    when (event) {
+                        is GenerationEvent.Started -> Unit
+                        is GenerationEvent.Delta -> {
+                            val delta = event.delta
+                            _uiState.update {
+                                val list = (it.sessions[Tool.EXERCISE] ?: emptyList()).map { sess ->
+                                    if (sess.id == session.id) sess.copy(exercise = (sess.exercise + delta)) else sess
+                                }
+                                it.copy(sessions = it.sessions + (Tool.EXERCISE to list))
+                            }
                         }
-                        it.copy(sessions = it.sessions + (Tool.EXERCISE to list))
+                        is GenerationEvent.Completed -> {
+                            _uiState.update {
+                                val list = (it.sessions[Tool.EXERCISE] ?: emptyList()).map { sess ->
+                                    if (sess.id == session.id) sess.copy(exercise = event.result.text) else sess
+                                }
+                                it.copy(sessions = it.sessions + (Tool.EXERCISE to list))
+                            }
+                        }
+                        is GenerationEvent.Failed -> throw BridgedFailure(event.failure)
+                        is GenerationEvent.Cancelled ->
+                            throw CancellationException("cancelled: ${event.requestId}")
                     }
                 }
                 _uiState.update { it.copy(streaming = false) }
                 persistSessions()
             } catch (e: CancellationException) {
                 throw e // cancel path: partial exercise text stays, finally unsticks streaming
+            } catch (e: BridgedFailure) {
+                // Exercise has no message list: student-friendly toast (message
+                // only, no new UI). Cancelled stays silent.
+                val msg = friendlyMessage(e.failure)
+                _uiState.update {
+                    it.copy(
+                        streaming = false,
+                        toast = if (msg == null) null else ToastData(text = msg, undoPayload = null),
+                    )
+                }
             } catch (e: Exception) {
                 // Exercise has no message list, so no inline error UI in this phase:
                 // reuse the AttachFailed toast pattern (message only, no new UI).
                 _uiState.update {
                     it.copy(
                         streaming = false,
-                        toast = ToastData(text = "Couldn't generate that exercise", undoPayload = null),
+                        toast = ToastData(
+                            text = friendlyMessage(NetworkFailure.Unknown(null))
+                                ?: "Something went wrong. Please try again.",
+                            undoPayload = null,
+                        ),
                     )
                 }
             } finally {

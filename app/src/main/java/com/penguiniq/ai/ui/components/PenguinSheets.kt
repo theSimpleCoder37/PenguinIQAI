@@ -175,6 +175,8 @@ fun SettingsSheet(
     onDismissClassMenu: () -> Unit, // P1: dismiss = explicit close (toggle re-open bug)
     classMenuOpen: Boolean,
     modifier: Modifier = Modifier,
+    connectionTest: com.penguiniq.ai.ui.state.ConnectionTestState? = null,
+    onTestConnection: () -> Unit = {},
 ) {
     var focused by remember { mutableStateOf(false) }
     val focusRequester = remember { FocusRequester() }
@@ -275,6 +277,30 @@ fun SettingsSheet(
                         onClick = onToggleEye,
                     )
                 }
+            }
+            // Phase 7: Test Connection — secondary button exactly below the key
+            // field (existing outline style + tokens; no new design). Disabled
+            // while the field is blank or a test is already running.
+            val testing = connectionTest?.running == true
+            PenguinOutlineButton(
+                text = if (testing) "Testing…" else "Test Connection",
+                onClick = onTestConnection,
+                enabled = apiKey.isNotBlank() && !testing,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("test_connection_button"),
+            )
+            connectionTest?.message?.let { status ->
+                Text(
+                    text = status,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = when (connectionTest.success) {
+                        true -> MaterialTheme.colorScheme.primary
+                        false -> MaterialTheme.colorScheme.error
+                        null -> MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    modifier = Modifier.testTag("test_connection_status"),
+                )
             }
         }
 
