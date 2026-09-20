@@ -14,12 +14,16 @@ import kotlinx.coroutines.flow.channelFlow
  * interpolated, or rewritten; no output markers are invented (the lab's
  * [ANSWER Qn] batch markers are deliberately not used — see below).
  *
- * Answer batching divergence (documented): the lab batches N questions into
- * one generation call with shared context. Android sends one sequential
- * generation call per question (order preserved, independent retrieval
- * each). This avoids inventing output markers the asset never defines and
- * matches the single-question composer; the quota cost is N calls instead
- * of 1 and is recorded per request.
+ * Answer batching (documented, Phase 8): the lab batches N questions into
+ * one generation call with shared context, and Android now matches it:
+ * per-question INDEPENDENT retrieval (order preserved, failures isolated,
+ * duplicate texts share one retrieval within the request), then exactly ONE
+ * combined streaming generation over a shared unit registry (S1..Sn with
+ * per-question allowed-source lists). N=1 collapses byte-identically onto
+ * the legacy single-question variable block (golden-pinned). No output
+ * markers are invented: the asset's own §22 shape
+ * (`**Question:** … **Answer:** …` repeated) carries the structure, and the
+ * app appends only a fixed source-failure note (never model text).
  *
  * Answer language divergence (documented, Phase 7): the Answer asset's
  * INPUTS carry no `language` variable (answers are always simple-English),
@@ -40,6 +44,15 @@ const val EXERCISE_PROMPT_KEY = PROMPT_EXERCISE_KEY
 const val BUDDY_ANCHOR_THRESHOLD = 0.60
 const val BUDDY_MAX_HISTORY_TURNS = 6
 const val BUDDY_MAX_HISTORY_CHARS_PER_TURN = 1200
+
+/**
+ * Shared-unit budget for one combined Answer generation. The provider
+ * context (`maximumContext`) is far larger; this cap is purely
+ * quota/latency discipline. Each question keeps its top-3 units guaranteed;
+ * the rest fill by global score order until the cap.
+ */
+const val MAX_COMBINED_UNIT_CHARS = 24_000
+const val GUARANTEED_UNITS_PER_QUESTION = 3
 
 /** Resolves exact prompt text by asset key. Production wires RemoteConfigState. */
 fun interface PromptProvider {
@@ -135,6 +148,59 @@ fun answerVariables(
         append(units.mapIndexed { index, unit -> answerUnitBlock("S${index + 1}", unit) }.joinToString("\n\n"))
     }
 }
+
+/**
+ * Builds the combined Answer variable block for N >= 1 parsed questions over
+ * a shared unit registry. N == 1 delegates to [answerVariables] so the
+ * single-question block stays byte-identical (golden-pinned). Labels and
+ * per-question allowed lists use the registry's S-labels; a question with no
+ * units gets `QN: none` (its model-side asset rule then applies).
+ */
+fun combinedAnswerVariables(
+    subject: String,
+    chapter: Int?,
+    imageDescription: String?,
+    questions: List<String>,
+    units: List<RankedUnit>,
+    allowed: List<List<String>>,
+): String {
+    require(questions.isNotEmpty()) { "questions must not be empty" }
+    require(allowed.size == questions.size) { "allowed lists must match questions" }
+    if (questions.size == 1) {
+        return answerVariables(
+            subject = subject,
+            chapter = chapter,
+            marks = null,
+            query = questions[0],
+            imageDescription = imageDescription,
+            units = units,
+        )
+    }
+    return buildString {
+        appendLine("subject: $subject")
+        appendLine("chapter: ${chapter?.toString() ?: "not specified"}")
+        if (imageDescription != null) appendLine("user_image_description: $imageDescription")
+        appendLine("user_query:")
+        questions.forEachIndexed { index, text -> appendLine("${index + 1}. ${text.trim()}") }
+        appendLine("questions: ${questions.size}")
+        appendLine("allowed_sources:")
+        allowed.forEachIndexed { index, labels ->
+            appendLine("Q${index + 1}: ${if (labels.isEmpty()) "none" else labels.joinToString(", ")}")
+        }
+        appendLine("units:")
+        if (units.isEmpty()) {
+            append("[NO_SOURCE_CONTEXT]")
+        } else {
+            append(units.mapIndexed { index, unit -> answerUnitBlock("S${index + 1}", unit) }.joinToString("\n\n"))
+        }
+    }
+}
+
+/** Appended after the model output when some questions lost retrieval. */
+fun retrievalFailureNote(failedPositions: List<Int>): String =
+    failedPositions.sorted().joinToString("\n") { position ->
+        "⚠ Couldn't load textbook sources for question $position. Tap Retry to try again."
+    }
 
 /** Builds the separate Buddy variable block. */
 fun buddyVariables(
@@ -289,6 +355,154 @@ class AnswerMaker(
         }
     }
 
+    /**
+     * Phase 8 combined flow: per-question independent retrieval (order
+     * preserved, sequential and quota-friendly), duplicate texts sharing one
+     * retrieval within this request, failures isolated per question — then
+     * exactly ONE streaming generation over the shared S1..Sn registry.
+     * Failed-retrieval questions are excluded from generation; their fixed
+     * app note is appended to [CombinedAnswer.displayText] (never model
+     * text). All retrievals failing ends the whole request as Failed with
+     * the first failure. Cancellation propagates.
+     */
+    fun streamCombined(
+        subject: String,
+        classNumber: Int,
+        questions: List<ParsedQuestion>,
+        chapter: Int? = null,
+        imageDescription: String? = null,
+        parseNotes: List<ParseNote> = emptyList(),
+        requestId: String? = null,
+    ): Flow<CombinedEvent> = channelFlow {
+        val id = requestId ?: newRequestId()
+        val system = prompts.promptText(ANSWER_PROMPT_KEY)
+            ?: throw IllegalStateException("answer prompt unavailable")
+        if (questions.isEmpty()) throw IllegalArgumentException("questions must not be empty")
+        if (chapter != null && chapter <= 0) throw IllegalArgumentException("chapter must be positive")
+
+        // 1. Per-question retrieval (sequential; duplicates share one call).
+        val retrievals = arrayOfNulls<EngineRetrieval>(questions.size)
+        val cache = mutableMapOf<String, EngineRetrieval>()
+        val failedPositions = mutableListOf<Int>() // 1-based input positions
+        var firstFailure: NetworkFailure? = null
+        var canonicalSubject = subject
+        for ((index, question) in questions.withIndex()) {
+            val key = normalizedKey(question.text)
+            val cached = cache[key]
+            if (cached != null) {
+                retrievals[index] = cached
+                continue
+            }
+            try {
+                val result = retrieval.retrieve(question.text, subject, chapter, classNumber, "$id:q$index")
+                retrievals[index] = result
+                cache[key] = result
+                canonicalSubject = SUBJECT_NAMES[result.subjectCode] ?: subject
+            } catch (e: BridgedFailure) {
+                failedPositions.add(index + 1)
+                if (firstFailure == null) firstFailure = e.failure
+            }
+        }
+        if (retrievals.all { it == null }) {
+            send(CombinedEvent.Failed(id, firstFailure ?: NetworkFailure.EmptyGeneration(id)))
+            return@channelFlow
+        }
+
+        // 2. Shared registry: unitId dedupe, first-seen order, S1..Sn.
+        // Context trim: top-3 per question guaranteed, rest by global score.
+        val perQuestion = retrievals.map { it?.units ?: emptyList() }
+        val guaranteed = LinkedHashSet<String>()
+        val guaranteedUnits = mutableListOf<RankedUnit>()
+        for (units in perQuestion) {
+            for (unit in units.take(GUARANTEED_UNITS_PER_QUESTION)) {
+                if (guaranteed.add(unit.unit.unitId)) guaranteedUnits.add(unit)
+            }
+        }
+        val pool = perQuestion.flatten()
+            .filter { it.unit.unitId !in guaranteed }
+            .distinctBy { it.unit.unitId }
+            .sortedByDescending { it.score }
+        var usedChars = guaranteedUnits.sumOf { it.unit.text.length }
+        val kept = guaranteedUnits.toMutableList()
+        val keptIds = guaranteed.toMutableSet()
+        for (unit in pool) {
+            if (usedChars + unit.unit.text.length > MAX_COMBINED_UNIT_CHARS) break
+            if (keptIds.add(unit.unit.unitId)) {
+                kept.add(unit)
+                usedChars += unit.unit.text.length
+            }
+        }
+        val totalUnique = perQuestion.flatten().distinctBy { it.unit.unitId }.size
+        val trimmed = totalUnique - kept.size
+        val labels = kept.mapIndexed { index, unit -> unit.unit.unitId to "S${index + 1}" }.toMap()
+        val allowed = perQuestion.map { units ->
+            units.mapNotNull { labels[it.unit.unitId] }.distinct()
+        }
+        val citations = kept.map { unit ->
+            unit.toCitation().copy(citationId = labels[unit.unit.unitId] ?: unit.unit.citationId)
+        }
+        val engineNotes = if (trimmed > 0) listOf<ParseNote>(ParseNote.Truncated) else emptyList()
+        send(CombinedEvent.Started(id, parseNotes + engineNotes))
+
+        // 3. Exactly one streaming generation.
+        val includedTexts = questions.filterIndexed { index, _ -> retrievals[index] != null }.map { it.text }
+        val variables = combinedAnswerVariables(
+            subject = canonicalSubject,
+            chapter = chapter,
+            imageDescription = imageDescription,
+            questions = includedTexts,
+            units = kept,
+            allowed = allowed.filterIndexed { index, _ -> retrievals[index] != null },
+        )
+        val full = StringBuilder()
+        var sawTerminal = false
+        try {
+            generator.streamText(variables, "$id:gen", system, params).collect { event ->
+                when (event) {
+                    is GenerationEvent.Delta -> {
+                        full.append(event.delta)
+                        send(CombinedEvent.Delta(id, event.delta))
+                    }
+                    is GenerationEvent.Completed -> {
+                        sawTerminal = true
+                        val raw = event.result.text
+                        val display = if (failedPositions.isEmpty()) raw
+                        else "$raw\n\n${retrievalFailureNote(failedPositions)}"
+                        send(
+                            CombinedEvent.Completed(
+                                id,
+                                CombinedAnswer(
+                                    rawText = raw,
+                                    displayText = display,
+                                    citations = citations,
+                                    hasSourcesSection = hasSourcesSection(raw),
+                                    failedPositions = failedPositions.toList(),
+                                    topScore = retrievals.filterNotNull().maxOfOrNull { it.topScore } ?: 0.0,
+                                ),
+                            ),
+                        )
+                    }
+                    is GenerationEvent.Failed -> {
+                        sawTerminal = true
+                        send(CombinedEvent.Failed(id, event.failure))
+                    }
+                    is GenerationEvent.Cancelled -> {
+                        sawTerminal = true
+                        send(CombinedEvent.Cancelled(id))
+                        throw CancellationException("cancelled: $id")
+                    }
+                    is GenerationEvent.Started -> Unit
+                }
+            }
+        } catch (e: CancellationException) {
+            if (!sawTerminal) send(CombinedEvent.Cancelled(id))
+            throw e
+        }
+        if (!sawTerminal) {
+            send(CombinedEvent.Failed(id, NetworkFailure.EmptyGeneration(id)))
+        }
+    }
+
     sealed interface QuestionEvent {
         val requestId: String
         val questionId: String
@@ -297,6 +511,27 @@ class AnswerMaker(
         data class Completed(override val requestId: String, override val questionId: String, val answer: AnsweredQuestion) : QuestionEvent
         data class Failed(override val requestId: String, override val questionId: String, val failure: NetworkFailure) : QuestionEvent
         data class Cancelled(override val requestId: String, override val questionId: String) : QuestionEvent
+    }
+
+    /** One combined multi-question answer: raw model output retained. */
+    data class CombinedAnswer(
+        val rawText: String,
+        /** Model output + fixed app note for failed-retrieval questions. */
+        val displayText: String,
+        val citations: List<SourceCitation>,
+        val hasSourcesSection: Boolean,
+        /** 1-based input positions excluded from generation. */
+        val failedPositions: List<Int>,
+        val topScore: Double,
+    )
+
+    sealed interface CombinedEvent {
+        val requestId: String
+        data class Started(override val requestId: String, val notes: List<ParseNote>) : CombinedEvent
+        data class Delta(override val requestId: String, val delta: String) : CombinedEvent
+        data class Completed(override val requestId: String, val answer: CombinedAnswer) : CombinedEvent
+        data class Failed(override val requestId: String, val failure: NetworkFailure) : CombinedEvent
+        data class Cancelled(override val requestId: String) : CombinedEvent
     }
 }
 

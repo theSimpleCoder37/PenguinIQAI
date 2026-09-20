@@ -399,8 +399,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
         val text = s.draft
         val image = s.attached
+        // Phase 8: session title comes from the FIRST parsed question so a
+        // multi-question message still gets a readable title. Blank drafts
+        // (image-only) keep the exact previous behavior.
+        val titleText = if (text.isNotBlank()) {
+            com.penguiniq.ai.net.parseQuestions(text).questions.firstOrNull()?.text ?: text
+        } else text
         _uiState.update {
-            val (sessions, activeId, title) = ensureSession(it, tool, titlize(text))
+            val (sessions, activeId, title) = ensureSession(it, tool, titlize(titleText))
             val userMsg = com.penguiniq.ai.data.Message(
                 role = com.penguiniq.ai.data.MessageRole.USER,
                 text = text,
@@ -590,6 +596,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
             patch(full, caret = false)
             persistSessions()
+            // Phase 8: question-count cap → one small toast (no new UI).
+            if (tool == Tool.ANSWER) {
+                realFacade.lastAnswerNotes
+                    .filterIsInstance<com.penguiniq.ai.net.ParseNote.LimitApplied>()
+                    .firstOrNull()?.let { limited ->
+                        _uiState.update {
+                            it.copy(
+                                toast = ToastData(
+                                    text = "Only the first ${limited.cap} questions were sent.",
+                                    undoPayload = null,
+                                ),
+                            )
+                        }
+                    }
+            }
         } catch (e: CancellationException) {
             throw e // coroutines 1.9: cancellation must propagate — partial stays, callers clean up
         } catch (e: BridgedFailure) {

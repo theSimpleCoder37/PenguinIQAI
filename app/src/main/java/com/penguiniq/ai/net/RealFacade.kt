@@ -36,6 +36,14 @@ class RealStreamingFacade(
     var buddyState: BuddyState = BuddyState()
         private set
 
+    /**
+     * Phase 8: notes from the last Answer request (parse caps + context
+     * trim). Set synchronously during streamAnswer collection; the ViewModel
+     * reads it after collect to toast e.g. the 10-question limit.
+     */
+    var lastAnswerNotes: List<ParseNote> = emptyList()
+        private set
+
     fun setBuddyState(state: BuddyState) {
         buddyState = state
     }
@@ -91,44 +99,55 @@ class RealStreamingFacade(
                         requestId = id,
                     )
                     if (validation != null) throw BridgedFailure(validation)
-                    val maker = AnswerMaker(retrieval, gemini, promptProvider)
-                    val question = try {
-                        maker.normalizeQuestion(snapshot.query, 0, chapter = chapterNum)
-                    } catch (e: IllegalArgumentException) {
+                    // Phase 8: deterministic parse (caps applied) → per-question
+                    // retrieval → ONE combined streaming generation.
+                    val parsed = parseQuestions(snapshot.query)
+                    if (parsed.questions.isEmpty()) {
                         throw BridgedFailure(NetworkFailure.Validation(id, "empty question with no image"))
                     }
+                    lastAnswerNotes = parsed.notes
+                    val maker = AnswerMaker(retrieval, gemini, promptProvider)
                     var sawTerminal = false
                     try {
-                        maker.streamAnswers(snapshot.subject, 11, listOf(question), requestId = id)
-                            .collect { event ->
-                                when (event) {
-                                    is AnswerMaker.QuestionEvent.Started -> Unit
-                                    is AnswerMaker.QuestionEvent.Delta ->
-                                        emit(GenerationEvent.Delta(id, event.delta))
-                                    is AnswerMaker.QuestionEvent.Completed -> {
-                                        sawTerminal = true
-                                        val result = GenerationResult(
-                                            requestId = id,
-                                            text = event.answer.rawAnswer,
-                                            citations = event.answer.citations.map { it.toCitation() },
-                                            providerId = providerId,
-                                            responseBytes = event.answer.rawAnswer.length.toLong(),
-                                        )
-                                        val empty = requireNonEmpty(result)
-                                        if (empty != null) emit(GenerationEvent.Failed(id, empty))
-                                        else emit(GenerationEvent.Completed(id, result))
-                                    }
-                                    is AnswerMaker.QuestionEvent.Failed -> {
-                                        sawTerminal = true
-                                        emit(GenerationEvent.Failed(id, event.failure))
-                                    }
-                                    is AnswerMaker.QuestionEvent.Cancelled -> {
-                                        sawTerminal = true
-                                        emit(GenerationEvent.Cancelled(id))
-                                        throw CancellationException("cancelled: $id")
-                                    }
+                        maker.streamCombined(
+                            subject = snapshot.subject,
+                            classNumber = 11,
+                            questions = parsed.questions,
+                            chapter = chapterNum,
+                            imageDescription = null,
+                            parseNotes = parsed.notes,
+                            requestId = id,
+                        ).collect { event ->
+                            when (event) {
+                                is AnswerMaker.CombinedEvent.Started -> {
+                                    lastAnswerNotes = event.notes
+                                }
+                                is AnswerMaker.CombinedEvent.Delta ->
+                                    emit(GenerationEvent.Delta(id, event.delta))
+                                is AnswerMaker.CombinedEvent.Completed -> {
+                                    sawTerminal = true
+                                    val result = GenerationResult(
+                                        requestId = id,
+                                        text = event.answer.displayText,
+                                        citations = event.answer.citations.map { it.toCitation() },
+                                        providerId = providerId,
+                                        responseBytes = event.answer.displayText.length.toLong(),
+                                    )
+                                    val empty = requireNonEmpty(result)
+                                    if (empty != null) emit(GenerationEvent.Failed(id, empty))
+                                    else emit(GenerationEvent.Completed(id, result))
+                                }
+                                is AnswerMaker.CombinedEvent.Failed -> {
+                                    sawTerminal = true
+                                    emit(GenerationEvent.Failed(id, event.failure))
+                                }
+                                is AnswerMaker.CombinedEvent.Cancelled -> {
+                                    sawTerminal = true
+                                    emit(GenerationEvent.Cancelled(id))
+                                    throw CancellationException("cancelled: $id")
                                 }
                             }
+                        }
                     } catch (e: CancellationException) {
                         if (!sawTerminal) emit(GenerationEvent.Cancelled(id))
                         throw e
@@ -137,6 +156,10 @@ class RealStreamingFacade(
                     } catch (e: IllegalStateException) {
                         if (!sawTerminal) {
                             emit(GenerationEvent.Failed(id, NetworkFailure.RemoteConfigInvalid(id, "missing prompt")))
+                        }
+                    } catch (e: IllegalArgumentException) {
+                        if (!sawTerminal) {
+                            emit(GenerationEvent.Failed(id, NetworkFailure.Validation(id, e.message ?: "invalid request")))
                         }
                     }
                     if (!sawTerminal) {
