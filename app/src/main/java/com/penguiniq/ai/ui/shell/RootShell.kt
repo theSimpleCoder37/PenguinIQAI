@@ -102,7 +102,8 @@ fun RootShell(
 
     // F8: hardware/gesture Back closes the top-most overlay instead of navigating.
     val anyOverlayOpen = uiState.drawerOpen || uiState.settingsOpen ||
-        uiState.infoSheet != null || uiState.picker != null || uiState.dropdown != null
+        uiState.infoSheet != null || uiState.picker != null || uiState.dropdown != null ||
+        uiState.pendingDelete != null
     BackHandler(enabled = anyOverlayOpen) {
         viewModel.onEvent(UiEvent.ScrimTap)
     }
@@ -195,6 +196,16 @@ fun RootShell(
 
                 uiState.infoSheet?.let { kind ->
                     InfoSheet(kind = kind, onDismiss = { viewModel.onEvent(UiEvent.ScrimTap) })
+                }
+
+                // Phase 10: delete confirmation dialog (History swipe first
+                // opens this; the row snaps back meanwhile). M3 AlertDialog
+                // renders in its own window like the sheets above.
+                if (uiState.pendingDelete != null) {
+                    com.penguiniq.ai.ui.components.DeleteSessionDialog(
+                        onCancel = { viewModel.onEvent(UiEvent.CancelDelete) },
+                        onConfirm = { viewModel.onEvent(UiEvent.ConfirmDelete) },
+                    )
                 }
 
                 // z 70 — toast host

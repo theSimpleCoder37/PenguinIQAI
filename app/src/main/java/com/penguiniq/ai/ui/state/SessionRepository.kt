@@ -10,6 +10,8 @@ import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import com.penguiniq.ai.data.AttachImage
 import com.penguiniq.ai.data.Message
 import com.penguiniq.ai.data.MessageRole
@@ -32,6 +34,8 @@ data class SessionEntity(
     val subject: String,
     val chapter: String?,      // null = All chapters
     val exercise: String,
+    /** Phase 10: Buddy topic snapshot JSON (nullable; history rebuilds from messages). */
+    val buddyState: String? = null,
 )
 
 @Entity(tableName = "messages", primaryKeys = ["sessionId", "idx"])
@@ -74,7 +78,19 @@ interface SessionDao {
     suspend fun count(): Int
 }
 
-@Database(entities = [SessionEntity::class, MessageEntity::class], version = 1, exportSchema = false)
+/**
+ * Phase 10 migration (NON-destructive): adds the nullable Buddy snapshot
+ * column. Existing rows read back with buddyState = null (fresh topic
+ * memory; history still rebuilds from messages). Never use
+ * fallbackToDestructiveMigration — it would wipe history.
+ */
+val MIGRATION_1_2: Migration = object : Migration(1, 2) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE sessions ADD COLUMN buddyState TEXT")
+    }
+}
+
+@Database(entities = [SessionEntity::class, MessageEntity::class], version = 2, exportSchema = true)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun sessionDao(): SessionDao
 
@@ -87,9 +103,54 @@ abstract class AppDatabase : RoomDatabase() {
                     context.applicationContext,
                     AppDatabase::class.java,
                     "penguiniq.db",
-                ).build().also { instance = it }
+                ).addMigrations(MIGRATION_1_2).build().also { instance = it }
             }
     }
+}
+
+/** Maps one session row + its messages (pure; JVM-testable). Guards corrupt rows. */
+internal fun mapSession(row: SessionEntity, msgs: List<MessageEntity>): Session? {
+    val tool = Tool.fromId(row.tool) ?: return null // unknown tool: skip row
+    val ordered = msgs.sortedBy { it.idx }.map { m ->
+        Message(
+            role = if (m.role == "user") MessageRole.USER else MessageRole.AI,
+            text = m.text,
+            image = if (m.imageUri != null) AttachImage(m.imageName ?: "", m.imageUri) else null,
+        )
+    }
+    return Session(
+        id = row.id,
+        tool = tool,
+        title = row.title.ifBlank { "Chat" },
+        ts = if (row.ts > 0) row.ts else System.currentTimeMillis(),
+        subject = row.subject,
+        chapter = row.chapter,
+        messages = ordered,
+        exercise = row.exercise,
+        buddyStateJson = row.buddyState,
+    )
+}
+
+/** Session → row (pure; JVM-testable). */
+internal fun Session.toEntity(): SessionEntity = SessionEntity(
+    id = id,
+    tool = tool.id,
+    title = title,
+    ts = ts,
+    subject = subject,
+    chapter = chapter,
+    exercise = exercise,
+    buddyState = buddyStateJson,
+)
+
+/** Joins rows into tool-grouped sessions; orphan messages (no session row) drop silently. */
+internal fun combineSessions(
+    sessionRows: List<SessionEntity>,
+    messageRows: List<MessageEntity>,
+): Map<Tool, List<Session>> {
+    val bySession = messageRows.groupBy { it.sessionId }
+    return sessionRows.mapNotNull { s -> mapSession(s, bySession[s.id] ?: emptyList()) }
+        .groupBy { it.tool }
 }
 
 class SessionRepository(private val db: AppDatabase) {
@@ -99,33 +160,11 @@ class SessionRepository(private val db: AppDatabase) {
     /** Live view of all sessions with their messages, grouped by tool. */
     fun sessionsByTool(): Flow<Map<Tool, List<Session>>> =
         kotlinx.coroutines.flow.combine(dao.sessions(), dao.messages()) { sessionRows, messageRows ->
-            val bySession = messageRows.groupBy { it.sessionId }
-            sessionRows.mapNotNull { s ->
-                val tool = Tool.fromId(s.tool) ?: return@mapNotNull null
-                val msgs = (bySession[s.id] ?: emptyList()).sortedBy { it.idx }.map { m ->
-                    Message(
-                        role = if (m.role == "user") MessageRole.USER else MessageRole.AI,
-                        text = m.text,
-                        image = if (m.imageUri != null) AttachImage(m.imageName ?: "", m.imageUri) else null,
-                    )
-                }
-                Session(
-                    id = s.id,
-                    tool = tool,
-                    title = s.title,
-                    ts = s.ts,
-                    subject = s.subject,
-                    chapter = s.chapter,
-                    messages = msgs,
-                    exercise = s.exercise,
-                )
-            }.groupBy { it.tool }
+            combineSessions(sessionRows, messageRows)
         }
 
     suspend fun saveSessions(sessions: List<Session>) {
-        dao.upsertSessions(sessions.map {
-            SessionEntity(it.id, it.tool.id, it.title, it.ts, it.subject, it.chapter, it.exercise)
-        })
+        dao.upsertSessions(sessions.map { it.toEntity() })
         dao.upsertMessages(sessions.flatMap { s ->
             s.messages.mapIndexed { i, m ->
                 MessageEntity(s.id, i, if (m.role == MessageRole.USER) "user" else "ai", m.text, m.image?.name, m.image?.uri)

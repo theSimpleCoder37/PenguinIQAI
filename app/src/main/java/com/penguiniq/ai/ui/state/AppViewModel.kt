@@ -36,6 +36,7 @@ import com.penguiniq.ai.net.migrateLegacyKey
 import com.penguiniq.ai.net.newRequestId
 import com.penguiniq.ai.net.supabaseConfigFromBuild
 import com.penguiniq.ai.net.toRef
+import com.penguiniq.ai.net.toSnapshotJson
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
@@ -180,6 +181,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         )
 
         val sessions = currentSessions()
+        // Phase 10: restore per-session Buddy working state (stored snapshot
+        // + history rebuilt from messages). Corrupt/absent JSON → fresh topic
+        // memory with rebuilt history; next turn runs query-only.
+        for (list in sessions.values) {
+            for (session in list) {
+                if (session.tool != Tool.BUDDY) continue
+                buddyStates[session.id] = com.penguiniq.ai.net.restoreBuddyState(
+                    session.buddyStateJson,
+                    session.messages,
+                )
+            }
+        }
         _uiState.update {
             it.copy(
                 klass = prefs.klass,
@@ -222,7 +235,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
             UiEvent.CloseDrawer -> _uiState.update { it.copy(drawerOpen = false) }
             UiEvent.ScrimTap -> _uiState.update {
-                it.copy(drawerOpen = false, settingsOpen = false, infoSheet = null, picker = null, dropdown = null)
+                it.copy(drawerOpen = false, settingsOpen = false, infoSheet = null, picker = null, dropdown = null, pendingDelete = null)
             }
             UiEvent.OpenSettings -> _uiState.update {
                 if (it.splashVisible) it // blocked during splash (§7 action 3)
@@ -323,39 +336,23 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
             // --- history ---
             is UiEvent.OpenHistory -> _uiState.update { it.copy(historyTool = event.tool, drawerOpen = false) }
-            is UiEvent.DeleteSession -> {
-                val s = _uiState.value
-                val session = s.sessions[event.tool]?.firstOrNull { it.id == event.id } ?: return@onEvent
-                // Cancel stream if deleting the active session
-                if (s.activeId[event.tool] == event.id) {
-                    streamingJob?.cancel()
-                }
-                // Build undo payload
-                val payload = UndoPayload(
-                    tool = event.tool,
-                    sessionId = session.id,
-                    title = session.title,
-                    ts = session.ts,
-                    subject = session.subject,
-                    chapter = session.chapter,
-                    messages = session.messages,
-                    draft = s.draft,
-                    attached = s.attached,
-                    filterSubject = s.subject,
-                    filterChapter = s.chapter,
-                )
+            // Phase 10: swipe opens the confirmation dialog first (row snaps
+            // back); the real delete happens only on ConfirmDelete.
+            is UiEvent.RequestDelete -> {
+                val session = _uiState.value.sessions[event.tool]
+                    ?.firstOrNull { it.id == event.id } ?: return@onEvent
                 _uiState.update {
-                    val list = (it.sessions[event.tool] ?: emptyList()).filter { sess -> sess.id != event.id }
                     it.copy(
-                        sessions = it.sessions + (event.tool to list),
-                        activeId = it.activeId + (event.tool to null),
-                        streaming = false,
-                        toast = ToastData("Session deleted", payload),
+                        pendingDelete = PendingDelete(event.tool, event.id, session.title),
                     )
                 }
-                viewModelScope.launch { repository.deleteSession(event.id) }
-                persist()
             }
+            UiEvent.ConfirmDelete -> {
+                val target = _uiState.value.pendingDelete ?: return@onEvent // idempotent
+                _uiState.update { it.copy(pendingDelete = null) }
+                performDelete(target.tool, target.sessionId)
+            }
+            UiEvent.CancelDelete -> _uiState.update { it.copy(pendingDelete = null) }
             UiEvent.HistoryBack -> goHome()
 
             // --- splash ---
@@ -367,6 +364,42 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             // --- phase 7: Test Connection (transient; never persisted) ---
             is UiEvent.TestConnection -> testConnection(event.fieldValue)
         }
+    }
+
+    /** Phase 10: the real delete (dialog-confirmed). Stream-cancel, Undo toast, Room delete. */
+    private fun performDelete(tool: Tool, id: String) {
+        val s = _uiState.value
+        val session = s.sessions[tool]?.firstOrNull { it.id == id } ?: return
+        // Cancel stream if deleting the active session
+        if (s.activeId[tool] == id) {
+            streamingJob?.cancel()
+        }
+        // Build undo payload
+        val payload = UndoPayload(
+            tool = tool,
+            sessionId = session.id,
+            title = session.title,
+            ts = session.ts,
+            subject = session.subject,
+            chapter = session.chapter,
+            messages = session.messages,
+            draft = s.draft,
+            attached = s.attached,
+            filterSubject = s.subject,
+            filterChapter = s.chapter,
+            buddyStateJson = session.buddyStateJson,
+        )
+        _uiState.update {
+            val list = (it.sessions[tool] ?: emptyList()).filter { sess -> sess.id != id }
+            it.copy(
+                sessions = it.sessions + (tool to list),
+                activeId = it.activeId + (tool to null),
+                streaming = false,
+                toast = ToastData("Session deleted", payload),
+            )
+        }
+        viewModelScope.launch { repository.deleteSession(id) }
+        persist()
     }
 
     private fun pickTool(tool: Tool) {
@@ -601,7 +634,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
             // Completion: drop caret, streaming=false, save.
             if (tool == Tool.BUDDY && sessionId != null) {
-                buddyStates[sessionId] = realFacade.buddyState
+                // Phase 10: commit working state AND persist the snapshot to
+                // Room before the terminal save (survives kill/reboot).
+                // Subject/chapter/mode change-event saves are deliberately
+                // skipped: the engine detects switches at turn time, and
+                // pre-writing them would defeat its anchor-wipe logic.
+                val committed = realFacade.buddyState
+                buddyStates[sessionId] = committed
+                _uiState.update {
+                    val list = (it.sessions[Tool.BUDDY] ?: emptyList()).map { sess ->
+                        if (sess.id == sessionId) {
+                            sess.copy(buddyStateJson = committed.toSnapshotJson())
+                        } else sess
+                    }
+                    it.copy(sessions = it.sessions + (Tool.BUDDY to list))
+                }
             }
             patch(full, caret = false)
             persistSessions()
@@ -850,6 +897,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 infoSheet = null,
                 picker = null,
                 dropdown = null,
+                pendingDelete = null, // Phase 10: history dialog never follows into chat
             )
         }
         persist()
@@ -922,6 +970,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 subject = payload.subject ?: "",
                 chapter = payload.chapter,
                 messages = payload.messages,
+                buddyStateJson = payload.buddyStateJson, // Phase 10: Buddy snapshot bhi restore
             )
             // H3: newChat() session ko list se REMOVE nahi karta tha, to wahi id
             // wapas append karne se duplicate banta tha. Merge karo: existing id

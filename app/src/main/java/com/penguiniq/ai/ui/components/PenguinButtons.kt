@@ -295,19 +295,20 @@ fun SessionRow(
         return
     }
     // Swipeable variant (History only): right→left swipe reveals the delete
-    // affordance and deletes past threshold. M3 SwipeToDismissBox owns the
-    // gesture (anchored-drag, coexists with the parent verticalScroll —
-    // this is why the hand-rolled combinedClickable/pointerInput long-press
-    // never fired: vertical scroll won the gesture race).
+    // affordance and, past threshold, requests the Phase 10 confirmation
+    // dialog (the actual delete happens only on dialog confirm). Returning
+    // false snaps the row back so Cancel restores it exactly. M3
+    // SwipeToDismissBox owns the gesture (anchored-drag, coexists with the
+    // parent verticalScroll — this is why the hand-rolled
+    // combinedClickable/pointerInput long-press never fired: vertical scroll
+    // won the gesture race).
     val dismissState = rememberSwipeToDismissBoxState(
         positionalThreshold = { totalDistance -> totalDistance * 0.35f },
         confirmValueChange = { value ->
             if (value == SwipeToDismissBoxValue.EndToStart) {
                 onDelete()
-                true
-            } else {
-                false
             }
+            false
         },
     )
     SwipeToDismissBox(

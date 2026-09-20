@@ -191,7 +191,7 @@ fun AppNavHost(
                     }
                 },
                 onDelete = { session ->
-                    onEvent(com.penguiniq.ai.ui.state.UiEvent.DeleteSession(tool, session.id))
+                    onEvent(com.penguiniq.ai.ui.state.UiEvent.RequestDelete(tool, session.id))
                 },
                 onBack = {
                     // 13.1: Back -> goHome(). HOME stack mein na ho to plain pop fallback.

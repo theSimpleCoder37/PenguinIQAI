@@ -47,6 +47,9 @@ data class AppUiState(
     // --- history (transient) ---
     val historyTool: Tool? = null,
 
+    // --- delete confirmation (transient; dialog, never persisted) ---
+    val pendingDelete: PendingDelete? = null,
+
     // --- composer (transient; draft = rememberSaveable) ---
     val draft: String = "",
     val attached: AttachImage? = null,
@@ -77,6 +80,13 @@ data class AppUiState(
     }
 }
 
+/** Phase 10 delete-confirmation target (transient; process death dismisses safely). */
+data class PendingDelete(
+    val tool: Tool,
+    val sessionId: String,
+    val title: String,
+)
+
 /** Phase 7 Test Connection status (transient; never persisted). */
 data class ConnectionTestState(
     val running: Boolean = false,
@@ -103,6 +113,7 @@ data class UndoPayload(
     val attached: AttachImage? = null,           // H3/14.3
     val filterSubject: String? = null,   // 14.3: New-Chat waqt ke FILTER values (§3.11: "Undo restores
     val filterChapter: String? = null,   //   ... subject, chapter exactly as captured")
+    val buddyStateJson: String? = null,  // Phase 10: delete→undo restores the Buddy snapshot too
 )
 
 /** Info bottom sheet kinds (frontend.md §1). */

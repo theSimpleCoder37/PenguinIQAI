@@ -21,9 +21,9 @@ import okhttp3.Call
  * fetched provider catalog applies without an app restart. One shared
  * OkHttp lifetime (PenguinHttp.client) is reused; screens never see keys.
  *
- * TODO (Phase 10): Buddy streaming + Room persistence of BuddyState. This
- * phase keeps one in-memory working BuddyState on the facade; the ViewModel
- * owns the per-session Map and swaps this working copy on session switch.
+ * Buddy turns stream real deltas (Phase 10); this facade keeps one working
+ * BuddyState copy that the ViewModel swaps per active Buddy session and
+ * persists to Room on every successful turn.
  */
 class RealStreamingFacade(
     private val credentialStore: CredentialStore,
@@ -240,8 +240,6 @@ class RealStreamingFacade(
                     }
                 }
                 Tool.BUDDY -> {
-                    // TODO (Phase 10): true Buddy streaming. This phase runs one
-                    // LearnerBuddy.turn and bridges it: no deltas, then Completed.
                     val chapterNum = chapterNumberOf(snapshot.subject, snapshot.chapter)
                     val chapterArg = if (snapshot.chapter == null) ChapterArg.Clear
                     else chapterNum?.let { ChapterArg.Value(it) }
@@ -263,7 +261,10 @@ class RealStreamingFacade(
                         val effectiveQuery = snapshot.query.trim().takeIf { it.isNotEmpty() }
                             ?: description?.takeIf { it.isNotBlank() }
                             ?: throw BridgedFailure(NetworkFailure.Validation(id, "empty question with no image"))
-                        val result = buddy.turn(
+                        // Phase 10: real streaming turn (deltas forwarded);
+                        // state commits only on Completed inside the engine.
+                        var sawTerminal = false
+                        buddy.streamTurn(
                             query = effectiveQuery,
                             subject = snapshot.subject,
                             state = buddyState,
@@ -272,18 +273,39 @@ class RealStreamingFacade(
                             language = snapshot.buddyMode,
                             imageDescription = description,
                             requestId = id,
-                        )
-                        buddyState = result.state
-                        val genResult = GenerationResult(
-                            requestId = id,
-                            text = result.rawAnswer,
-                            citations = result.citations.map { it.toCitation() },
-                            providerId = providerId,
-                            responseBytes = result.rawAnswer.length.toLong(),
-                        )
-                        val empty = requireNonEmpty(genResult)
-                        if (empty != null) emit(GenerationEvent.Failed(id, empty))
-                        else emit(GenerationEvent.Completed(id, genResult))
+                        ).collect { event ->
+                            when (event) {
+                                is LearnerBuddy.BuddyStreamEvent.Started -> Unit
+                                is LearnerBuddy.BuddyStreamEvent.Delta ->
+                                    emit(GenerationEvent.Delta(id, event.delta))
+                                is LearnerBuddy.BuddyStreamEvent.Completed -> {
+                                    sawTerminal = true
+                                    buddyState = event.result.state
+                                    val genResult = GenerationResult(
+                                        requestId = id,
+                                        text = event.result.rawAnswer,
+                                        citations = event.result.citations.map { it.toCitation() },
+                                        providerId = providerId,
+                                        responseBytes = event.result.rawAnswer.length.toLong(),
+                                    )
+                                    val empty = requireNonEmpty(genResult)
+                                    if (empty != null) emit(GenerationEvent.Failed(id, empty))
+                                    else emit(GenerationEvent.Completed(id, genResult))
+                                }
+                                is LearnerBuddy.BuddyStreamEvent.Failed -> {
+                                    sawTerminal = true
+                                    emit(GenerationEvent.Failed(id, event.failure))
+                                }
+                                is LearnerBuddy.BuddyStreamEvent.Cancelled -> {
+                                    sawTerminal = true
+                                    emit(GenerationEvent.Cancelled(id))
+                                    throw CancellationException("cancelled: $id")
+                                }
+                            }
+                        }
+                        if (!sawTerminal) {
+                            emit(GenerationEvent.Failed(id, NetworkFailure.EmptyGeneration(id, providerId = providerId)))
+                        }
                     } catch (e: CancellationException) {
                         emit(GenerationEvent.Cancelled(id))
                         throw e

@@ -67,4 +67,6 @@ data class Session(
     val chapter: String?,
     val messages: List<Message> = emptyList(),
     val exercise: String = "",
+    /** Phase 10: persisted Buddy topic snapshot (JSON); history rebuilds from messages. */
+    val buddyStateJson: String? = null,
 )

@@ -132,9 +132,21 @@ class GoldenPathTest {
         composeTestRule.onNodeWithContentDescription("History").performClick()
         composeTestRule.onNodeWithText("Answer Maker (History)").assertIsDisplayed()
 
-        // Delete session: swipe row right → left -> toast + undo
+        // Delete session: swipe row right → left -> confirmation dialog.
+        // Phase 10: the row snaps back; only the dialog deletes.
         composeTestRule.onNodeWithText("Why does the sky look blue?", substring = true)
             .performTouchInput { swipeLeft() }
+        composeTestRule.onNodeWithTag("delete_dialog").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Delete this session?").assertIsDisplayed()
+
+        // Cancel path: dialog gone, session stays.
+        composeTestRule.onNodeWithTag("delete_cancel").performClick()
+        composeTestRule.onNodeWithText("Why does the sky look blue?", substring = true).assertIsDisplayed()
+
+        // Confirm path: swipe again, Delete -> toast + undo.
+        composeTestRule.onNodeWithText("Why does the sky look blue?", substring = true)
+            .performTouchInput { swipeLeft() }
+        composeTestRule.onNodeWithTag("delete_confirm").performClick()
         composeTestRule.onNodeWithText("Session deleted").assertIsDisplayed()
 
         composeTestRule.onNodeWithText("Undo").performClick()

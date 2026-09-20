@@ -1,9 +1,14 @@
 package com.penguiniq.ai.net
 
 import com.penguiniq.ai.data.BuddyMode
+import com.penguiniq.ai.data.Message
+import com.penguiniq.ai.data.MessageRole
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 
 /*
  * Phase 6 — Tool orchestration over retrieval + generation (UI-free).
@@ -44,6 +49,14 @@ const val EXERCISE_PROMPT_KEY = PROMPT_EXERCISE_KEY
 const val BUDDY_ANCHOR_THRESHOLD = 0.60
 const val BUDDY_MAX_HISTORY_TURNS = 6
 const val BUDDY_MAX_HISTORY_CHARS_PER_TURN = 1200
+
+/*
+ * Budget 6x1200 is LOCKED by lab parity + cost discipline: the `messages`
+ * prompt input is always the last 6 turns with answers truncated to 1200
+ * chars, never more (asset §18 forbids inventing conversation memory, and
+ * unbounded history would balloon quota/latency on long chats). Any change
+ * requires live parity evidence + user approval.
+ */
 
 /**
  * Shared-unit budget for one combined Answer generation. The provider
@@ -548,7 +561,7 @@ sealed interface ChapterArg {
 
 data class BuddyTurn(val query: String, val answer: String)
 
-/** Local per-conversation Buddy state (memory only; Room persistence is Phase 7). */
+/** Local per-conversation Buddy state (memory working copy; Room persists a snapshot). */
 data class BuddyState(
     val subject: String? = null,
     val classNumber: Int? = null,
@@ -558,6 +571,86 @@ data class BuddyState(
     val previousUnitIds: List<String> = emptyList(),
     val history: List<BuddyTurn> = emptyList(),
 )
+
+/**
+ * Phase 10 — Persisted Buddy snapshot. History is DELIBERATELY excluded:
+ * conversation history is always rebuilt from Room messages (duplication
+ * would risk divergence/corruption). Only topic memory travels here.
+ */
+@Serializable
+data class BuddyStateSnapshot(
+    val subject: String? = null,
+    val classNumber: Int? = null,
+    val chapter: Int? = null,
+    val language: String = "Simple Hinglish",
+    val anchor: String? = null,
+    val previousUnitIds: List<String> = emptyList(),
+)
+
+private val buddySnapshotJson = Json {
+    ignoreUnknownKeys = true
+    isLenient = false
+    explicitNulls = true
+    encodeDefaults = true
+}
+
+/** Serializes topic memory only (history excluded by design). */
+fun BuddyState.toSnapshotJson(): String = buddySnapshotJson.encodeToString(
+    BuddyStateSnapshot(
+        subject = subject,
+        classNumber = classNumber,
+        chapter = chapter,
+        language = language,
+        anchor = anchor,
+        previousUnitIds = previousUnitIds.takeLast(RETRIEVAL_FINAL_K),
+    ),
+)
+
+/** Parses a snapshot; null when absent/corrupt (caller falls back to fresh state). Content is never logged. */
+fun buddyStateFromJson(raw: String?): BuddyState? {
+    if (raw.isNullOrBlank()) return null
+    return try {
+        val s = buddySnapshotJson.decodeFromString<BuddyStateSnapshot>(raw)
+        BuddyState(
+            subject = s.subject,
+            classNumber = s.classNumber,
+            chapter = s.chapter,
+            language = s.language.ifBlank { "Simple Hinglish" },
+            anchor = s.anchor,
+            previousUnitIds = s.previousUnitIds,
+        )
+    } catch (e: Exception) {
+        null
+    }
+}
+
+/**
+ * Rebuilds bounded Buddy history from persisted session messages: strict
+ * USER→next-AI pairing (non-blank AI text only, so in-flight pending turns
+ * never enter history), last 6 pairs, answers truncated to 1200 chars.
+ */
+fun rebuildBuddyHistory(messages: List<Message>): List<BuddyTurn> {
+    val pairs = mutableListOf<BuddyTurn>()
+    var i = 0
+    while (i < messages.size) {
+        val m = messages[i]
+        if (m.role == MessageRole.USER) {
+            val answer = messages.subList(i + 1, messages.size)
+                .firstOrNull { it.role == MessageRole.AI && it.text.isNotBlank() }
+            if (answer != null) {
+                pairs.add(BuddyTurn(m.text, answer.text.take(BUDDY_MAX_HISTORY_CHARS_PER_TURN)))
+            }
+        }
+        i++
+    }
+    return pairs.takeLast(BUDDY_MAX_HISTORY_TURNS)
+}
+
+/** Restores one session's working BuddyState: stored snapshot + history rebuilt from messages. */
+fun restoreBuddyState(rawJson: String?, messages: List<Message>): BuddyState {
+    val base = buddyStateFromJson(rawJson) ?: BuddyState()
+    return base.copy(history = rebuildBuddyHistory(messages))
+}
 
 data class BuddyTurnResult(
     val answer: String,
@@ -582,7 +675,9 @@ class LearnerBuddy(
      * only when an anchor exists and the query-only top score is below the
      * threshold; higher top score wins (ties stay query-only). Anchor and
      * history commit ONLY after successful generation. No keyword
-     * topic-switch detection anywhere.
+     * topic-switch detection anywhere. For the streaming twin see
+     * [streamTurn] — both share [resolveTurn]/[commitTurn] so their
+     * semantics cannot diverge.
      */
     suspend fun turn(
         query: String,
@@ -594,6 +689,101 @@ class LearnerBuddy(
         imageDescription: String? = null,
         requestId: String? = null,
     ): BuddyTurnResult {
+        val resolved = resolveTurn(query, subject, state, classNumber, chapter, language, imageDescription, requestId)
+        val generated = generator.generateText(resolved.variables, "${resolved.id}:gen", resolved.system, params)
+        return commitTurn(resolved, generated.text)
+    }
+
+    /**
+     * Streaming twin of [turn]: identical resolution + retrieval + anchor
+     * rules, but generation streams deltas. State commits ONLY on Completed;
+     * failure/cancel never commit (lab invariant, shared via [commitTurn]).
+     * Assisted retrieval is a no-output phase — deltas are never doubled.
+     */
+    fun streamTurn(
+        query: String,
+        subject: String,
+        state: BuddyState,
+        classNumber: Int = 11,
+        chapter: ChapterArg = ChapterArg.Retain,
+        language: BuddyMode? = null,
+        imageDescription: String? = null,
+        requestId: String? = null,
+    ): Flow<BuddyStreamEvent> = channelFlow {
+        val id = requestId ?: newRequestId()
+        send(BuddyStreamEvent.Started(id))
+        val resolved = try {
+            resolveTurn(query, subject, state, classNumber, chapter, language, imageDescription, id)
+        } catch (e: CancellationException) {
+            send(BuddyStreamEvent.Cancelled(id))
+            throw e
+        } catch (e: BridgedFailure) {
+            send(BuddyStreamEvent.Failed(id, e.failure))
+            return@channelFlow
+        } catch (e: IllegalArgumentException) {
+            send(BuddyStreamEvent.Failed(id, NetworkFailure.Validation(id, e.message ?: "invalid request")))
+            return@channelFlow
+        } catch (e: IllegalStateException) {
+            send(BuddyStreamEvent.Failed(id, NetworkFailure.RemoteConfigInvalid(id, "missing prompt")))
+            return@channelFlow
+        }
+        var sawTerminal = false
+        try {
+            generator.streamText(resolved.variables, "${resolved.id}:gen", resolved.system, params).collect { event ->
+                when (event) {
+                    is GenerationEvent.Delta -> send(BuddyStreamEvent.Delta(id, event.delta))
+                    is GenerationEvent.Completed -> {
+                        sawTerminal = true
+                        send(BuddyStreamEvent.Completed(id, commitTurn(resolved, event.result.text)))
+                    }
+                    is GenerationEvent.Failed -> {
+                        sawTerminal = true
+                        send(BuddyStreamEvent.Failed(id, event.failure))
+                    }
+                    is GenerationEvent.Cancelled -> {
+                        sawTerminal = true
+                        send(BuddyStreamEvent.Cancelled(id))
+                        throw CancellationException("cancelled: $id")
+                    }
+                    is GenerationEvent.Started -> Unit
+                }
+            }
+        } catch (e: CancellationException) {
+            if (!sawTerminal) send(BuddyStreamEvent.Cancelled(id))
+            throw e
+        }
+        if (!sawTerminal) {
+            send(BuddyStreamEvent.Failed(id, NetworkFailure.EmptyGeneration(id)))
+        }
+    }
+
+    /** Resolved Buddy inputs: everything short of generation (shared core). */
+    private data class ResolvedBuddyTurn(
+        val id: String,
+        val working: BuddyState,
+        val canonicalSubject: String,
+        val effectiveChapter: Int?,
+        val language: String,
+        val cleanQuery: String,
+        val chosen: EngineRetrieval,
+        val citations: List<SourceCitation>,
+        val anchorBefore: String?,
+        val anchorUsed: Boolean,
+        val queryOnlyTopScore: Double,
+        val variables: String,
+        val system: String,
+    )
+
+    private suspend fun resolveTurn(
+        query: String,
+        subject: String,
+        state: BuddyState,
+        classNumber: Int,
+        chapter: ChapterArg,
+        language: BuddyMode?,
+        imageDescription: String?,
+        requestId: String?,
+    ): ResolvedBuddyTurn {
         val cleanQuery = query.trim().takeIf { it.isNotEmpty() }
             ?: throw IllegalArgumentException("query must be non-empty")
         if (classNumber != 11 && classNumber != 12) throw IllegalArgumentException("class must be 11 or 12")
@@ -655,28 +845,55 @@ class LearnerBuddy(
             history = working.history,
             units = chosen.units,
         )
-        val generated = generator.generateText(variables, "$id:gen", system, params)
-        // Commit state only after successful generation.
-        val anchorAfter = chosen.units.firstOrNull()?.let { topicFromUnit(it) } ?: anchorBefore
-        val next = working.copy(
-            subject = canonicalSubject,
-            classNumber = classNumber,
-            chapter = effectiveChapter,
+        return ResolvedBuddyTurn(
+            id = id,
+            working = working,
+            canonicalSubject = canonicalSubject,
+            effectiveChapter = effectiveChapter,
             language = chosenLanguage,
-            anchor = anchorAfter,
-            previousUnitIds = chosen.units.map { it.unit.unitId },
-            history = (working.history + BuddyTurn(cleanQuery, generated.text)).takeLast(BUDDY_MAX_HISTORY_TURNS),
-        )
-        return BuddyTurnResult(
-            answer = generated.text,
-            rawAnswer = generated.text,
+            cleanQuery = cleanQuery,
+            chosen = chosen,
             citations = citations,
             anchorBefore = anchorBefore,
-            anchorAfter = anchorAfter,
             anchorUsed = anchorUsed,
             queryOnlyTopScore = queryOnly.topScore,
+            variables = variables,
+            system = system,
+        )
+    }
+
+    /** Commits anchor/history AFTER successful generation (both paths). */
+    private fun commitTurn(resolved: ResolvedBuddyTurn, generatedText: String): BuddyTurnResult {
+        val working = resolved.working
+        val anchorAfter = resolved.chosen.units.firstOrNull()?.let { topicFromUnit(it) } ?: resolved.anchorBefore
+        val next = working.copy(
+            subject = resolved.canonicalSubject,
+            classNumber = working.classNumber,
+            chapter = resolved.effectiveChapter,
+            language = resolved.language,
+            anchor = anchorAfter,
+            previousUnitIds = resolved.chosen.units.map { it.unit.unitId },
+            history = (working.history + BuddyTurn(resolved.cleanQuery, generatedText)).takeLast(BUDDY_MAX_HISTORY_TURNS),
+        )
+        return BuddyTurnResult(
+            answer = generatedText,
+            rawAnswer = generatedText,
+            citations = resolved.citations,
+            anchorBefore = resolved.anchorBefore,
+            anchorAfter = anchorAfter,
+            anchorUsed = resolved.anchorUsed,
+            queryOnlyTopScore = resolved.queryOnlyTopScore,
             state = next,
         )
+    }
+
+    sealed interface BuddyStreamEvent {
+        val requestId: String
+        data class Started(override val requestId: String) : BuddyStreamEvent
+        data class Delta(override val requestId: String, val delta: String) : BuddyStreamEvent
+        data class Completed(override val requestId: String, val result: BuddyTurnResult) : BuddyStreamEvent
+        data class Failed(override val requestId: String, val failure: NetworkFailure) : BuddyStreamEvent
+        data class Cancelled(override val requestId: String) : BuddyStreamEvent
     }
 
     /**

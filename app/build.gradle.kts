@@ -57,6 +57,11 @@ android {
     }
 }
 
+// Phase 10: Room schema export (migration verification; schemas/ is committed).
+ksp {
+    arg("room.schemaLocation", "$projectDir/schemas")
+}
+
 dependencies {
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
