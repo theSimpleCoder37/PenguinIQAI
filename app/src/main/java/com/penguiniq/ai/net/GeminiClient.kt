@@ -50,7 +50,18 @@ fun CredentialStore.geminiKeyProvider(providerId: String = DEFAULT_PROVIDER_ID):
     KeyProvider { keyForRequest(providerId) }
 
 @Serializable
-private data class Part(val text: String? = null)
+private data class Part(
+    val text: String? = null,
+    @SerialName("inline_data")
+    val inlineData: InlineData? = null,
+)
+
+@Serializable
+private data class InlineData(
+    @SerialName("mime_type")
+    val mimeType: String,
+    val data: String,
+)
 
 @Serializable
 private data class Content(val parts: List<Part>)
@@ -129,7 +140,10 @@ class GeminiClient(
      */
     suspend fun embedQuery(text: String, requestId: String? = null): List<Float> {
         val key = requireKey(requestId)
-        val body = wireJson.encodeToString(EmbedRequest(Content(listOf(Part(text)))))
+        // wireRequestJson: defaults still encoded (inherited), explicit nulls
+        // dropped — Part.inlineData must never serialize as null (the API
+        // rejects null fields).
+        val body = wireRequestJson.encodeToString(EmbedRequest(Content(listOf(Part(text)))))
         var attempt = 0
         while (true) {
             try {
@@ -189,6 +203,66 @@ class GeminiClient(
                 val finalResult = GenerationResult(requestId ?: newRequestId(), text, emptyList(), providerId, text.length.toLong())
                 requireNonEmpty(finalResult)?.let { throw BridgedFailure(it) }
                 return finalResult
+            } catch (e: BridgedFailure) {
+                if (e.failure.isRetryablePreDelta() && attempt < 1) {
+                    attempt++
+                    continue
+                }
+                throw e
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val failure = failureForTransport(e, requestId, providerId)
+                if (failure.isRetryablePreDelta() && attempt < 1) {
+                    attempt++
+                    continue
+                }
+                throw BridgedFailure(failure)
+            }
+        }
+    }
+
+    /**
+     * Phase 9 — Vision analysis: one `:generateContent` call on the SAME
+     * generation model carrying `{inline_data, text}` parts. Returns a short
+     * OCR/visual description (capped, trimmed). Raw bytes are never logged
+     * or persisted; only this in-flight request carries them. Blank output
+     * is an image failure (never a silent empty description).
+     */
+    suspend fun analyzeImage(
+        jpegBytes: ByteArray,
+        mimeType: String = "image/jpeg",
+        requestId: String? = null,
+        params: GenerationParams = GenerationParams(temperature = 0.0, maxOutputTokens = 1024),
+    ): String {
+        if (jpegBytes.isEmpty()) throw BridgedFailure(NetworkFailure.Validation(requestId, "empty image"))
+        if (jpegBytes.size > MAX_IMAGE_BYTES) throw BridgedFailure(NetworkFailure.Validation(requestId, "image too large"))
+        val key = requireKey(requestId)
+        val body = wireRequestJson.encodeToString(
+            GenerateRequest(
+                listOf(
+                    Content(
+                        listOf(
+                            Part(inlineData = InlineData(mimeType, kotlin.io.encoding.Base64.Default.encode(jpegBytes))),
+                            Part(VISION_ANALYSIS_INSTRUCTION),
+                        ),
+                    ),
+                ),
+                params,
+                null,
+            ),
+        )
+        var attempt = 0
+        while (true) {
+            try {
+                val result = postJsonOnce(calls, generateUrl(), key, body, requestId, providerId)
+                val text = parseGenerateText(result.body, requestId).trim()
+                if (text.isEmpty()) {
+                    throw BridgedFailure(
+                        NetworkFailure.UnsupportedImage(requestId, "empty description", providerId = providerId),
+                    )
+                }
+                return text.take(MAX_DESCRIPTION_CHARS)
             } catch (e: BridgedFailure) {
                 if (e.failure.isRetryablePreDelta() && attempt < 1) {
                     attempt++

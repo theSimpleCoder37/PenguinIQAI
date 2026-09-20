@@ -3,9 +3,11 @@ package com.penguiniq.ai.data
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Matrix
 import android.net.Uri
 import android.provider.OpenableColumns
 import android.util.Log
+import com.penguiniq.ai.net.parseExifOrientation
 
 /**
  * ImageStore — image copy and downscale pipeline (Phase 7).
@@ -64,11 +66,15 @@ object ImageStore {
             }
 
             if (bitmap != null) {
-                // JPEG compression at quality 80
+                // Phase 9: honor EXIF orientation (camera photos are often
+                // stored rotated). The sampled bitmap is rotated in place;
+                // only this working copy is ever retained.
+                val upright = applyOrientation(bitmap, exifDegrees(resolver, uri))
                 file.outputStream().use { output ->
-                    bitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, output)
+                    upright.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, output)
                 }
-                bitmap.recycle()
+                if (upright !== bitmap) bitmap.recycle()
+                upright.recycle()
                 Log.d("ImageStore", "stored $name: ${file.length()} bytes")
             } else {
                 // 4. Fallback: plain byte copy for non-decodable formats
@@ -85,8 +91,23 @@ object ImageStore {
         }
     }
 
-    private fun queryDisplayName(context: Context, uri: Uri): String? {
+    /** EXIF orientation in degrees (0 when absent/unreadable). Separate stream. */
+    fun exifDegrees(resolver: android.content.ContentResolver, uri: Uri): Int {
         return try {
+            resolver.openInputStream(uri)?.use { parseExifOrientation(it) } ?: 0
+        } catch (e: Exception) {
+            0
+        }
+    }
+
+    /** Returns an upright bitmap, recycling nothing (caller owns both). */
+    fun applyOrientation(bitmap: Bitmap, degrees: Int): Bitmap {
+        if (degrees != 90 && degrees != 180 && degrees != 270) return bitmap
+        val matrix = Matrix().apply { postRotate(degrees.toFloat()) }
+        return Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
+    }
+
+    private fun queryDisplayName(context: Context, uri: Uri): String? {        return try {
             context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
                 if (c.moveToFirst() && !c.isNull(0)) c.getString(0) else null
             }

@@ -35,6 +35,7 @@ import com.penguiniq.ai.net.keyForRequest
 import com.penguiniq.ai.net.migrateLegacyKey
 import com.penguiniq.ai.net.newRequestId
 import com.penguiniq.ai.net.supabaseConfigFromBuild
+import com.penguiniq.ai.net.toRef
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
@@ -435,9 +436,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         // 15–25 ms tick. Job is cancellable = New Chat cancels (partial kept).
         persist() // P1: ensureSession ka activeId DataStore mein bhi — warna process death ke
                   // baad "resume last active session" (14.4) purane id par atka rehta
-        val question = text.ifBlank { image?.name ?: "image question" }
         streamingJob?.cancel()
-        streamingJob = viewModelScope.launch { streamReply(tool, question) }
+        streamingJob = viewModelScope.launch { streamReply(tool, text, image) }
     }
 
     private var streamingJob: kotlinx.coroutines.Job? = null
@@ -526,11 +526,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      * today's rule, unchanged — and callers reset `streaming` themselves.
      * The patch is activeId-bound: a stale stream never writes into a newly
      * selected session.
+     *
+     * Phase 9: [rawText] is the verbatim composer draft (blank for
+     * image-only sends) and [image] the attached file, if any. Both travel
+     * into the snapshot; the facade owns vision analysis + query composition.
      */
-    private suspend fun streamReply(tool: Tool, question: String) {
+    private suspend fun streamReply(
+        tool: Tool,
+        rawText: String,
+        image: com.penguiniq.ai.data.AttachImage?,
+    ) {
         val s = _uiState.value
         val subject = s.subject ?: ""
         val sessionId = s.activeId[tool]
+        val question = rawText.ifBlank { image?.name ?: "image question" }
 
         // Swap pending → text node with the first chunk + caret.
         fun patch(aiText: String, caret: Boolean) {
@@ -565,7 +574,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             subject = subject,
             chapter = s.chapter,
             buddyMode = s.buddyMode,
-            attachment = null,
+            attachment = image?.toRef(),
             conversation = emptyList(),
             providerId = providerId,
             configVersion = remoteConfig.current.payload.configVersion,
@@ -616,12 +625,27 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         } catch (e: BridgedFailure) {
             // Cancelled is silent (user cancelled); every other typed failure
             // becomes one short student-friendly message — never raw output.
+            // Phase 9: image-specific failures also restore the composer so
+            // the student's draft + attachment survive the attempt.
             val msg = friendlyMessage(e.failure)
-            if (msg == null) _uiState.update { it.copy(streaming = false) }
-            else markError(tool, msg)
+            if (msg == null) {
+                _uiState.update { it.copy(streaming = false) }
+            } else {
+                if (image != null && isImageBranchFailure(e.failure)) {
+                    _uiState.update { it.copy(draft = rawText, attached = image) }
+                }
+                markError(tool, msg)
+            }
         } catch (e: Exception) {
             markError(tool, friendlyMessage(NetworkFailure.Unknown(null)) ?: "Something went wrong. Please try again.")
         }
+    }
+
+    /** True for failures born in the image branch (vision gate/analysis). */
+    private fun isImageBranchFailure(f: NetworkFailure): Boolean = when (f) {
+        is NetworkFailure.UnsupportedImage -> true
+        is NetworkFailure.UnsupportedProviderCapability -> f.capability == com.penguiniq.ai.net.VISION_CAPABILITY
+        else -> false
     }
 
     /**
@@ -663,7 +687,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (errIdx < 0) return
         val userMsg = session.messages.take(errIdx)
             .lastOrNull { it.role == com.penguiniq.ai.data.MessageRole.USER } ?: return
-        val question = userMsg.text.ifBlank { userMsg.image?.name ?: "image question" }
         val words = MockAi.waitWordsFor(tool, hasImage = userMsg.image != null)
         _uiState.update {
             val list = (it.sessions[tool] ?: emptyList()).map { sess ->
@@ -681,7 +704,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             it.copy(sessions = it.sessions + (tool to list), streaming = true, toast = null)
         }
         streamingJob?.cancel()
-        streamingJob = viewModelScope.launch { streamReply(tool, question) }
+        streamingJob = viewModelScope.launch { streamReply(tool, userMsg.text, userMsg.image) }
     }
 
     /** §7 action 16 — generate: reuse-or-create exercise session keyed by subject+chapter. */

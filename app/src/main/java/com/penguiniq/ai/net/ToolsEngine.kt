@@ -394,7 +394,11 @@ class AnswerMaker(
                 continue
             }
             try {
-                val result = retrieval.retrieve(question.text, subject, chapter, classNumber, "$id:q$index")
+                // Phase 9: effective retrieval query follows the image rule —
+                // non-blank user text wins; image-only sends use the vision
+                // description (identical string when text is present).
+                val effectiveQuery = composeRetrievalQuery(question.text, imageDescription)
+                val result = retrieval.retrieve(effectiveQuery, subject, chapter, classNumber, "$id:q$index")
                 retrievals[index] = result
                 cache[key] = result
                 canonicalSubject = SUBJECT_NAMES[result.subjectCode] ?: subject
@@ -587,6 +591,7 @@ class LearnerBuddy(
         classNumber: Int = 11,
         chapter: ChapterArg = ChapterArg.Retain,
         language: BuddyMode? = null,
+        imageDescription: String? = null,
         requestId: String? = null,
     ): BuddyTurnResult {
         val cleanQuery = query.trim().takeIf { it.isNotEmpty() }
@@ -646,7 +651,7 @@ class LearnerBuddy(
             chapter = effectiveChapter,
             language = chosenLanguage,
             query = cleanQuery,
-            imageDescription = null,
+            imageDescription = imageDescription,
             history = working.history,
             units = chosen.units,
         )

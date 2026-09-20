@@ -1,5 +1,6 @@
 package com.penguiniq.ai.net
 
+import com.penguiniq.ai.data.AttachImage
 import com.penguiniq.ai.data.Tool
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
@@ -77,6 +78,51 @@ class RealStreamingFacade(
         }
     }
 
+    /**
+     * Phase 9 — one vision analysis for an attached image (never more than
+     * one per request; callers reuse the result across N questions). Returns
+     * the ImageAnalysisResult contract (failure set instead of throwing so
+     * callers map it to a terminal Failed event).
+     */
+    private suspend fun describeImage(
+        ref: AttachmentRef,
+        gemini: GeminiClient,
+        requestId: String,
+    ): ImageAnalysisResult {
+        when (val read = readAttachmentBytes(ref.filePath)) {
+            is ImageBytes.TooLarge -> return ImageAnalysisResult(
+                requestId, ref.name, null, null,
+                NetworkFailure.Validation(requestId, "image too large"),
+            )
+            is ImageBytes.Unreadable -> return ImageAnalysisResult(
+                requestId, ref.name, null, null,
+                NetworkFailure.UnsupportedImage(requestId, "unreadable image", providerId = providerId),
+            )
+            is ImageBytes.UnsupportedType -> return ImageAnalysisResult(
+                requestId, ref.name, null, null,
+                NetworkFailure.UnsupportedImage(requestId, "unsupported image type", providerId = providerId),
+            )
+            is ImageBytes.Ok -> {
+                try {
+                    val desc = gemini.analyzeImage(read.bytes, read.mimeType, requestId)
+                    return ImageAnalysisResult(requestId, ref.name, desc, read.mimeType, null)
+                } catch (e: BridgedFailure) {
+                    return ImageAnalysisResult(requestId, ref.name, null, read.mimeType, e.failure)
+                }
+            }
+        }
+    }
+
+    /** Phase 9 vision capability gate: throws before any image work (zero network). */
+    private fun gateVision(requestId: String?) {
+        val caps = providerConfig(requestId).capabilities
+        if (!caps.contains(ProviderCapability.VISION)) {
+            throw BridgedFailure(
+                NetworkFailure.UnsupportedProviderCapability(requestId, VISION_CAPABILITY, providerId = providerId),
+            )
+        }
+    }
+
     override fun streamAnswer(snapshot: RequestSnapshot): Flow<GenerationEvent> = flow {
         val id = snapshot.requestId
         emit(GenerationEvent.Started(id))
@@ -95,27 +141,54 @@ class RealStreamingFacade(
                         query = snapshot.query,
                         subject = snapshot.subject,
                         chapter = snapshot.chapter,
-                        attachment = null,
+                        attachment = snapshot.attachment?.let { AttachImage(it.name, it.filePath) },
                         requestId = id,
                     )
                     if (validation != null) throw BridgedFailure(validation)
-                    // Phase 8: deterministic parse (caps applied) → per-question
-                    // retrieval → ONE combined streaming generation.
-                    val parsed = parseQuestions(snapshot.query)
-                    if (parsed.questions.isEmpty()) {
-                        throw BridgedFailure(NetworkFailure.Validation(id, "empty question with no image"))
+                    // Phase 9: exactly one vision analysis per request (zero
+                    // network when the catalog disables vision).
+                    var description: String? = null
+                    if (snapshot.attachment != null) {
+                        gateVision(id)
+                        val analysis = describeImage(snapshot.attachment, gemini, id)
+                        if (analysis.failure != null) throw BridgedFailure(analysis.failure)
+                        description = analysis.description?.trim()?.takeIf { it.isNotEmpty() }
+                            ?: throw BridgedFailure(
+                                NetworkFailure.UnsupportedImage(id, "empty description", providerId = providerId),
+                            )
                     }
-                    lastAnswerNotes = parsed.notes
+                    // Phase 8: deterministic parse (caps applied) → per-question
+                    // retrieval → ONE combined streaming generation. Image-only
+                    // sends (blank text) use the description as the question.
+                    val questions: List<ParsedQuestion>
+                    if (snapshot.query.isBlank()) {
+                        lastAnswerNotes = emptyList()
+                        questions = listOf(
+                            ParsedQuestion(
+                                null,
+                                description ?: throw BridgedFailure(
+                                    NetworkFailure.Validation(id, "empty question with no image"),
+                                ),
+                            ),
+                        )
+                    } else {
+                        val parsed = parseQuestions(snapshot.query)
+                        if (parsed.questions.isEmpty()) {
+                            throw BridgedFailure(NetworkFailure.Validation(id, "empty question with no image"))
+                        }
+                        lastAnswerNotes = parsed.notes
+                        questions = parsed.questions
+                    }
                     val maker = AnswerMaker(retrieval, gemini, promptProvider)
                     var sawTerminal = false
                     try {
                         maker.streamCombined(
                             subject = snapshot.subject,
                             classNumber = 11,
-                            questions = parsed.questions,
+                            questions = questions,
                             chapter = chapterNum,
-                            imageDescription = null,
-                            parseNotes = parsed.notes,
+                            imageDescription = description,
+                            parseNotes = lastAnswerNotes,
                             requestId = id,
                         ).collect { event ->
                             when (event) {
@@ -175,14 +248,29 @@ class RealStreamingFacade(
                         ?: throw BridgedFailure(NetworkFailure.Validation(id, "unknown chapter for subject"))
                     val buddy = LearnerBuddy(retrieval, gemini, promptProvider)
                     try {
+                        // Phase 9: one vision analysis per turn; image-only
+                        // turns ask about the description itself.
+                        var description: String? = null
+                        if (snapshot.attachment != null) {
+                            gateVision(id)
+                            val analysis = describeImage(snapshot.attachment, gemini, id)
+                            if (analysis.failure != null) throw BridgedFailure(analysis.failure)
+                            description = analysis.description?.trim()?.takeIf { it.isNotEmpty() }
+                                ?: throw BridgedFailure(
+                                    NetworkFailure.UnsupportedImage(id, "empty description", providerId = providerId),
+                                )
+                        }
+                        val effectiveQuery = snapshot.query.trim().takeIf { it.isNotEmpty() }
+                            ?: description?.takeIf { it.isNotBlank() }
+                            ?: throw BridgedFailure(NetworkFailure.Validation(id, "empty question with no image"))
                         val result = buddy.turn(
-                            query = snapshot.query.trim().takeIf { it.isNotEmpty() }
-                                ?: throw BridgedFailure(NetworkFailure.Validation(id, "empty question with no image")),
+                            query = effectiveQuery,
                             subject = snapshot.subject,
                             state = buddyState,
                             classNumber = 11,
                             chapter = chapterArg,
                             language = snapshot.buddyMode,
+                            imageDescription = description,
                             requestId = id,
                         )
                         buddyState = result.state
