@@ -90,6 +90,13 @@ dependencies {
     implementation(libs.firebase.config)
     ksp(libs.androidx.room.compiler)
     implementation(libs.lottie.compose)
+    // Phase 11 (rich rendering): markdown GFM + compose-latex math.
+    // Excluded by §0.3: image/coil transformer, syntax-highlight (-code),
+    // latex export/editor/preview modules.
+    implementation(libs.markdown.renderer.m3.android)
+    implementation(libs.latex.base)
+    implementation(libs.latex.parser)
+    implementation(libs.latex.renderer)
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     androidTestImplementation(libs.androidx.espresso.core)

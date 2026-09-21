@@ -430,7 +430,7 @@ fun ChatScreen(
                                 if (m.text.isNotEmpty()) AiText(
                                     text = m.text,
                                     selectable = !m.pending && m.error == null,
-                                    markdown = true,
+                                    rich = true,
                                     // Only the trailing bubble can stream; settled
                                     // history always parses immediately.
                                     streaming = streaming && i == messages.lastIndex,
@@ -544,7 +544,7 @@ fun ExerciseScreen(
                 exercise.isNotEmpty() -> AiText(
                     text = exercise,
                     selectable = true,
-                    markdown = true,
+                    rich = true,
                     streaming = streaming,
                 )
                 subject == null -> EmptyState(

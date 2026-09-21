@@ -53,6 +53,13 @@ firebase-bom = { group = "com.google.firebase", name = "firebase-bom", version =
 firebase-config = { group = "com.google.firebase", name = "firebase-config" }
 lottie-compose = { group = "com.airbnb.android", name = "lottie-compose", version.ref = "lottie" }
 androidx-vectordrawable-animated = { group = "androidx.vectordrawable", name = "vectordrawable-animated", version.ref = "vectordrawableAnimated" }
+# Phase 11 (rich rendering, pinned per §0.1 protocol — stack untouched):
+# mikepenz 0.40.2 = newest line built with Kotlin 2.2 (repo gradle.properties);
+# latex newest -kt2.1.0 variant (no -kt2.2.x exists on Maven Central).
+markdown-renderer-m3-android = { group = "com.mikepenz", name = "multiplatform-markdown-renderer-m3-android", version = "0.40.2" }
+latex-base = { group = "io.github.huarangmeng", name = "latex-base", version = "1.5.5-kt2.1.0" }
+latex-parser = { group = "io.github.huarangmeng", name = "latex-parser", version = "1.5.5-kt2.1.0" }
+latex-renderer = { group = "io.github.huarangmeng", name = "latex-renderer", version = "1.5.5-kt2.1.0" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
