@@ -1,6 +1,5 @@
 package com.penguiniq.ai.ui.markdown
 
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.InlineTextContent
@@ -16,11 +15,9 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlinx.coroutines.delay
 import com.hrm.latex.renderer.LatexAutoWrap
 import com.hrm.latex.renderer.measure.rememberLatexMeasurer
 import com.hrm.latex.renderer.model.LatexConfig
@@ -28,6 +25,8 @@ import com.hrm.latex.renderer.model.LatexTheme
 import com.mikepenz.markdown.annotator.annotatorSettings
 import com.mikepenz.markdown.annotator.buildMarkdownAnnotatedString
 import com.mikepenz.markdown.compose.LocalMarkdownAnnotator
+import com.mikepenz.markdown.compose.MarkdownElement
+import com.mikepenz.markdown.compose.components.MarkdownComponents
 import com.mikepenz.markdown.compose.components.markdownComponents
 import com.mikepenz.markdown.compose.elements.MarkdownParagraph
 import com.mikepenz.markdown.m3.Markdown
@@ -35,20 +34,26 @@ import com.mikepenz.markdown.m3.markdownColor
 import com.mikepenz.markdown.m3.markdownTypography
 import com.mikepenz.markdown.model.MarkdownAnnotator
 import com.mikepenz.markdown.model.rememberMarkdownState
+import kotlinx.coroutines.delay
+import org.intellij.markdown.flavours.gfm.GFMElementTypes
 
 /*
  * Phase 11 — AiRichText: library-based rich rendering adapter.
  *
- * Pipeline: raw Message.text → MathSegmenter (display-math boundaries
- * only) → mikepenz Markdown per text segment → huarangmeng LatexAutoWrap
- * per display block. Inline `$...$` rides the lib's own annotator hook:
- * TEXT nodes carrying math are consumed and re-emitted with measured
- * placeholders; every other span (bold/italic/code/link) stays default.
+ * Pipeline: raw Message.text → ONE mikepenz Markdown (full GFM: lists stay
+ * intact, tables, code) → huarangmeng LatexAutoWrap for display math via
+ * the lib's `custom` block hook (GFM BLOCK_MATH nodes) → measured inline
+ * `$...$` via the lib's own annotator hook (all other spans stay default).
  * Malformed content degrades to styled plain text; nothing ever crashes.
+ *
+ * No source splitting: an earlier design cut `$$...$$` out into separate
+ * composables and thereby severed list-item continuations (orphaned
+ * "1." markers + stranded code bubbles). Block math now renders in place.
  *
  * Raw-source rule: Message.text is untouched (copy/retry/persist intact);
  * this layer is presentation only. Theme comes from the composed M3
- * scheme (follows app themePref incl. in-app Light/Dark overrides).
+ * scheme (follows app themePref incl. in-app Light/Dark overrides —
+ * including inline math, which explicitly uses LatexTheme.material3()).
  */
 
 /** Display math baseline: body + 2sp. */
@@ -61,16 +66,8 @@ fun AiRichText(
     streaming: Boolean = false,
     selectable: Boolean = false,
 ) {
-    val segments = remember(text) { segmentMarkdown(text) }
     val content: @Composable () -> Unit = {
-        Column(modifier = modifier.fillMaxWidth()) {
-            segments.forEach { segment ->
-                when (segment) {
-                    is Segment.Markdown -> MikepenzSegment(text = segment.text)
-                    is Segment.DisplayMath -> DisplayMathBlock(segment.latex)
-                }
-            }
-        }
+        MikepenzSegment(text = text, modifier = modifier)
     }
     if (selectable) {
         SelectionContainer(content = content)
@@ -80,16 +77,24 @@ fun AiRichText(
 }
 
 @Composable
-private fun MikepenzSegment(text: String) {
+private fun MikepenzSegment(text: String, modifier: Modifier = Modifier) {
     // Retained across full-so-far updates: no loading flicker while streaming.
     val state = rememberMarkdownState(text, retainState = true)
     val ambientAnnotator = LocalMarkdownAnnotator.current
+    // Self-reference for the custom-fallback recursion below.
+    var componentsRef: MarkdownComponents? = null
     val components = remember(text) {
         markdownComponents(
-            paragraph = {
-                val raw = it.content.trimStart()
-                when {
-                    raw.startsWith("Refer") -> {
+                paragraph = {
+                    // NOTE: it.content is the WHOLE message text (node offsets
+                    // align into it) — never slice it; routing must inspect the
+                    // node's own subtree, not the full content.
+                    val nodeText = it.content.substring(
+                        it.node.startOffset.coerceIn(0, it.content.length),
+                        it.node.endOffset.coerceIn(0, it.content.length),
+                    ).trimStart()
+                    when {
+                    nodeText.startsWith("Refer") -> {
                         // Legacy Refer-line styling (primary + bold).
                         Text(
                             text = it.content,
@@ -100,7 +105,7 @@ private fun MikepenzSegment(text: String) {
                             modifier = Modifier.fillMaxWidth(),
                         )
                     }
-                    it.content.contains('$') -> {
+                    nodeHasMath(it.node) -> {
                         MarkdownMathParagraph(
                             content = it.content,
                             node = it.node,
@@ -110,7 +115,26 @@ private fun MikepenzSegment(text: String) {
                     else -> MarkdownParagraph(it.content, it.node)
                 }
             },
-        )
+            custom = { type, model ->
+                android.util.Log.d("AiRichText", "custom type=$type")
+                if (type == GFMElementTypes.BLOCK_MATH) {
+                    val raw = model.content.substring(
+                        model.node.startOffset.coerceIn(0, model.content.length),
+                        model.node.endOffset.coerceIn(0, model.content.length),
+                    )
+                    DisplayMathBlock(raw)
+                } else {
+                    // Preserve the lib's default unknown-type behavior
+                    // (recurse into children) instead of swallowing content.
+                    val refs = componentsRef
+                    if (refs != null) {
+                        model.node.children.forEach { child ->
+                            MarkdownElement(child, refs, model.content, false)
+                        }
+                    }
+                }
+            },
+        ).also { componentsRef = it }
     }
     Markdown(
         state,
@@ -133,7 +157,7 @@ private fun MikepenzSegment(text: String) {
             table = MaterialTheme.typography.bodyLarge,
         ),
         components = components,
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .padding(bottom = 4.dp),
     )
@@ -143,14 +167,13 @@ private fun MikepenzSegment(text: String) {
  * `$`-paragraph: default lib spans (bold/italic/code/link) via its own
  * builder; the chained annotator consumes INLINE_MATH/BLOCK_MATH nodes.
  *
- * Gap-proofing (root-cause fix): the GFM parser owns math boundaries
- * (TEXT-node scanning never even saw the formulas — the lib drops
- * unhandled math nodes silently). Every formula is PRE-MEASURED before
- * the string build: measured → placeholder, unmeasured (fonts still
- * loading) → raw `$...$` appended literally. A missing inlineContent id
- * renders NOTHING in Compose, so omission is now impossible. Unmeasured
- * paragraphs retry (fresh measurer, capped) so typeset math upgrades in
- * place once fonts arrive.
+ * Gap-proofing: the GFM parser owns math boundaries (TEXT-node scanning
+ * never saw the formulas — the lib drops unhandled math nodes silently).
+ * Every formula is PRE-MEASURED before the string build: measured →
+ * placeholder, unmeasured (fonts still loading) → raw `$...$` appended
+ * literally. A missing inlineContent id renders NOTHING in Compose, so
+ * omission is now impossible. Unmeasured paragraphs retry (fresh measurer,
+ * capped) so typeset math upgrades in place once fonts arrive.
  */
 @Composable
 private fun MarkdownMathParagraph(
@@ -162,6 +185,9 @@ private fun MarkdownMathParagraph(
     key(tick) {
         val inlineConfig = LatexConfig(
             fontSize = MaterialTheme.typography.bodyLarge.fontSize,
+            // Explicit M3 mapping (not auto/system): on a light app theme
+            // with dark system theme, auto() rendered near-invisible white.
+            theme = LatexTheme.material3(),
             accessibilityEnabled = true,
         )
         // Fresh measurer per tick: the lib caches null measurements, so a
@@ -186,20 +212,19 @@ private fun MarkdownMathParagraph(
                 }
             }
         }
-        val idToLatex = mutableMapOf<String, String>()
-        var counter = 0
+        // Append-order counter: ids match the inlineMap construction below
+        // (same predicate, same document order).
+        val idCounter = intArrayOf(0)
         val settings = annotatorSettings(
             annotator = com.mikepenz.markdown.model.markdownAnnotator { fullText, child ->
                 if (isMathNode(child)) {
                     val raw = fullText.substring(child.startOffset, child.endOffset)
-                    val latex = stripMathDelims(raw)
-                    // Measured → placeholder; blank/spaced/currency-shaped or
+                    val latex = cleanMathLatex(raw)
+                    // Measured → placeholder; blank/currency-shaped or
                     // unmeasured → raw literal. Always consumed: the default
                     // lib path drops math nodes silently.
-                    if (latex != null && !hasEdgeSpaces(latex) && measured[latex] == true) {
-                        val id = "math${counter++}"
-                        idToLatex[id] = latex
-                        appendInlineContent(id, raw)
+                    if (latex != null && measured[latex] == true) {
+                        appendInlineContent("math${idCounter[0]++}", raw)
                     } else {
                         append(raw)
                     }
@@ -211,17 +236,29 @@ private fun MarkdownMathParagraph(
         )
         val annotated = androidx.compose.ui.text.buildAnnotatedString {
             pushStyle(MaterialTheme.typography.bodyLarge.toSpanStyle())
-            content.buildMarkdownAnnotatedString(
-                textNode = node,
-                style = MaterialTheme.typography.bodyLarge,
-                annotatorSettings = settings,
+            // Builder-receiver overload (appends in place) — NOT the
+            // returning overload whose result would be silently dropped,
+            // yielding an empty paragraph.
+            buildMarkdownAnnotatedString(
+                content,
+                node,
+                settings,
             )
             pop()
         }
         // Counter is append-order deterministic; ids unique per paragraph.
-        val inlineMap: Map<String, InlineTextContent> = idToLatex.mapNotNull { (id, latex) ->
-            measurer.inlineContent(latex, inlineConfig)?.let { id to it }
-        }.toMap()
+        // (Recomputed here to match emission order above.)
+        val inlineMap: Map<String, InlineTextContent> = linkedMapOf<String, String>().let { idToLatex ->
+            var counter = 0
+            collectInlineLatex(node, content).forEach { latex ->
+                if (measured[latex] == true) {
+                    idToLatex["math${counter++}"] = latex
+                }
+            }
+            idToLatex.mapNotNull { (id, latex) ->
+                measurer.inlineContent(latex, inlineConfig)?.let { id to it }
+            }.toMap()
+        }
         Text(
             text = annotated,
             style = MaterialTheme.typography.bodyLarge,
@@ -238,8 +275,14 @@ private const val MAX_INLINE_RETRY = 3
 /** True for GFM math nodes (inline + block); everything else uses defaults. */
 fun isMathNode(child: org.intellij.markdown.ast.ASTNode): Boolean {
     val type = child.type
-    return type == org.intellij.markdown.flavours.gfm.GFMElementTypes.INLINE_MATH ||
-        type == org.intellij.markdown.flavours.gfm.GFMElementTypes.BLOCK_MATH
+    return type == GFMElementTypes.INLINE_MATH ||
+        type == GFMElementTypes.BLOCK_MATH
+}
+
+/** True when the node's subtree holds any math node (routing gate). */
+fun nodeHasMath(node: org.intellij.markdown.ast.ASTNode): Boolean {
+    if (isMathNode(node)) return true
+    return node.children.any(::nodeHasMath)
 }
 
 /**
@@ -264,8 +307,25 @@ fun hasEdgeSpaces(s: String): Boolean =
     s.isNotEmpty() && (s.first().isWhitespace() || s.last().isWhitespace())
 
 /**
- * Collects inline-math latexes by walking the AST (the parser — not regex
- * — owns math boundaries, so code spans can never leak in). Pure +
+ * Cleaned latex for a math-node literal, or null when it must stay raw:
+ * blank, single-`$` with edge spaces (currency rule), or degenerate.
+ * Double-`$$` padding spaces are trimmed (display content, never currency).
+ * Pure + JVM-testable.
+ */
+fun cleanMathLatex(raw: String): String? {
+    var s = stripMathDelims(raw) ?: return null
+    if (raw.startsWith("$$")) s = s.trim()
+    if (s.isBlank() || hasEdgeSpaces(s)) return null
+    // A clean formula never holds a raw `$` (currency pairs like `$5 and
+    // $10` collapse here and stay literal).
+    if ('$' in s) return null
+    return s
+}
+
+/**
+ * Collects CLEANED inline-math latexes by walking the AST (the parser —
+ * not regex — owns math boundaries, so code spans can never leak in).
+ * Uncleanable nodes (blank/currency-shaped) are excluded. Pure +
  * JVM-testable.
  */
 fun collectInlineLatex(
@@ -275,7 +335,7 @@ fun collectInlineLatex(
     val out = mutableListOf<String>()
     fun walk(n: org.intellij.markdown.ast.ASTNode) {
         if (isMathNode(n)) {
-            stripMathDelims(fullText.substring(n.startOffset, n.endOffset))?.let { out.add(it) }
+            cleanMathLatex(fullText.substring(n.startOffset, n.endOffset))?.let { out.add(it) }
         } else {
             n.children.forEach(::walk)
         }
@@ -284,12 +344,13 @@ fun collectInlineLatex(
     return out
 }
 
-/** Display `$$...$$` block: auto-wrapping LaTeX, app-theme mapped. */
+/** Display `$$...$$` raw span: auto-wrapping LaTeX, app-theme mapped. */
 @Composable
-private fun DisplayMathBlock(latex: String) {
+private fun DisplayMathBlock(rawSpan: String) {
+    val latex = stripMathDelims(rawSpan)?.trim().orEmpty()
     val fallback: @Composable () -> Unit = {
         Text(
-            text = latex,
+            text = rawSpan,
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier
@@ -299,8 +360,8 @@ private fun DisplayMathBlock(latex: String) {
     }
     // Diagnostics-driven gate (plain function, remembered): severe parse
     // errors render the raw source styled instead of risking composition.
-    val renderable = remember(latex) { isRenderableLatex(latex) }
-    if (latex.isBlank() || !renderable) {
+    val renderable = remember(rawSpan) { latex.isNotEmpty() && isRenderableLatex(latex) }
+    if (!renderable) {
         fallback()
         return
     }

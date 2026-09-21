@@ -8,6 +8,7 @@ import com.mikepenz.markdown.annotator.DefaultAnnotatorSettings
 import com.mikepenz.markdown.annotator.buildMarkdownAnnotatedString
 import com.mikepenz.markdown.model.markdownAnnotator
 import com.penguiniq.ai.ui.markdown.collectInlineLatex
+import com.penguiniq.ai.ui.markdown.cleanMathLatex
 import com.penguiniq.ai.ui.markdown.hasEdgeSpaces
 import com.penguiniq.ai.ui.markdown.isMathNode
 import com.penguiniq.ai.ui.markdown.stripMathDelims
@@ -70,6 +71,16 @@ class Phase11InlineGapTest {
         assertTrue(hasEdgeSpaces(" x"))
         assertFalse(hasEdgeSpaces("x^2"))
         assertFalse(hasEdgeSpaces(""))
+    }
+
+    @Test
+    fun cleanMathLatex_display_padding_vs_currency() {
+        // Display padding trimmed (renders); single-$ edge spaces kept raw.
+        assertEquals("\\text{A} + \\text{B}", cleanMathLatex("\$\$ \\text{A} + \\text{B} \$\$"))
+        assertEquals("x^2", cleanMathLatex("\$x^2\$"))
+        assertNull(cleanMathLatex("\$5 and \$10"))
+        assertNull(cleanMathLatex("\$\$"))
+        assertNull(cleanMathLatex(""))
     }
 
     private fun buildWithDecisions(

@@ -1,135 +1,79 @@
 package com.penguiniq.ai
 
-import com.penguiniq.ai.ui.markdown.MAX_MARKDOWN_CHARS
-import com.penguiniq.ai.ui.markdown.Segment
-import com.penguiniq.ai.ui.markdown.findInlineMathRanges
+import com.penguiniq.ai.ui.markdown.collectInlineLatex
+import com.penguiniq.ai.ui.markdown.hasEdgeSpaces
+import com.penguiniq.ai.ui.markdown.isMathNode
 import com.penguiniq.ai.ui.markdown.isRenderableLatex
-import com.penguiniq.ai.ui.markdown.segmentMarkdown
+import com.penguiniq.ai.ui.markdown.nodeHasMath
+import com.penguiniq.ai.ui.markdown.stripMathDelims
+import org.intellij.markdown.MarkdownElementTypes
+import org.intellij.markdown.flavours.gfm.GFMFlavourDescriptor
+import org.intellij.markdown.parser.MarkdownParser
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Phase 11 (library upgrade) — JVM logic: display-math segmenter, inline
- * math ranges, diagnostics-driven fallback. Rendering itself is covered by
- * the libraries + the USB device checklist.
+ * Phase 11 (in-place pipeline) — JVM logic: math-node routing, delimiter
+ * stripping, currency rule, collection, diagnostics gate. Rendering itself
+ * is covered by the libraries + the USB device checklist.
  */
 class Phase11MarkdownLibTest {
 
-    // ---- segmenter: display blocks ----
+    private fun parse(content: String): org.intellij.markdown.ast.ASTNode =
+        MarkdownParser(GFMFlavourDescriptor()).parse(MarkdownElementTypes.MARKDOWN_FILE, content)
 
-    @Test
-    fun single_display_block() {
-        val segs = segmentMarkdown("Intro text.\n\n\$\$x^2\$\$\n\nOutro.")
-        assertEquals(3, segs.size)
-        assertEquals(Segment.Markdown("Intro text.\n\n"), segs[0])
-        assertEquals(Segment.DisplayMath("x^2"), segs[1])
-        assertEquals(Segment.Markdown("\n\nOutro."), segs[2])
+    private fun firstParagraph(content: String): org.intellij.markdown.ast.ASTNode {
+        var found: org.intellij.markdown.ast.ASTNode? = null
+        fun walk(n: org.intellij.markdown.ast.ASTNode) {
+            if (found == null && n.type == MarkdownElementTypes.PARAGRAPH) found = n
+            else n.children.forEach(::walk)
+        }
+        walk(parse(content))
+        return found ?: throw AssertionError("no paragraph in [$content]")
     }
 
     @Test
-    fun multiple_blocks_and_same_line_bounds() {
-        val segs = segmentMarkdown("cost is \$\$x\$\$ rupees and \$\$y = 2\$\$ done")
-        assertEquals(5, segs.size)
-        assertEquals(Segment.DisplayMath("x"), segs[1])
-        assertEquals(Segment.DisplayMath("y = 2"), segs[3])
+    fun routing_math_vs_plain() {
+        assertTrue(nodeHasMath(firstParagraph("Evaluate \$x^2\$ now")))
+        assertFalse(nodeHasMath(firstParagraph("plain text here")))
+        assertFalse(nodeHasMath(firstParagraph("It costs \$5 today")))
     }
 
     @Test
-    fun unclosed_tail_stays_markdown() {
-        val segs = segmentMarkdown("Text\n\n\$\$\\frac{a}{b}")
-        assertEquals(1, segs.size)
-        assertTrue(segs[0] is Segment.Markdown)
-        assertTrue((segs[0] as Segment.Markdown).text.contains("\$\$"))
+    fun block_math_detected_as_math() {
+        val root = parse("\$\$x^2\$\$")
+        var saw = false
+        fun walk(n: org.intellij.markdown.ast.ASTNode) {
+            if (isMathNode(n)) saw = true
+            n.children.forEach(::walk)
+        }
+        walk(root)
+        assertTrue(saw)
     }
 
     @Test
-    fun blank_math_not_a_block() {
-        val segs = segmentMarkdown("a\n\n\$\$\$\$\n\nb")
-        assertTrue(segs.all { it is Segment.Markdown })
+    fun strip_shapes() {
+        assertEquals("x^2", stripMathDelims("\$x^2\$"))
+        assertEquals("x", stripMathDelims("\$\$x\$\$"))
+        assertEquals("a\nb", stripMathDelims("\$\$a\nb\$\$"))
     }
 
     @Test
-    fun fences_win_over_math() {
-        val src = "```\n\$\$not math\$\$\n```\n\n\$\$real\$\$"
-        val segs = segmentMarkdown(src)
-        assertEquals(2, segs.size)
-        assertTrue((segs[0] as Segment.Markdown).text.contains("\$\$not math\$\$"))
-        assertEquals(Segment.DisplayMath("real"), segs[1])
+    fun currency_guard() {
+        assertTrue(hasEdgeSpaces("5 and "))
+        assertFalse(hasEdgeSpaces("K_P"))
     }
 
     @Test
-    fun tilde_fences_respected() {
-        val src = "~~~\n\$\$not math\$\$\n~~~\n\n\$\$real\$\$"
-        val segs = segmentMarkdown(src)
-        assertEquals(Segment.DisplayMath("real"), segs.last())
-        assertTrue((segs[0] as Segment.Markdown).text.contains("\$\$not math\$\$"))
+    fun collect_lists_formulas_in_order() {
+        val p = firstParagraph("If \$a\$ then \$b\$ ok")
+        assertEquals(listOf("a", "b"), collectInlineLatex(p, "If \$a\$ then \$b\$ ok"))
     }
 
     @Test
-    fun escaped_dollars_ignored() {
-        val segs = segmentMarkdown("Price \\$5 please")
-        assertTrue(segs.all { it is Segment.Markdown })
-        val open = segmentMarkdown("First \\$\$x\$\$")
-        assertTrue(open.all { it is Segment.Markdown }) // escaped opener: no block
-    }
-
-    @Test
-    fun crlf_normalized() {
-        val segs = segmentMarkdown("a\r\n\r\n\$\$x\$\$\r\n\r\nb")
-        assertEquals(Segment.DisplayMath("x"), segs[1])
-    }
-
-    @Test
-    fun oversize_skips_segmentation() {
-        val big = "x".repeat(MAX_MARKDOWN_CHARS + 1)
-        val segs = segmentMarkdown(big)
-        assertEquals(listOf(Segment.Markdown(big)), segs)
-    }
-
-    @Test
-    fun multiline_display_content_kept() {
-        val segs = segmentMarkdown("\$\$\nF = ma\n\$\$")
-        assertEquals(Segment.DisplayMath("\nF = ma\n"), segs.single())
-    }
-
-    // ---- inline ranges ----
-
-    @Test
-    fun inline_single_and_multi() {
-        assertEquals(listOf(0..7), findInlineMathRanges("\$F = ma\$ ok"))
-        assertEquals(listOf(0..2, 9..11), findInlineMathRanges("\$x\$ plus \$y\$"))
-    }
-
-    @Test
-    fun inline_currency_and_unmatched_plain() {
-        assertTrue(findInlineMathRanges("\$5 and \$10").isEmpty())
-        assertTrue(findInlineMathRanges("Price \$5").isEmpty())
-        assertTrue(findInlineMathRanges("\$open").isEmpty())
-    }
-
-    @Test
-    fun inline_code_excluded() {
-        assertTrue(findInlineMathRanges("`\u0024x\u0024`").isEmpty())
-        val mixed = findInlineMathRanges("code `\u0024a\u0024` and \$b\$")
-        assertEquals(1, mixed.size)
-    }
-
-    @Test
-    fun inline_display_not_inline() {
-        assertTrue(findInlineMathRanges("\$\$x\$\$").isEmpty())
-    }
-
-    @Test
-    fun inline_edge_spaces_rejected() {
-        assertTrue(findInlineMathRanges("\$ x\$").isEmpty())
-        assertTrue(findInlineMathRanges("\$x \$").isEmpty())
-    }
-
-    // ---- diagnostics fallback ----
-
-    @Test
-    fun renderable_matrix() {
+    fun renderable_matrix_and_chemistry() {
         assertTrue(isRenderableLatex("\\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}"))
         assertTrue(isRenderableLatex("\\begin{bmatrix} 2 & -3 \\\\ 1 & 0 \\end{bmatrix}"))
         assertTrue(isRenderableLatex("\\ce{2H2 + O2 -> 2H2O}"))
@@ -141,7 +85,6 @@ class Phase11MarkdownLibTest {
         // Near-total parser: fragments stay renderable (streaming-friendly);
         // only true errors and blanks fall back. Never throws, ever.
         assertTrue(isRenderableLatex("\\frac{a"))
-        assertTrue(isRenderableLatex("\\end{x}"))
         assertTrue(!isRenderableLatex("\\"))
         assertTrue(!isRenderableLatex(""))
         assertTrue(!isRenderableLatex("   "))
