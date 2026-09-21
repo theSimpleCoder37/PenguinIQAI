@@ -59,6 +59,70 @@ import org.intellij.markdown.flavours.gfm.GFMElementTypes
 /** Display math baseline: body + 2sp. */
 private val DISPLAY_MATH_SIZE = 18.sp
 
+/**
+ * Tall display constructs that overflow an inline line (row breaks or
+ * matrix environments). Pure + JVM-testable.
+ */
+private fun isTallMath(latex: String): Boolean =
+    "\\\\" in latex || "\\begin{" in latex
+
+/**
+ * Lifts tall single-line `$$...$$` spans (whole trimmed line) to top-level
+ * display blocks by blank-separating them. The parser nests such spans
+ * inside paragraphs, where an inline placeholder overflows the line;
+ * lifted, they become sibling BLOCK_MATH nodes (list indent preserved, so
+ * items stay intact) rendered by the display hook below.
+ *
+ * Untouched: mid-text `$$` (stays inline), short spans (inline is fine),
+ * unclosed `$$` (streaming-safe raw), fenced code, table rows.
+ * Presentation-only transform; Message.text is never modified.
+ */
+fun liftTallDisplayMath(src: String): String {
+    val text = src.replace("\r\n", "\n").replace('\r', '\n')
+    val lines = text.split('\n')
+    // Fast path: no display math at all.
+    if (!lines.any { "$$" in it }) return text
+    val out = mutableListOf<String>()
+    var inFence: String? = null
+    var i = 0
+    while (i < lines.size) {
+        val line = lines[i]
+        val trimmed = line.trim()
+        val fence = if (trimmed.startsWith("```")) "```" else if (trimmed.startsWith("~~~")) "~~~" else null
+        if (fence != null) {
+            inFence = if (inFence == null) fence else if (inFence == fence) null else inFence
+            out.add(line)
+            i++
+            continue
+        }
+        if (inFence != null || trimmed.startsWith("|")) {
+            out.add(line)
+            i++
+            continue
+        }
+        val first = trimmed.indexOf("$$")
+        if (first < 0) {
+            out.add(line)
+            i++
+            continue
+        }
+        // Whole trimmed line = one $$...$$ span?
+        val last = trimmed.lastIndexOf("$$")
+        if (first == 0 && last > first && trimmed.indexOf("$$", first + 2) == last &&
+            isTallMath(trimmed.substring(first + 2, last))
+        ) {
+            if (out.isNotEmpty() && out.last().isNotBlank()) out.add("")
+            out.add(line)
+            if (i + 1 < lines.size && lines[i + 1].isNotBlank()) out.add("")
+            i++
+            continue
+        }
+        out.add(line)
+        i++
+    }
+    return out.joinToString("\n")
+}
+
 @Composable
 fun AiRichText(
     text: String,
@@ -66,8 +130,9 @@ fun AiRichText(
     streaming: Boolean = false,
     selectable: Boolean = false,
 ) {
+    val lifted = remember(text) { liftTallDisplayMath(text) }
     val content: @Composable () -> Unit = {
-        MikepenzSegment(text = text, modifier = modifier)
+        MikepenzSegment(text = lifted, modifier = modifier)
     }
     if (selectable) {
         SelectionContainer(content = content)
