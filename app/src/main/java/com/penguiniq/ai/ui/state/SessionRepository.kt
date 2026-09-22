@@ -15,6 +15,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import com.penguiniq.ai.data.AttachImage
 import com.penguiniq.ai.data.Message
 import com.penguiniq.ai.data.MessageRole
+import com.penguiniq.ai.data.MessageStatus
 import com.penguiniq.ai.data.Session
 import com.penguiniq.ai.data.Tool
 import kotlinx.coroutines.flow.Flow
@@ -36,6 +37,8 @@ data class SessionEntity(
     val exercise: String,
     /** Phase 10: Buddy topic snapshot JSON (nullable; history rebuilds from messages). */
     val buddyState: String? = null,
+    /** Phase 11R: MessageStatus ordinal for the exercise content (default COMPLETE). */
+    val exerciseStatus: Int = 0,
 )
 
 @Entity(tableName = "messages", primaryKeys = ["sessionId", "idx"])
@@ -46,6 +49,12 @@ data class MessageEntity(
     val text: String,
     val imageName: String?,    // AttachImage.name — nullable
     val imageUri: String?,     // AttachImage.uri — FILE PATH, not a blob
+    /**
+     * Phase 11R: MessageStatus ordinal (0=COMPLETE default, 1=INTERRUPTED,
+     * 2=ERROR). STREAMING is never persisted — abrupt ends write
+     * INTERRUPTED. Legacy rows (pre-v3) read as COMPLETE via the default.
+     */
+    val status: Int = 0,
 )
 
 @Dao
@@ -90,7 +99,28 @@ val MIGRATION_1_2: Migration = object : Migration(1, 2) {
     }
 }
 
-@Database(entities = [SessionEntity::class, MessageEntity::class], version = 2, exportSchema = true)
+/**
+ * Phase 11R migration (NON-destructive): adds the persisted completion-status
+ * column. Existing rows read back with status = 0 (COMPLETE). Never use
+ * fallbackToDestructiveMigration — it would wipe history.
+ */
+val MIGRATION_2_3: Migration = object : Migration(2, 3) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE messages ADD COLUMN status INTEGER NOT NULL DEFAULT 0")
+    }
+}
+
+/**
+ * Phase 11R migration (NON-destructive): adds the persisted exercise-status
+ * column. Existing rows read back with exerciseStatus = 0 (COMPLETE).
+ */
+val MIGRATION_3_4: Migration = object : Migration(3, 4) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE sessions ADD COLUMN exerciseStatus INTEGER NOT NULL DEFAULT 0")
+    }
+}
+
+@Database(entities = [SessionEntity::class, MessageEntity::class], version = 4, exportSchema = true)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun sessionDao(): SessionDao
 
@@ -103,7 +133,7 @@ abstract class AppDatabase : RoomDatabase() {
                     context.applicationContext,
                     AppDatabase::class.java,
                     "penguiniq.db",
-                ).addMigrations(MIGRATION_1_2).build().also { instance = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build().also { instance = it }
             }
     }
 }
@@ -116,6 +146,8 @@ internal fun mapSession(row: SessionEntity, msgs: List<MessageEntity>): Session?
             role = if (m.role == "user") MessageRole.USER else MessageRole.AI,
             text = m.text,
             image = if (m.imageUri != null) AttachImage(m.imageName ?: "", m.imageUri) else null,
+            // Phase 11R: unknown ordinals (future versions) read as COMPLETE.
+            status = MessageStatus.entries.getOrNull(m.status) ?: MessageStatus.COMPLETE,
         )
     }
     return Session(
@@ -128,6 +160,7 @@ internal fun mapSession(row: SessionEntity, msgs: List<MessageEntity>): Session?
         messages = ordered,
         exercise = row.exercise,
         buddyStateJson = row.buddyState,
+        exerciseStatus = MessageStatus.entries.getOrNull(row.exerciseStatus) ?: MessageStatus.COMPLETE,
     )
 }
 
@@ -141,6 +174,7 @@ internal fun Session.toEntity(): SessionEntity = SessionEntity(
     chapter = chapter,
     exercise = exercise,
     buddyState = buddyStateJson,
+    exerciseStatus = exerciseStatus.ordinal,
 )
 
 /** Joins rows into tool-grouped sessions; orphan messages (no session row) drop silently. */
@@ -167,7 +201,7 @@ class SessionRepository(private val db: AppDatabase) {
         dao.upsertSessions(sessions.map { it.toEntity() })
         dao.upsertMessages(sessions.flatMap { s ->
             s.messages.mapIndexed { i, m ->
-                MessageEntity(s.id, i, if (m.role == MessageRole.USER) "user" else "ai", m.text, m.image?.name, m.image?.uri)
+                MessageEntity(s.id, i, if (m.role == MessageRole.USER) "user" else "ai", m.text, m.image?.name, m.image?.uri, m.status.ordinal)
             }
         })
     }

@@ -130,6 +130,7 @@ fun AppNavHost(
                 onSend = { onEvent(com.penguiniq.ai.ui.state.UiEvent.Send) },
                 onNewChat = { onEvent(com.penguiniq.ai.ui.state.UiEvent.NewChat) },
                 onRetry = { onEvent(com.penguiniq.ai.ui.state.UiEvent.RetryMessage) },
+                onCopied = { onEvent(com.penguiniq.ai.ui.state.UiEvent.Copied) },
                 onSetMode = { onEvent(com.penguiniq.ai.ui.state.UiEvent.SetMode(it)) },
                 onOpenSettings = { onEvent(com.penguiniq.ai.ui.state.UiEvent.OpenSettings) }, // H2
                 dropdown = uiState.dropdown,
@@ -154,10 +155,12 @@ fun AppNavHost(
                 subject = uiState.subject,
                 chapter = uiState.chapter,
                 exercise = uiState.activeExercise(Tool.EXERCISE, uiState.subject, uiState.chapter), // M3: filter-keyed
+                exerciseStatus = uiState.activeExerciseStatus(Tool.EXERCISE, uiState.subject, uiState.chapter),
                 streaming = uiState.streaming,
                 onBack = { navController.popBackStack() },
                 onOpenPicker = { onEvent(com.penguiniq.ai.ui.state.UiEvent.OpenPicker(it)) },
                 onGenerate = { onEvent(com.penguiniq.ai.ui.state.UiEvent.Generate) },
+                onCopied = { onEvent(com.penguiniq.ai.ui.state.UiEvent.Copied) },
                 onOpenSettings = { onEvent(com.penguiniq.ai.ui.state.UiEvent.OpenSettings) }, // H2
                 dropdown = uiState.dropdown,
                 onToggleDropdown = { onEvent(com.penguiniq.ai.ui.state.UiEvent.OpenDropdown(com.penguiniq.ai.ui.state.DropdownKind.TOOL)) },

@@ -4,7 +4,6 @@ import com.penguiniq.ai.ui.markdown.collectInlineLatex
 import com.penguiniq.ai.ui.markdown.hasEdgeSpaces
 import com.penguiniq.ai.ui.markdown.isMathNode
 import com.penguiniq.ai.ui.markdown.isRenderableLatex
-import com.penguiniq.ai.ui.markdown.liftTallDisplayMath
 import com.penguiniq.ai.ui.markdown.nodeHasMath
 import com.penguiniq.ai.ui.markdown.stripMathDelims
 import org.intellij.markdown.MarkdownElementTypes
@@ -89,30 +88,5 @@ class Phase11MarkdownLibTest {
         assertTrue(!isRenderableLatex("\\"))
         assertTrue(!isRenderableLatex(""))
         assertTrue(!isRenderableLatex("   "))
-    }
-
-    @Test
-    fun lift_tall_single_line_display() {
-        val src = "14. Prove X:\n    \$\$ \\text{A} = \\\\frac{1}{2} \$\$"
-        assertEquals(
-            "14. Prove X:\n\n    \$\$ \\text{A} = \\\\frac{1}{2} \$\$",
-            liftTallDisplayMath(src),
-        )
-    }
-
-    @Test
-    fun lift_leaves_short_midtext_fences_tables_unclosed() {
-        // Short whole-line span: inline is fine, untouched.
-        assertEquals("\$\$x^2\$\$", liftTallDisplayMath("\$\$x^2\$\$"))
-        // Mid-text span: untouched.
-        assertEquals("cost is \$\$x\$\$ rupees", liftTallDisplayMath("cost is \$\$x\$\$ rupees"))
-        // Fenced code: untouched.
-        assertEquals("```\n\$\$x \\\\ y\$\$\n```", liftTallDisplayMath("```\n\$\$x \\\\ y\$\$\n```"))
-        // Table row: untouched.
-        assertEquals("| \$\$a \\\\ b\$\$ |", liftTallDisplayMath("| \$\$a \\\\ b\$\$ |"))
-        // Unclosed tail: untouched (streaming-safe).
-        assertEquals("see \$\$\\frac{a}{b}", liftTallDisplayMath("see \$\$\\frac{a}{b}"))
-        // No math: identical.
-        assertEquals("plain", liftTallDisplayMath("plain"))
     }
 }

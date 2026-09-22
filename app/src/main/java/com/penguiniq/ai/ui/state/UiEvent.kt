@@ -49,6 +49,7 @@ sealed class UiEvent {
     data object ToastUndo : UiEvent()
     data object DismissToast : UiEvent()
     data object RetryMessage : UiEvent()      // Phase 9: re-run a failed AI message
+    data object Copied : UiEvent()            // Phase 11R: copy feedback toast ("Copied")
 
     // --- history (§7 actions 21, 23) ---
     data class OpenHistory(val tool: Tool) : UiEvent()

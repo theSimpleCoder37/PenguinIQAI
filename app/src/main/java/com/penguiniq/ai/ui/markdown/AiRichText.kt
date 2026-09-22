@@ -1,5 +1,9 @@
 package com.penguiniq.ai.ui.markdown
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.InlineTextContent
@@ -12,13 +16,18 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isUnspecified
 import androidx.compose.ui.unit.sp
 import com.hrm.latex.renderer.LatexAutoWrap
+import com.hrm.latex.renderer.measure.LatexMeasurerState
 import com.hrm.latex.renderer.measure.rememberLatexMeasurer
 import com.hrm.latex.renderer.model.LatexConfig
 import com.hrm.latex.renderer.model.LatexTheme
@@ -38,90 +47,38 @@ import kotlinx.coroutines.delay
 import org.intellij.markdown.flavours.gfm.GFMElementTypes
 
 /*
- * Phase 11 — AiRichText: library-based rich rendering adapter.
+ * Phase 11R — AiRichText: segmented streaming render + measured math routing.
  *
- * Pipeline: raw Message.text → ONE mikepenz Markdown (full GFM: lists stay
- * intact, tables, code) → huarangmeng LatexAutoWrap for display math via
- * the lib's `custom` block hook (GFM BLOCK_MATH nodes) → measured inline
- * `$...$` via the lib's own annotator hook (all other spans stay default).
- * Malformed content degrades to styled plain text; nothing ever crashes.
- *
- * No source splitting: an earlier design cut `$$...$$` out into separate
- * composables and thereby severed list-item continuations (orphaned
- * "1." markers + stranded code bubbles). Block math now renders in place.
+ * - Settled-prefix / active-tail segmentation (StreamRender.kt): settled
+ *   segments parse ONCE (keyed, frozen); only the active tail reparses per
+ *   coalesced patch (<=10 Hz from the ViewModel). Whole-document reparse
+ *   during streaming is gone by construction.
+ * - Measurement-driven routing: each math node is measured with the SAME
+ *   LatexConfig used for rendering; fits -> InlineTextContent, too
+ *   wide/tall -> promoted to a full-width LatexAutoWrap line directly under
+ *   its paragraph (render time only; the source string is never rewritten),
+ *   unmeasurable -> styled raw literal. Blank/clipped/overlapped output is
+ *   impossible by construction: every branch has a visible fallback.
+ * - Display blocks retry measurement while fonts load, plus one settle
+ *   re-measure when streaming ends, so late fonts always upgrade the frame.
  *
  * Raw-source rule: Message.text is untouched (copy/retry/persist intact);
- * this layer is presentation only. Theme comes from the composed M3
- * scheme (follows app themePref incl. in-app Light/Dark overrides —
- * including inline math, which explicitly uses LatexTheme.material3()).
+ * this layer is presentation only. Theme comes from the composed M3 scheme.
  */
 
 /** Display math baseline: body + 2sp. */
 private val DISPLAY_MATH_SIZE = 18.sp
 
-/**
- * Tall display constructs that overflow an inline line (row breaks or
- * matrix environments). Pure + JVM-testable.
- */
-private fun isTallMath(latex: String): Boolean =
-    "\\\\" in latex || "\\begin{" in latex
+/** Max font-load retry rounds per math site (then the raw fallback stands). */
+private const val MAX_MATH_RETRY = 4
 
 /**
- * Lifts tall single-line `$$...$$` spans (whole trimmed line) to top-level
- * display blocks by blank-separating them. The parser nests such spans
- * inside paragraphs, where an inline placeholder overflows the line;
- * lifted, they become sibling BLOCK_MATH nodes (list indent preserved, so
- * items stay intact) rendered by the display hook below.
- *
- * Untouched: mid-text `$$` (stays inline), short spans (inline is fine),
- * unclosed `$$` (streaming-safe raw), fenced code, table rows.
- * Presentation-only transform; Message.text is never modified.
+ * Tall display constructs that overflow an inline line (row breaks or
+ * matrix environments). Pure + JVM-testable. Used only as a fast-path hint;
+ * the measured height rule in decideMathPlacement is authoritative.
  */
-fun liftTallDisplayMath(src: String): String {
-    val text = src.replace("\r\n", "\n").replace('\r', '\n')
-    val lines = text.split('\n')
-    // Fast path: no display math at all.
-    if (!lines.any { "$$" in it }) return text
-    val out = mutableListOf<String>()
-    var inFence: String? = null
-    var i = 0
-    while (i < lines.size) {
-        val line = lines[i]
-        val trimmed = line.trim()
-        val fence = if (trimmed.startsWith("```")) "```" else if (trimmed.startsWith("~~~")) "~~~" else null
-        if (fence != null) {
-            inFence = if (inFence == null) fence else if (inFence == fence) null else inFence
-            out.add(line)
-            i++
-            continue
-        }
-        if (inFence != null || trimmed.startsWith("|")) {
-            out.add(line)
-            i++
-            continue
-        }
-        val first = trimmed.indexOf("$$")
-        if (first < 0) {
-            out.add(line)
-            i++
-            continue
-        }
-        // Whole trimmed line = one $$...$$ span?
-        val last = trimmed.lastIndexOf("$$")
-        if (first == 0 && last > first && trimmed.indexOf("$$", first + 2) == last &&
-            isTallMath(trimmed.substring(first + 2, last))
-        ) {
-            if (out.isNotEmpty() && out.last().isNotBlank()) out.add("")
-            out.add(line)
-            if (i + 1 < lines.size && lines[i + 1].isNotBlank()) out.add("")
-            i++
-            continue
-        }
-        out.add(line)
-        i++
-    }
-    return out.joinToString("\n")
-}
+fun isTallMath(latex: String): Boolean =
+    "\\\\" in latex || "\\begin{" in latex
 
 @Composable
 fun AiRichText(
@@ -130,39 +87,132 @@ fun AiRichText(
     streaming: Boolean = false,
     selectable: Boolean = false,
 ) {
-    val lifted = remember(text) { liftTallDisplayMath(text) }
-    val content: @Composable () -> Unit = {
-        MikepenzSegment(text = lifted, modifier = modifier)
-    }
-    if (selectable) {
-        SelectionContainer(content = content)
-    } else {
-        content()
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        val density = LocalDensity.current
+        val availableWidthPx = with(density) { maxWidth.toPx() }
+        val type = MaterialTheme.typography.bodyLarge
+        val lineHeightPx = with(density) {
+            if (type.lineHeight.isUnspecified) (type.fontSize.value * 1.6f).sp.toPx()
+            else type.lineHeight.toPx()
+        }
+        // Warm once per message (remember keys are density/measurer/fonts —
+        // stable, so this never re-creates per delta or per paragraph).
+        val measurer = rememberLatexMeasurer()
+        // Segmentation: streaming -> settled prefix frozen + active tail;
+        // settled history -> everything settled up front, parsed once.
+        val split: Pair<List<String>, String> = remember(text, streaming) {
+            if (streaming) {
+                val (s, a) = splitForStreaming(stripCaretForCopy(text))
+                Pair(s.map(::normalizeMathDelimiters), a)
+            } else {
+                val (s, a) = splitForStreaming(stripCaretForCopy(text))
+                // Settle: the tail becomes settled segments (one final parse
+                // each); the message is never reparsed again.
+                val whole = s + a
+                val blocks = if (whole.isEmpty()) {
+                    emptyList()
+                } else {
+                    whole.joinToString("\n\n").split(Regex("\n\\s*\n"))
+                        .map { it.trim() }.filter { it.isNotEmpty() }
+                }
+                Pair(blocks.map(::normalizeMathDelimiters), "")
+            }
+        }
+        val settled: List<String> = split.first
+        val active: String = split.second
+
+        val content: @Composable () -> Unit = {
+            Column(Modifier.fillMaxWidth()) {
+                settled.forEachIndexed { i, seg ->
+                    // Stable while the prefix is stable: no recompute when
+                    // `active` changes. Fade runs once for newly-settled
+                    // segments during streaming; history renders instantly.
+                    key("settled-$i-${seg.hashCode()}") {
+                        SegmentBlock(
+                            segment = seg,
+                            streaming = false,
+                            animateSettle = streaming,
+                            measurer = measurer,
+                            availableWidthPx = availableWidthPx,
+                            lineHeightPx = lineHeightPx,
+                        )
+                    }
+                }
+                if (active.isNotEmpty()) {
+                    key("active-tail") {
+                        SegmentBlock(
+                            segment = active,
+                            streaming = true,
+                            animateSettle = false,
+                            measurer = measurer,
+                            availableWidthPx = availableWidthPx,
+                            lineHeightPx = lineHeightPx,
+                        )
+                    }
+                }
+            }
+        }
+        if (selectable) {
+            SelectionContainer(content = content)
+        } else {
+            content()
+        }
     }
 }
 
 @Composable
-private fun MikepenzSegment(text: String, modifier: Modifier = Modifier) {
-    // Retained across full-so-far updates: no loading flicker while streaming.
-    val state = rememberMarkdownState(text, retainState = true)
+private fun SegmentBlock(
+    segment: String,
+    streaming: Boolean,
+    animateSettle: Boolean,
+    measurer: LatexMeasurerState,
+    availableWidthPx: Float,
+    lineHeightPx: Float,
+    modifier: Modifier = Modifier,
+) {
+    var entered by remember(segment) { mutableStateOf(!animateSettle) }
+    val alpha by animateFloatAsState(
+        targetValue = if (entered) 1f else 0f,
+        animationSpec = tween(durationMillis = 220),
+        label = "settle-fade",
+    )
+    if (animateSettle) {
+        LaunchedEffect(segment) { entered = true }
+    }
+    // Retained across tail updates: no loading flicker while streaming.
+    val state = rememberMarkdownState(segment, retainState = true)
     val ambientAnnotator = LocalMarkdownAnnotator.current
+    val theme = LatexTheme.material3()
+    val bodyFontSize = MaterialTheme.typography.bodyLarge.fontSize
+    val inlineConfig = remember(theme, bodyFontSize) {
+        LatexConfig(
+            fontSize = bodyFontSize,
+            // Explicit M3 mapping (not auto/system): on a light app theme
+            // with dark system theme, auto() rendered near-invisible white.
+            theme = theme,
+            accessibilityEnabled = true,
+        )
+    }
     // Self-reference for the custom-fallback recursion below.
     var componentsRef: MarkdownComponents? = null
-    val components = remember(text) {
+    // Stable across deltas by construction: no per-delta key. Rebuilds only
+    // when truly structural inputs (annotator, measurer, width) change.
+    val components = remember(ambientAnnotator, measurer, availableWidthPx, lineHeightPx, streaming) {
         markdownComponents(
-                paragraph = {
-                    // NOTE: it.content is the WHOLE message text (node offsets
-                    // align into it) — never slice it; routing must inspect the
-                    // node's own subtree, not the full content.
-                    val nodeText = it.content.substring(
-                        it.node.startOffset.coerceIn(0, it.content.length),
-                        it.node.endOffset.coerceIn(0, it.content.length),
-                    ).trimStart()
-                    when {
+            paragraph = {
+                // Node slice (never the whole message): routing inspects the
+                // node's own subtree; Refer styling renders the slice only.
+                val slice = it.content.substring(
+                    it.node.startOffset.coerceIn(0, it.content.length),
+                    it.node.endOffset.coerceIn(0, it.content.length),
+                )
+                val nodeText = slice.trimStart()
+                when {
                     nodeText.startsWith("Refer") -> {
-                        // Legacy Refer-line styling (primary + bold).
+                        // Legacy Refer-line styling (primary + bold), scoped
+                        // to this paragraph's own slice.
                         Text(
-                            text = it.content,
+                            text = slice.trimEnd(),
                             style = MaterialTheme.typography.bodyLarge.copy(
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.primary,
@@ -175,19 +225,23 @@ private fun MikepenzSegment(text: String, modifier: Modifier = Modifier) {
                             content = it.content,
                             node = it.node,
                             ambientAnnotator = ambientAnnotator,
+                            measurer = measurer,
+                            inlineConfig = inlineConfig,
+                            availableWidthPx = availableWidthPx,
+                            lineHeightPx = lineHeightPx,
+                            streaming = streaming,
                         )
                     }
                     else -> MarkdownParagraph(it.content, it.node)
                 }
             },
             custom = { type, model ->
-                android.util.Log.d("AiRichText", "custom type=$type")
                 if (type == GFMElementTypes.BLOCK_MATH) {
                     val raw = model.content.substring(
                         model.node.startOffset.coerceIn(0, model.content.length),
                         model.node.endOffset.coerceIn(0, model.content.length),
                     )
-                    DisplayMathBlock(raw)
+                    DisplayMathBlock(raw, streaming = streaming, measurer = measurer)
                 } else {
                     // Preserve the lib's default unknown-type behavior
                     // (recurse into children) instead of swallowing content.
@@ -224,7 +278,8 @@ private fun MikepenzSegment(text: String, modifier: Modifier = Modifier) {
         components = components,
         modifier = modifier
             .fillMaxWidth()
-            .padding(bottom = 4.dp),
+            .padding(bottom = 4.dp)
+            .graphicsLayer { this.alpha = alpha },
     )
 }
 
@@ -232,64 +287,69 @@ private fun MikepenzSegment(text: String, modifier: Modifier = Modifier) {
  * `$`-paragraph: default lib spans (bold/italic/code/link) via its own
  * builder; the chained annotator consumes INLINE_MATH/BLOCK_MATH nodes.
  *
- * Gap-proofing: the GFM parser owns math boundaries (TEXT-node scanning
- * never saw the formulas — the lib drops unhandled math nodes silently).
- * Every formula is PRE-MEASURED before the string build: measured →
- * placeholder, unmeasured (fonts still loading) → raw `$...$` appended
- * literally. A missing inlineContent id renders NOTHING in Compose, so
- * omission is now impossible. Unmeasured paragraphs retry (fresh measurer,
- * capped) so typeset math upgrades in place once fonts arrive.
+ * ONE shared walk produces the ordered (latex, placement) jobs: measured
+ * with the same config used for render, routed by decideMathPlacement.
+ * INLINE -> placeholder, PROMOTE -> consumed silently here and typeset as a
+ * full-width display line under the paragraph, RAW -> literal source.
+ * Every formula lands somewhere visible; omission is impossible.
  */
 @Composable
 private fun MarkdownMathParagraph(
     content: String,
     node: org.intellij.markdown.ast.ASTNode,
     ambientAnnotator: MarkdownAnnotator,
+    measurer: LatexMeasurerState,
+    inlineConfig: LatexConfig,
+    availableWidthPx: Float,
+    lineHeightPx: Float,
+    streaming: Boolean,
 ) {
     var tick by remember(content) { mutableIntStateOf(0) }
+    // Settle re-measure: late fonts upgrade the final frame.
+    LaunchedEffect(streaming, content) {
+        if (!streaming && tick <= MAX_MATH_RETRY) tick++
+    }
     key(tick) {
-        val inlineConfig = LatexConfig(
-            fontSize = MaterialTheme.typography.bodyLarge.fontSize,
-            // Explicit M3 mapping (not auto/system): on a light app theme
-            // with dark system theme, auto() rendered near-invisible white.
-            theme = LatexTheme.material3(),
-            accessibilityEnabled = true,
-        )
-        // Fresh measurer per tick: the lib caches null measurements, so a
-        // retry must remeasure cleanly instead of reading poisoned cache.
-        val measurer = rememberLatexMeasurer(inlineConfig)
-        val measured = remember(content, node, measurer) {
-            collectInlineLatex(node, content).distinct().associateWith { latex ->
-                try {
-                    measurer.inlineContent(latex, inlineConfig) != null
+        data class Job(val latex: String, val placement: MathPlacement)
+
+        // Single shared walk: measure + route each formula once.
+        val jobs = remember(content, node, measurer, tick) {
+            collectInlineLatex(node, content).map { latex ->
+                val dims = try {
+                    measurer.measure(latex, inlineConfig)
                 } catch (e: Exception) {
-                    false
+                    null
                 }
+                val placement = decideMathPlacement(
+                    measuredWidthPx = dims?.widthPx,
+                    measuredHeightPx = dims?.heightPx,
+                    availableWidthPx = availableWidthPx,
+                    lineHeightPx = lineHeightPx,
+                )
+                Job(latex, placement)
             }
         }
-        val unmeasured = measured.count { !it.value }
-        if (unmeasured > 0) {
-            android.util.Log.d("AiRichText", "inline math unmeasured=$unmeasured total=${measured.size}")
-            if (tick < MAX_INLINE_RETRY) {
-                LaunchedEffect(measured, tick) {
-                    delay(400L * (tick + 1))
-                    tick++
-                }
+        val unmeasured = jobs.count { it.placement == MathPlacement.RAW }
+        if (unmeasured > 0 && tick < MAX_MATH_RETRY) {
+            LaunchedEffect(jobs, tick) {
+                delay(400L * (tick + 1))
+                tick++
             }
         }
-        // Append-order counter: ids match the inlineMap construction below
-        // (same predicate, same document order).
-        val idCounter = intArrayOf(0)
+        var cursor = 0
         val settings = annotatorSettings(
             annotator = com.mikepenz.markdown.model.markdownAnnotator { fullText, child ->
                 if (isMathNode(child)) {
                     val raw = fullText.substring(child.startOffset, child.endOffset)
                     val latex = cleanMathLatex(raw)
-                    // Measured → placeholder; blank/currency-shaped or
-                    // unmeasured → raw literal. Always consumed: the default
-                    // lib path drops math nodes silently.
-                    if (latex != null && measured[latex] == true) {
-                        appendInlineContent("math${idCounter[0]++}", raw)
+                    val job = jobs.getOrNull(cursor++)
+                    if (latex != null && job != null && job.latex == latex &&
+                        job.placement == MathPlacement.INLINE
+                    ) {
+                        appendInlineContent("math${cursor - 1}", raw)
+                    } else if (job != null && job.placement == MathPlacement.PROMOTE) {
+                        // Consumed: typeset below the paragraph (never blank,
+                        // never duplicated — the display line always renders).
                     } else {
                         append(raw)
                     }
@@ -311,31 +371,137 @@ private fun MarkdownMathParagraph(
             )
             pop()
         }
-        // Counter is append-order deterministic; ids unique per paragraph.
-        // (Recomputed here to match emission order above.)
-        val inlineMap: Map<String, InlineTextContent> = linkedMapOf<String, String>().let { idToLatex ->
-            var counter = 0
-            collectInlineLatex(node, content).forEach { latex ->
-                if (measured[latex] == true) {
-                    idToLatex["math${counter++}"] = latex
-                }
+        // Ids match emission order (same shared jobs list, same order).
+        val inlineMap: Map<String, InlineTextContent> = jobs.mapIndexedNotNull { index, job ->
+            if (job.placement != MathPlacement.INLINE) return@mapIndexedNotNull null
+            try {
+                measurer.inlineContent(job.latex, inlineConfig)?.let { "math$index" to it }
+            } catch (e: Exception) {
+                null
             }
-            idToLatex.mapNotNull { (id, latex) ->
-                measurer.inlineContent(latex, inlineConfig)?.let { id to it }
-            }.toMap()
+        }.toMap()
+        Column(Modifier.fillMaxWidth()) {
+            Text(
+                text = annotated,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+                inlineContent = inlineMap,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            // Promoted math: full-width wrapped lines directly under the
+            // owning paragraph (render-time promotion; source untouched).
+            jobs.filter { it.placement == MathPlacement.PROMOTE }.forEach { job ->
+                PromotedMathLine(job.latex)
+            }
         }
-        Text(
-            text = annotated,
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurface,
-            inlineContent = inlineMap,
-            modifier = Modifier.fillMaxWidth(),
-        )
     }
 }
 
-/** Max font-load retry rounds per paragraph (then raw fallback stands). */
-private const val MAX_INLINE_RETRY = 3
+/** Promoted inline math: own LatexAutoWrap line (wraps long chains). */
+@Composable
+private fun PromotedMathLine(latex: String) {
+    val theme = LatexTheme.material3()
+    val config = remember(theme) {
+        LatexConfig(
+            fontSize = DISPLAY_MATH_SIZE,
+            theme = theme,
+            accessibilityEnabled = true,
+        )
+    }
+    val renderable = remember(latex) { latex.isNotEmpty() && isRenderableLatex(latex) }
+    if (!renderable) {
+        // Styled raw fallback: visible, never blank.
+        Text(
+            text = "$$$latex$$",
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 4.dp),
+        )
+        return
+    }
+    LatexAutoWrap(
+        latex = latex,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp),
+        config = config,
+    )
+}
+
+/**
+ * Display `$$...$$` raw span: measured first (zero-area/null/throw ->
+ * styled raw fallback, never blank), then LatexAutoWrap. Retries while
+ * fonts load, plus a settle re-measure when streaming ends.
+ */
+@Composable
+private fun DisplayMathBlock(
+    rawSpan: String,
+    streaming: Boolean,
+    measurer: LatexMeasurerState,
+) {
+    val theme = LatexTheme.material3()
+    val config = remember(theme) {
+        LatexConfig(
+            fontSize = DISPLAY_MATH_SIZE,
+            theme = theme,
+            accessibilityEnabled = true,
+        )
+    }
+    val latex = stripMathDelims(rawSpan)?.trim().orEmpty()
+    val fallback: @Composable () -> Unit = {
+        Text(
+            text = rawSpan,
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 4.dp),
+        )
+    }
+    // Diagnostics-driven gate (plain function, remembered): severe parse
+    // errors render the raw source styled instead of risking composition.
+    val renderable = remember(rawSpan) { latex.isNotEmpty() && isRenderableLatex(latex) }
+    if (!renderable) {
+        fallback()
+        return
+    }
+    var tick by remember(rawSpan) { mutableIntStateOf(0) }
+    // Settle re-measure: late fonts ALWAYS upgrade the final frame.
+    LaunchedEffect(streaming, rawSpan) {
+        if (!streaming && tick <= MAX_MATH_RETRY) tick++
+    }
+    // Pre-measure with the SAME config as render: null/zero-area/throw ->
+    // styled raw fallback (never an allocated-but-blank block).
+    val measurable = remember(rawSpan, tick) {
+        try {
+            val dims = measurer.measure(latex, config)
+            dims != null && dims.widthPx > 0f && dims.heightPx > 0f
+        } catch (e: Exception) {
+            false
+        }
+    }
+    if (!measurable) {
+        if (tick < MAX_MATH_RETRY) {
+            LaunchedEffect(rawSpan, tick) {
+                delay(400L * (tick + 1))
+                tick++
+            }
+        }
+        fallback()
+        return
+    }
+    key(tick) {
+        LatexAutoWrap(
+            latex = latex,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 4.dp),
+            config = config,
+        )
+    }
+}
 
 /** True for GFM math nodes (inline + block); everything else uses defaults. */
 fun isMathNode(child: org.intellij.markdown.ast.ASTNode): Boolean {
@@ -407,40 +573,6 @@ fun collectInlineLatex(
     }
     walk(node)
     return out
-}
-
-/** Display `$$...$$` raw span: auto-wrapping LaTeX, app-theme mapped. */
-@Composable
-private fun DisplayMathBlock(rawSpan: String) {
-    val latex = stripMathDelims(rawSpan)?.trim().orEmpty()
-    val fallback: @Composable () -> Unit = {
-        Text(
-            text = rawSpan,
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 4.dp),
-        )
-    }
-    // Diagnostics-driven gate (plain function, remembered): severe parse
-    // errors render the raw source styled instead of risking composition.
-    val renderable = remember(rawSpan) { latex.isNotEmpty() && isRenderableLatex(latex) }
-    if (!renderable) {
-        fallback()
-        return
-    }
-    LatexAutoWrap(
-        latex = latex,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp),
-        config = LatexConfig(
-            fontSize = DISPLAY_MATH_SIZE,
-            theme = LatexTheme.material3(),
-            accessibilityEnabled = true,
-        ),
-    )
 }
 
 /**

@@ -230,6 +230,58 @@ fun AiError(
     }
 }
 
+/**
+ * Phase 11R — per-response meta row (all three tools' AI content).
+ *
+ * - COMPLETE ⇒ copy icon only (clean, ChatGPT-like).
+ * - INTERRUPTED ⇒ caption "Stopped — partial answer" + copy icon.
+ * - ERROR ⇒ rendered next to the existing AiError Retry block; copy shown
+ *   only when partial text exists.
+ * - Never rendered while streaming (caller hides the row until settled).
+ *
+ * Copies RAW Message.text — never the rendered representation, never the
+ * streaming caret (stripped defensively). Feedback uses the existing
+ * toast channel via onCopied. Tokens only: 24dp glyph, 48dp touch target,
+ * onSurfaceVariant tint, bodySmall caption.
+ */
+@Composable
+fun AiMessageMetaRow(
+    rawText: String,
+    status: com.penguiniq.ai.data.MessageStatus,
+    onCopied: () -> Unit,
+    modifier: Modifier = Modifier,
+    showCopy: Boolean = true,
+) {
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.End,
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        if (status == com.penguiniq.ai.data.MessageStatus.INTERRUPTED) {
+            Text(
+                text = "Stopped — partial answer",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
+        } else {
+            Spacer(Modifier.weight(1f))
+        }
+        if (showCopy) {
+            PenguinIconButton(
+                icon = PenguinIcons.Copy,
+                contentDescription = "Copy",
+                onClick = {
+                    val payload = com.penguiniq.ai.ui.markdown.stripCaretForCopy(rawText)
+                    clipboard.setText(AnnotatedString(payload))
+                    onCopied()
+                },
+            )
+        }
+    }
+}
+
 /** Refer-line styling: every line starting with "Refer" gets primary + bold. */
 internal fun annotateReferLines(text: String, primary: Color): AnnotatedString = buildAnnotatedString {
     var index = 0

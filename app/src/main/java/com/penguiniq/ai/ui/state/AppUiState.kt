@@ -3,6 +3,7 @@ package com.penguiniq.ai.ui.state
 import com.penguiniq.ai.data.BuddyMode
 import com.penguiniq.ai.data.AttachImage
 import com.penguiniq.ai.data.Message
+import com.penguiniq.ai.data.MessageStatus
 import com.penguiniq.ai.data.Session
 import com.penguiniq.ai.data.Tool
 
@@ -77,6 +78,13 @@ data class AppUiState(
     fun activeExercise(tool: Tool, subject: String?, chapter: String?): String {
         val s = activeSession(tool) ?: return ""
         return if (s.subject == subject && s.chapter == chapter) s.exercise else ""
+    }
+
+    /** Phase 11R: exercise completion status for the same filter-keyed session. */
+    fun activeExerciseStatus(tool: Tool, subject: String?, chapter: String?): MessageStatus {
+        val s = activeSession(tool) ?: return MessageStatus.COMPLETE
+        return if (s.subject == subject && s.chapter == chapter) s.exerciseStatus
+        else MessageStatus.COMPLETE
     }
 }
 

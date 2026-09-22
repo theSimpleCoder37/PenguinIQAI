@@ -63,6 +63,7 @@ import com.penguiniq.ai.data.toolLabel
 import com.penguiniq.ai.data.fmtDate
 import com.penguiniq.ai.ui.components.AttachChip
 import com.penguiniq.ai.ui.components.AiError
+import com.penguiniq.ai.ui.components.AiMessageMetaRow
 import com.penguiniq.ai.ui.components.AiText
 import com.penguiniq.ai.ui.components.EmptyState
 import com.penguiniq.ai.ui.components.FilterRow
@@ -268,6 +269,7 @@ fun ChatScreen(
     onSend: () -> Unit,
     onNewChat: () -> Unit,
     onRetry: () -> Unit,
+    onCopied: () -> Unit,
     onSetMode: (com.penguiniq.ai.data.BuddyMode) -> Unit,
     onOpenSettings: () -> Unit,
     dropdown: com.penguiniq.ai.ui.state.DropdownKind?,
@@ -412,8 +414,18 @@ fun ChatScreen(
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
                 modifier = Modifier.weight(1f),
             ) {
-                items(messages.size) { i ->
+                // Phase 11R: stable keys — (sessionId + idx + role) survives
+                // text growth (no slot loss mid-stream) and never leaks one
+                // session's retained markdown state into another.
+                val sessionKey = session?.id ?: "none"
+                items(
+                    messages.size,
+                    key = { i -> "$sessionKey:$i:${messages[i].role}" },
+                ) { i ->
                     val m = messages[i]
+                    // The trailing bubble is the only one that can stream;
+                    // SelectionContainer applies to settled text only.
+                    val isLive = streaming && i == messages.lastIndex
                     when (m.role) {
                         com.penguiniq.ai.data.MessageRole.USER -> UserBubble(
                             text = m.text,
@@ -429,13 +441,30 @@ fun ChatScreen(
                                 // is selectable — never while the caret ticks.
                                 if (m.text.isNotEmpty()) AiText(
                                     text = m.text,
-                                    selectable = !m.pending && m.error == null,
+                                    selectable = !m.pending && m.error == null && !isLive,
                                     rich = true,
                                     // Only the trailing bubble can stream; settled
                                     // history always parses immediately.
-                                    streaming = streaming && i == messages.lastIndex,
+                                    streaming = isLive,
                                 )
-                                if (m.error != null) AiError(error = m.error, onRetry = onRetry)
+                                if (m.error != null) {
+                                    AiError(error = m.error, onRetry = onRetry)
+                                    // Error-with-partial: copy the kept text.
+                                    if (m.text.isNotEmpty()) AiMessageMetaRow(
+                                        rawText = m.text,
+                                        status = com.penguiniq.ai.data.MessageStatus.ERROR,
+                                        onCopied = onCopied,
+                                    )
+                                } else if (!m.pending && m.text.isNotEmpty() && !isLive) {
+                                    // Phase 11R: settled statuses — COMPLETE
+                                    // shows copy only; INTERRUPTED adds the
+                                    // "Stopped — partial answer" caption.
+                                    AiMessageMetaRow(
+                                        rawText = m.text,
+                                        status = m.status,
+                                        onCopied = onCopied,
+                                    )
+                                }
                             }
                     }
                 }
@@ -489,10 +518,12 @@ fun ExerciseScreen(
     subject: String?,
     chapter: String?,
     exercise: String,
+    exerciseStatus: com.penguiniq.ai.data.MessageStatus,
     streaming: Boolean,
     onBack: () -> Unit,
     onOpenPicker: (com.penguiniq.ai.ui.state.PickerKind) -> Unit,
     onGenerate: () -> Unit,
+    onCopied: () -> Unit,
     onOpenSettings: () -> Unit,
     dropdown: com.penguiniq.ai.ui.state.DropdownKind?,
     onToggleDropdown: () -> Unit,
@@ -538,14 +569,24 @@ fun ExerciseScreen(
                 .padding(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 16.dp),
         ) {
             when {
+                // Phase 11R: live segmented rendering — waiting words only
+                // until the first patch arrives; partial content streams
+                // visibly; copy + status appear once settled.
+                exercise.isNotEmpty() -> {
+                    AiText(
+                        text = exercise,
+                        selectable = !streaming,
+                        rich = true,
+                        streaming = streaming,
+                    )
+                    if (!streaming) AiMessageMetaRow(
+                        rawText = exercise,
+                        status = exerciseStatus,
+                        onCopied = onCopied,
+                    )
+                }
                 streaming -> PendingWaitingWords(
                     words = com.penguiniq.ai.data.MockAi.waitWordsFor(Tool.EXERCISE, hasImage = false),
-                )
-                exercise.isNotEmpty() -> AiText(
-                    text = exercise,
-                    selectable = true,
-                    rich = true,
-                    streaming = streaming,
                 )
                 subject == null -> EmptyState(
                     caption = "Ready when you are",
@@ -692,6 +733,7 @@ private fun PreviewChat(themePref: ThemePref) {
             onSend = {},
             onNewChat = {},
             onRetry = {},
+            onCopied = {},
             onSetMode = {},
             onOpenSettings = {},
             dropdown = null,

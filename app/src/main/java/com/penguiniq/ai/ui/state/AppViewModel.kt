@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.penguiniq.ai.data.MockAi
+import com.penguiniq.ai.data.MessageStatus
 import com.penguiniq.ai.data.Session
 import com.penguiniq.ai.data.Tool
 import com.penguiniq.ai.data.titlize
@@ -333,6 +334,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             UiEvent.ToastUndo -> undo()
             UiEvent.DismissToast -> _uiState.update { it.copy(toast = null) }
             UiEvent.RetryMessage -> retry()
+            UiEvent.Copied -> _uiState.update {
+                it.copy(toast = ToastData(text = "Copied", undoPayload = null))
+            }
 
             // --- history ---
             is UiEvent.OpenHistory -> _uiState.update { it.copy(historyTool = event.tool, drawerOpen = false) }
@@ -451,6 +455,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 text = "",
                 pending = true,
                 words = MockAi.waitWordsFor(tool, hasImage = image != null),
+                // Phase 11R: in-progress partials persist as INTERRUPTED, so
+                // an abrupt end (New Chat / tool switch / kill) is
+                // distinguishable from a completed answer.
+                status = MessageStatus.INTERRUPTED,
             )
             val updated = sessions[tool]!!.first { sess -> sess.id == activeId[tool] }
             val withMessages = updated.copy(messages = updated.messages + userMsg + pendingMsg)
@@ -474,6 +482,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private var streamingJob: kotlinx.coroutines.Job? = null
+
+    /**
+     * Phase 11R: UI patch coalescing interval. Gemini deltas may arrive at
+     * 10–30/sec; emitting at most every 100 ms keeps the main thread (and
+     * per-patch whole-graph copies) within budget. Latest-wins: every patch
+     * carries all text so far, so nothing is ever lost.
+     */
+    private val PATCH_MIN_INTERVAL_MS: Long = 100L
 
     /** Phase 7 Test Connection: single flight + 3 s cooldown; a failure never deletes the key. */
     private var connectionTestJob: Job? = null
@@ -574,8 +590,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val sessionId = s.activeId[tool]
         val question = rawText.ifBlank { image?.name ?: "image question" }
 
-        // Swap pending → text node with the first chunk + caret.
-        fun patch(aiText: String, caret: Boolean) {
+        // Phase 11R: delta coalescing — internal `full` accumulates every
+        // token, but UI patches emit at most every 100 ms (10 Hz,
+        // latest-wins). Every emitted patch carries ALL text so far, so
+        // nothing is ever lost; the final patch is immediate + unconditional.
+        var lastEmitMs = 0L
+        fun patch(aiText: String, caret: Boolean, force: Boolean = false) {
+            val now = System.currentTimeMillis()
+            if (!force && caret && now - lastEmitMs < PATCH_MIN_INTERVAL_MS) return
+            lastEmitMs = now
             _uiState.update {
                 val id = it.activeId[tool] ?: return@update it
                 val list = (it.sessions[tool] ?: emptyList()).map { sess ->
@@ -587,6 +610,28 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     })
                 }
                 it.copy(sessions = it.sessions + (tool to list), streaming = caret)
+            }
+        }
+
+        /** Terminal patch: drop caret, mark COMPLETE, stop streaming, save. */
+        fun settle(aiText: String) {
+            lastEmitMs = System.currentTimeMillis()
+            _uiState.update {
+                val id = it.activeId[tool] ?: return@update it.copy(streaming = false)
+                val list = (it.sessions[tool] ?: emptyList()).map { sess ->
+                    if (sess.id != id) sess
+                    else sess.copy(messages = sess.messages.mapIndexed { i, m ->
+                        if (i == sess.messages.lastIndex && m.role == com.penguiniq.ai.data.MessageRole.AI)
+                            m.copy(
+                                text = aiText,
+                                pending = false,
+                                words = null,
+                                status = MessageStatus.COMPLETE,
+                            )
+                        else m
+                    })
+                }
+                it.copy(sessions = it.sessions + (tool to list), streaming = false)
             }
         }
 
@@ -632,7 +677,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                         throw CancellationException("cancelled: ${event.requestId}")
                 }
             }
-            // Completion: drop caret, streaming=false, save.
+            // Completion: drop caret, mark COMPLETE, streaming=false, save.
             if (tool == Tool.BUDDY && sessionId != null) {
                 // Phase 10: commit working state AND persist the snapshot to
                 // Room before the terminal save (survives kill/reboot).
@@ -650,7 +695,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     it.copy(sessions = it.sessions + (Tool.BUDDY to list))
                 }
             }
-            patch(full, caret = false)
+            settle(full)
             persistSessions()
             // Phase 8: question-count cap → one small toast (no new UI).
             if (tool == Tool.ANSWER) {
@@ -699,6 +744,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      * Phase 9: stamp a generation failure onto the active session's trailing AI
      * message. Partial text (if any chunks arrived) stays in `text`; `error` is
      * transient — Room has no error column, so reloads render the partial as normal.
+     * Phase 11R: partial-with-error persists as ERROR (copyable, retryable).
      */
     private fun markError(tool: Tool, msg: String) {
         _uiState.update {
@@ -707,7 +753,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 if (sess.id != id) sess
                 else sess.copy(messages = sess.messages.mapIndexed { i, m ->
                     if (i == sess.messages.lastIndex && m.role == com.penguiniq.ai.data.MessageRole.AI)
-                        m.copy(pending = false, words = null, error = msg)
+                        m.copy(pending = false, words = null, error = msg, status = MessageStatus.ERROR)
                     else m
                 })
             }
@@ -744,6 +790,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                         text = "",
                         pending = true,
                         words = words,
+                        status = MessageStatus.INTERRUPTED,
                     )
                     else m
                 })
@@ -792,9 +839,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         )
         _uiState.update {
             val list = it.sessions[Tool.EXERCISE] ?: emptyList()
+            // Phase 11R: generation starts INTERRUPTED (partial kept on any
+            // abrupt end); Completed flips it to COMPLETE.
+            val marked = list.map { sess ->
+                if (sess.id == session.id) sess.copy(exerciseStatus = MessageStatus.INTERRUPTED)
+                else sess
+            }
             it.copy(
                 sessions = it.sessions + (Tool.EXERCISE to
-                    (if (existing != null) list else list + session)),
+                    (if (existing != null) marked else marked + session.copy(exerciseStatus = MessageStatus.INTERRUPTED))),
                 activeId = it.activeId + (Tool.EXERCISE to session.id),
                 streaming = true,
             )
@@ -805,6 +858,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         // uncancellable, aur TTFT ke dauraan cancel par streaming = true hamesha atka rehta.
         streamingJob?.cancel()
         streamingJob = viewModelScope.launch {
+            var lastExercisePatchMs = 0L
             try {
                 // Phase 7: exercise flows through the real facade (ONE chunk).
                 val snapshot = RequestSnapshot(
@@ -825,6 +879,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                         is GenerationEvent.Started -> Unit
                         is GenerationEvent.Delta -> {
                             val delta = event.delta
+                            // Phase 11R: coalesce exercise patches like chat
+                            // (10 Hz latest-wins; accumulation never drops text).
+                            // NOTE: RealFacade currently emits Completed
+                            // one-shot (ExerciseMaker.generate is non-streaming),
+                            // so this branch is future-proofing; the UI below
+                            // renders partial text live whenever it exists.
+                            val now = System.currentTimeMillis()
+                            if (now - lastExercisePatchMs < PATCH_MIN_INTERVAL_MS) return@collect
+                            lastExercisePatchMs = now
                             _uiState.update {
                                 val list = (it.sessions[Tool.EXERCISE] ?: emptyList()).map { sess ->
                                     if (sess.id == session.id) sess.copy(exercise = (sess.exercise + delta)) else sess
@@ -835,7 +898,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                         is GenerationEvent.Completed -> {
                             _uiState.update {
                                 val list = (it.sessions[Tool.EXERCISE] ?: emptyList()).map { sess ->
-                                    if (sess.id == session.id) sess.copy(exercise = event.result.text) else sess
+                                    if (sess.id == session.id) sess.copy(
+                                        exercise = event.result.text,
+                                        exerciseStatus = MessageStatus.COMPLETE,
+                                    ) else sess
                                 }
                                 it.copy(sessions = it.sessions + (Tool.EXERCISE to list))
                             }

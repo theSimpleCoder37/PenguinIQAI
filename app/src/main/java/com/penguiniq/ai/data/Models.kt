@@ -27,6 +27,9 @@ data class AttachImage(
     val uri: String,
 )
 
+/** Completion status of an AI message (Phase 11R). Persisted in Room. */
+enum class MessageStatus { COMPLETE, INTERRUPTED, ERROR }
+
 /** One chat message (data.js message shape). */
 data class Message(
     val role: MessageRole,
@@ -42,6 +45,12 @@ data class Message(
      * partial text renders as a normal message.
      */
     val error: String? = null,
+    /**
+     * Phase 11R: persisted completion status. STREAMING is transient (derived
+     * from `pending`/active-stream) and is persisted as INTERRUPTED on any
+     * abrupt end. Legacy rows read as COMPLETE.
+     */
+    val status: MessageStatus = MessageStatus.COMPLETE,
 )
 
 /** Top-level routes (Phase 4 wires these to Navigation-Compose). */
@@ -69,4 +78,10 @@ data class Session(
     val exercise: String = "",
     /** Phase 10: persisted Buddy topic snapshot (JSON); history rebuilds from messages. */
     val buddyStateJson: String? = null,
+    /**
+     * Phase 11R: persisted exercise completion status (COMPLETE /
+     * INTERRUPTED). Failed generations keep the partial as INTERRUPTED;
+     * exercise errors surface via toast (no ERROR row UI in this phase).
+     */
+    val exerciseStatus: MessageStatus = MessageStatus.COMPLETE,
 )
