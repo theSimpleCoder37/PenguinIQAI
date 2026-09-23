@@ -207,7 +207,14 @@ private fun SegmentBlock(
                     it.node.endOffset.coerceIn(0, it.content.length),
                 )
                 val nodeText = slice.trimStart()
-                when {
+                val displayMathNode = standaloneDisplayMathNode(it.node, it.content)
+                if (displayMathNode != null) {
+                    val raw = it.content.substring(
+                        displayMathNode.startOffset.coerceIn(0, it.content.length),
+                        displayMathNode.endOffset.coerceIn(0, it.content.length),
+                    )
+                    DisplayMathBlock(raw, streaming = streaming, measurer = measurer)
+                } else when {
                     nodeText.startsWith("Refer") -> {
                         // Legacy Refer-line styling (primary + bold), scoped
                         // to this paragraph's own slice.
@@ -449,7 +456,7 @@ private fun DisplayMathBlock(
             accessibilityEnabled = true,
         )
     }
-    val latex = stripMathDelims(rawSpan)?.trim().orEmpty()
+    val latex = canonicalizeRendererLatex(stripMathDelims(rawSpan)?.trim().orEmpty())
     val fallback: @Composable () -> Unit = {
         Text(
             text = rawSpan,
@@ -503,6 +510,35 @@ private fun DisplayMathBlock(
     }
 }
 
+/**
+ * Returns a paragraph's sole display-math child. GFM places `$$...$$` inside
+ * paragraphs, so this route—not the generic block-math fallback—owns upright
+ * display blocks and keeps their full-width measurement/fallback behavior.
+ */
+fun standaloneDisplayMathNode(
+    node: org.intellij.markdown.ast.ASTNode,
+    fullText: String,
+): org.intellij.markdown.ast.ASTNode? {
+    var block: org.intellij.markdown.ast.ASTNode? = null
+    for (child in node.children) {
+        if (child.type == GFMElementTypes.BLOCK_MATH) {
+            if (block != null) return null
+            block = child
+        } else {
+            val text = try {
+                fullText.substring(
+                    child.startOffset.coerceIn(0, fullText.length),
+                    child.endOffset.coerceIn(0, fullText.length),
+                )
+            } catch (e: Exception) {
+                return null
+            }
+            if (text.isNotBlank()) return null
+        }
+    }
+    return block
+}
+
 /** True for GFM math nodes (inline + block); everything else uses defaults. */
 fun isMathNode(child: org.intellij.markdown.ast.ASTNode): Boolean {
     val type = child.type
@@ -537,6 +573,31 @@ fun stripMathDelims(literal: String): String? {
 fun hasEdgeSpaces(s: String): Boolean =
     s.isNotEmpty() && (s.first().isWhitespace() || s.last().isWhitespace())
 
+private val rendererCasesEnvironments = mapOf(
+    "cases" to "\\left\\{\\begin{array}{ll}",
+    "dcases" to "\\left\\{\\begin{array}{ll}",
+)
+private val displayStyleCommand = Regex("""\\displaystyle(?![A-Za-z])""")
+private val limitsCommand = Regex("""\\limits(?![A-Za-z])""")
+
+/**
+ * Renderer-safe canonical form for a LaTeX fragment. This bridges common AI
+ * output to constructs exercised by the bundled renderer: piecewise `cases`
+ * becomes the supported left-brace array, while explicit display-style and
+ * limits-placement overrides are removed because display styling is supplied
+ * by the rendering path. The caller retains the raw span for fallback.
+ */
+fun canonicalizeRendererLatex(latex: String): String {
+    var canonical = latex
+    for ((environment, replacement) in rendererCasesEnvironments) {
+        canonical = canonical.replace(Regex("""\\begin\{$environment\*?\}""")) { replacement }
+        canonical = canonical.replace(Regex("""\\end\{$environment\*?\}""")) { "\\end{array}\\right." }
+    }
+    canonical = canonical.replace(displayStyleCommand, "")
+    canonical = canonical.replace(limitsCommand, "")
+    return canonical
+}
+
 /**
  * Cleaned latex for a math-node literal, or null when it must stay raw:
  * blank, single-`$` with edge spaces (currency rule), or degenerate.
@@ -546,11 +607,13 @@ fun hasEdgeSpaces(s: String): Boolean =
 fun cleanMathLatex(raw: String): String? {
     var s = stripMathDelims(raw) ?: return null
     if (raw.startsWith("$$")) s = s.trim()
-    if (s.isBlank() || hasEdgeSpaces(s)) return null
+    val canonical = canonicalizeRendererLatex(s)
+    val normalized = if (raw.startsWith("$$")) canonical.trim() else canonical
+    if (normalized.isBlank() || hasEdgeSpaces(normalized)) return null
     // A clean formula never holds a raw `$` (currency pairs like `$5 and
     // $10` collapse here and stay literal).
-    if ('$' in s) return null
-    return s
+    if ('$' in normalized) return null
+    return normalized
 }
 
 /**
