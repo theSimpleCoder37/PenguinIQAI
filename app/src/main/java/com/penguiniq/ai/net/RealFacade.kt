@@ -31,6 +31,9 @@ class RealStreamingFacade(
     private val supabase: SupabaseClient,
     private val providerId: String = DEFAULT_PROVIDER_ID,
     private val calls: Call.Factory = PenguinHttp.client,
+    // Batch 5A: shared usage tracker, forwarded to every GeminiClient the
+    // facade builds per request. Null in existing tests (unchanged).
+    private val usageTracker: UsageTracker? = null,
 ) : StreamingFacade {
 
     /** Working Buddy state; the ViewModel swaps this per active Buddy session. */
@@ -68,6 +71,7 @@ class RealStreamingFacade(
             baseUrl = config.baseUrl,
             model = config.generationModelId,
             providerId = providerId,
+            usageTracker = usageTracker,
         )
         return gemini to RetrievalEngine(gemini, supabase)
     }
@@ -75,6 +79,147 @@ class RealStreamingFacade(
     private fun gateTool(tool: Tool, requestId: String?) {
         if (!remoteConfig.current.payload.flags.isToolEnabled(tool)) {
             throw BridgedFailure(NetworkFailure.Validation(requestId, "tool disabled"))
+        }
+    }
+
+    /**
+     * Batch 5A Phase B2: builds one contextual phase event.
+     *
+     * Emission lives HERE (not inside the engines) because the facade already
+     * holds every input PhaseContext needs — resolved chapter number, parsed
+     * question count, attachment presence. Keeping it here also avoids adding
+     * a Phase subtype to CombinedEvent / BuddyStreamEvent / ExerciseStreamEvent,
+     * which would break their exhaustive `when` collectors for no benefit.
+     *
+     * Not emitted in B2: RECALLING (the anchor-assist decision happens inside
+     * LearnerBuddy.resolveTurn and is not surfaced to the facade) and FINALIZING
+     * (Completed is followed immediately by the terminal patch, so it would
+     * never be visible). Both need engine-side work, tracked separately.
+     */
+    private fun phaseEvent(
+        requestId: String,
+        tool: Tool,
+        key: PhaseKey,
+        chapterNo: Int? = null,
+        questionCount: Int = 1,
+        imageAttached: Boolean = false,
+    ): GenerationEvent.Phase = GenerationEvent.Phase(
+        requestId = requestId,
+        context = PhaseContext(
+            phase = key,
+            tool = tool,
+            chapterNo = chapterNo,
+            questionCount = questionCount,
+            imageAttached = imageAttached,
+        ),
+    )
+
+    /**
+     * Batch 5A: resolves a client for the TITLE job. Uses the "gemma" provider
+     * when it's present + enabled; null otherwise (caller falls back to the
+     * truncation title). Not counted against the user-facing Gemini RPD —
+     * `usageTracker = null` on purpose so the usage card reflects only real
+     * answer/exercise requests. Gemma has its own daily budget that we don't
+     * currently surface.
+     */
+    private fun titleClient(): GeminiClient? {
+        val cfg = try {
+            remoteConfig.current.providerConfigs()["gemma"]
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            // Diagnostic (Batch 5A debug): reason config lookup failed.
+            DiagnosticLog.log { "[SessionTitle] titleClient: config lookup threw ${e::class.simpleName}: ${e.message}" }
+            return null
+        }
+        if (cfg == null) {
+            // Diagnostic: gemma entry absent from the active payload.
+            val allIds = remoteConfig.current.payload.providers.map { it.providerId }
+            DiagnosticLog.log { "[SessionTitle] titleClient: gemma config MISSING; available=${allIds}" }
+            return null
+        }
+        // Provider must be explicitly enabled; null config already handled.
+        val enabled = remoteConfig.current.payload.providers
+            .firstOrNull { it.providerId == "gemma" }?.enabled ?: false
+        if (!enabled) {
+            // Diagnostic: gemma present but disabled by flag.
+            DiagnosticLog.log { "[SessionTitle] titleClient: gemma provider DISABLED" }
+            return null
+        }
+        // Diagnostic: everything resolved; show what we'll actually call.
+        DiagnosticLog.log { "[SessionTitle] titleClient: OK model=${cfg.generationModelId} baseUrl=${cfg.baseUrl}" }
+        return GeminiClient(
+            calls = calls,
+            keyProvider = credentialStore.geminiKeyProvider(providerId),
+            baseUrl = cfg.baseUrl,
+            model = cfg.generationModelId,
+            providerId = "gemma",
+            usageTracker = null,
+        )
+    }
+
+    /**
+     * Batch 5A (#10): AI-generated session title. Fire-and-forget from the
+     * ViewModel; failures fall back to the truncation title (caller keeps
+     * what it already showed).
+     *
+     * Batch 5A follow-up: runs on Gemma instead of Gemini so the user's
+     * 500 RPD Gemini budget is reserved entirely for answer/exercise work.
+     * Gemma's own RPD is much larger and intentionally un-surfaced (its
+     * usage is a background detail; a missing bar is cleaner than a third
+     * progress row that barely ever moves).
+     *
+     * Returns null on any failure — never throws.
+     */
+    suspend fun generateSessionTitle(userQuestion: String): String? {
+        val trimmed = userQuestion.trim()
+        if (trimmed.isEmpty()) {
+            // Diagnostic: silent early return; caller passes blank question.
+            DiagnosticLog.log { "[SessionTitle] generateSessionTitle: blank question" }
+            return null
+        }
+        val gemma = titleClient()
+        if (gemma == null) {
+            // Diagnostic: titleClient already logged the reason.
+            DiagnosticLog.log { "[SessionTitle] generateSessionTitle: no client; truncation title stays" }
+            return null
+        }
+        return try {
+            val result = gemma.generateText(
+                userText = SESSION_TITLE_PROMPT + "\n\nQuestion: " + trimmed.take(500),
+                requestId = newRequestId(),
+                // Batch 5A: Gemma 4 thinking must be explicitly disabled —
+                // default "high" thinking would add 5-10 s latency and burn
+                // tokens on hidden reasoning for what is a 3-5 word task.
+                params = GenerationParams(
+                    temperature = 0.3,
+                    maxOutputTokens = 40,
+                    thinkingConfig = ThinkingConfig("minimal"),
+                ),
+            )
+            // Diagnostic: show what the API actually returned (title is
+            // user-visible, no secret). Truncate + escape newlines so logcat
+            // stays readable.
+            val rawOneLine = result.text.replace("\n", "\\n").take(120)
+            DiagnosticLog.log { "[SessionTitle] API raw='$rawOneLine'" }
+            val cleaned = cleanGeneratedTitle(result.text)
+            DiagnosticLog.log { "[SessionTitle] cleaned='$cleaned'" }
+            cleaned
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            // Diagnostic: cancellation is expected (user cancelled chat).
+            DiagnosticLog.log { "[SessionTitle] generateText cancelled" }
+            throw e
+        } catch (e: Throwable) {
+            // Diagnostic: root cause of any failure — exception class + msg.
+            // For BridgedFailure, unwrap to the typed NetworkFailure details
+            // (code + stage + providerId; no keys/bodies per existing rule).
+            val detail = if (e is BridgedFailure) {
+                "BridgedFailure[${e.failure.code} stage=${e.failure.stage} provider=${e.failure.providerId}] ${e.message}"
+            } else {
+                "${e::class.simpleName}: ${e.message}"
+            }
+            DiagnosticLog.log { "[SessionTitle] generateText FAILED: $detail" }
+            null
         }
     }
 
@@ -145,10 +290,19 @@ class RealStreamingFacade(
                         requestId = id,
                     )
                     if (validation != null) throw BridgedFailure(validation)
+                    // B2: validation passed — parsing/understanding window.
+                    emit(phaseEvent(id, Tool.ANSWER, PhaseKey.UNDERSTANDING, chapterNo = chapterNum))
                     // Phase 9: exactly one vision analysis per request (zero
                     // network when the catalog disables vision).
                     var description: String? = null
                     if (snapshot.attachment != null) {
+                        // B2: only when an image is actually attached.
+                        emit(
+                            phaseEvent(
+                                id, Tool.ANSWER, PhaseKey.READING_IMAGE,
+                                chapterNo = chapterNum, imageAttached = true,
+                            ),
+                        )
                         gateVision(id)
                         val analysis = describeImage(snapshot.attachment, gemini, id)
                         if (analysis.failure != null) throw BridgedFailure(analysis.failure)
@@ -179,6 +333,16 @@ class RealStreamingFacade(
                         lastAnswerNotes = parsed.notes
                         questions = parsed.questions
                     }
+                    // B2: retrieval loop starts here (embed + rerank per question).
+                    // questionCount drives the "· N questions" phrasing.
+                    emit(
+                        phaseEvent(
+                            id, Tool.ANSWER, PhaseKey.SEARCHING_TEXTBOOK,
+                            chapterNo = chapterNum,
+                            questionCount = questions.size,
+                            imageAttached = snapshot.attachment != null,
+                        ),
+                    )
                     val maker = AnswerMaker(retrieval, gemini, promptProvider)
                     var sawTerminal = false
                     try {
@@ -189,11 +353,25 @@ class RealStreamingFacade(
                             chapter = chapterNum,
                             imageDescription = description,
                             parseNotes = lastAnswerNotes,
+                            // Batch 3 (#5): forward the caller-provided conversation
+                            // turns into the variables block. Empty by default (the
+                            // ViewModel populates it from session.messages in 3C).
+                            history = snapshot.conversation,
                             requestId = id,
                         ).collect { event ->
                             when (event) {
                                 is AnswerMaker.CombinedEvent.Started -> {
                                     lastAnswerNotes = event.notes
+                                    // B2: the engine emits Started AFTER all retrievals
+                                    // finish, so this is the true pre-token (TTFT) window.
+                                    emit(
+                                        phaseEvent(
+                                            id, Tool.ANSWER, PhaseKey.DRAFTING,
+                                            chapterNo = chapterNum,
+                                            questionCount = questions.size,
+                                            imageAttached = snapshot.attachment != null,
+                                        ),
+                                    )
                                 }
                                 is AnswerMaker.CombinedEvent.Delta ->
                                     emit(GenerationEvent.Delta(id, event.delta))
@@ -227,12 +405,25 @@ class RealStreamingFacade(
                     } catch (e: BridgedFailure) {
                         if (!sawTerminal) emit(GenerationEvent.Failed(id, e.failure))
                     } catch (e: IllegalStateException) {
+                        // TEMP DIAGNOSTIC: distinguishes a genuine missing-prompt
+                        // ISE from a Flow exception-transparency violation.
+                        DiagnosticLog.log { "[GenFail] answer ISE ${e::class.simpleName}: ${e.message}" }
                         if (!sawTerminal) {
                             emit(GenerationEvent.Failed(id, NetworkFailure.RemoteConfigInvalid(id, "missing prompt")))
                         }
                     } catch (e: IllegalArgumentException) {
                         if (!sawTerminal) {
                             emit(GenerationEvent.Failed(id, NetworkFailure.Validation(id, e.message ?: "invalid request")))
+                        }
+                    } catch (e: Exception) {
+                        // Phase 28: Catch-all for Answer Maker so no unexpected 
+                        // exception escapes without a Failed event. This guarantees
+                        // the UI always receives a terminal state and can show Retry.
+                        // TEMP DIAGNOSTIC: this branch produces the user-visible
+                        // "Something went wrong" — log what actually landed here.
+                        DiagnosticLog.log { "[GenFail] answer catch-all ${e::class.simpleName}: ${e.message} sawTerminal=$sawTerminal" }
+                        if (!sawTerminal) {
+                            emit(GenerationEvent.Failed(id, NetworkFailure.Unknown(id, providerId = providerId)))
                         }
                     }
                     if (!sawTerminal) {
@@ -244,12 +435,30 @@ class RealStreamingFacade(
                     val chapterArg = if (snapshot.chapter == null) ChapterArg.Clear
                     else chapterNum?.let { ChapterArg.Value(it) }
                         ?: throw BridgedFailure(NetworkFailure.Validation(id, "unknown chapter for subject"))
+                    // B2 edge case: validate an empty text-only turn BEFORE
+                    // emitting a phase. Answer already validates early; without
+                    // this, Buddy flashed "Understanding…" and then failed with
+                    // "Type a question…" for a request that never started.
+                    if (snapshot.query.isBlank() && snapshot.attachment == null) {
+                        throw BridgedFailure(
+                            NetworkFailure.Validation(id, "empty question with no image"),
+                        )
+                    }
+                    // B2: understanding window before any network work.
+                    emit(phaseEvent(id, Tool.BUDDY, PhaseKey.UNDERSTANDING, chapterNo = chapterNum))
                     val buddy = LearnerBuddy(retrieval, gemini, promptProvider)
                     try {
                         // Phase 9: one vision analysis per turn; image-only
                         // turns ask about the description itself.
                         var description: String? = null
                         if (snapshot.attachment != null) {
+                            // B2: image present — vision analysis running.
+                            emit(
+                                phaseEvent(
+                                    id, Tool.BUDDY, PhaseKey.READING_IMAGE,
+                                    chapterNo = chapterNum, imageAttached = true,
+                                ),
+                            )
                             gateVision(id)
                             val analysis = describeImage(snapshot.attachment, gemini, id)
                             if (analysis.failure != null) throw BridgedFailure(analysis.failure)
@@ -264,6 +473,16 @@ class RealStreamingFacade(
                         // Phase 10: real streaming turn (deltas forwarded);
                         // state commits only on Completed inside the engine.
                         var sawTerminal = false
+                        // B2: streamTurn resolves retrieval synchronously before
+                        // its first event, so this whole call opens with SEARCHING.
+                        // DRAFTING follows on the engine's Started (post-retrieval).
+                        emit(
+                            phaseEvent(
+                                id, Tool.BUDDY, PhaseKey.SEARCHING_TEXTBOOK,
+                                chapterNo = chapterNum,
+                                imageAttached = snapshot.attachment != null,
+                            ),
+                        )
                         buddy.streamTurn(
                             query = effectiveQuery,
                             subject = snapshot.subject,
@@ -275,7 +494,16 @@ class RealStreamingFacade(
                             requestId = id,
                         ).collect { event ->
                             when (event) {
-                                is LearnerBuddy.BuddyStreamEvent.Started -> Unit
+                                is LearnerBuddy.BuddyStreamEvent.Started -> {
+                                    // B2: retrieval done, generation about to emit tokens.
+                                    emit(
+                                        phaseEvent(
+                                            id, Tool.BUDDY, PhaseKey.DRAFTING,
+                                            chapterNo = chapterNum,
+                                            imageAttached = snapshot.attachment != null,
+                                        ),
+                                    )
+                                }
                                 is LearnerBuddy.BuddyStreamEvent.Delta ->
                                     emit(GenerationEvent.Delta(id, event.delta))
                                 is LearnerBuddy.BuddyStreamEvent.Completed -> {
@@ -310,10 +538,14 @@ class RealStreamingFacade(
                         emit(GenerationEvent.Cancelled(id))
                         throw e
                     } catch (e: BridgedFailure) {
+                        // TEMP DIAGNOSTIC: typed failure crossing from the engine.
+                        DiagnosticLog.log { "[GenFail] buddy bridged code=${e.failure.code} stage=${e.failure.stage}" }
                         emit(GenerationEvent.Failed(id, e.failure))
                     } catch (e: IllegalArgumentException) {
+                        DiagnosticLog.log { "[GenFail] buddy IAE: ${e.message}" }
                         emit(GenerationEvent.Failed(id, NetworkFailure.Validation(id, e.message ?: "invalid request")))
                     } catch (e: IllegalStateException) {
+                        DiagnosticLog.log { "[GenFail] buddy ISE: ${e.message}" }
                         emit(GenerationEvent.Failed(id, NetworkFailure.RemoteConfigInvalid(id, "missing prompt")))
                     }
                 }
@@ -324,6 +556,10 @@ class RealStreamingFacade(
         } catch (e: BridgedFailure) {
             emit(GenerationEvent.Failed(snapshot.requestId, e.failure))
         } catch (e: Exception) {
+            // TEMP DIAGNOSTIC: shared outer catch-all for streamAnswer. Buddy has
+            // no inner Exception catch, so its unexpected failures land HERE and
+            // become the user-visible "Something went wrong".
+            DiagnosticLog.log { "[GenFail] answer OUTER ${e::class.simpleName}: ${e.message}" }
             emit(
                 GenerationEvent.Failed(
                     snapshot.requestId,
@@ -350,19 +586,58 @@ class RealStreamingFacade(
                 requestId = id,
             )
             if (validation != null) throw BridgedFailure(validation)
+            // B2: setup window, then deterministic chapter-source selection.
+            emit(phaseEvent(id, Tool.EXERCISE, PhaseKey.UNDERSTANDING, chapterNo = chapterNum))
+            emit(phaseEvent(id, Tool.EXERCISE, PhaseKey.SEARCHING_TEXTBOOK, chapterNo = chapterNum))
             val maker = ExerciseMaker(retrieval, gemini, prompts())
             try {
-                val set = maker.generate(snapshot.subject, chapterNum, classNumber = 11, requestId = id)
-                val result = GenerationResult(
-                    requestId = id,
-                    text = set.rawQuestions,
-                    citations = set.citations.map { it.toCitation() },
-                    providerId = providerId,
-                    responseBytes = set.rawQuestions.length.toLong(),
-                )
-                val empty = requireNonEmpty(result)
-                if (empty != null) emit(GenerationEvent.Failed(id, empty))
-                else emit(GenerationEvent.Completed(id, result))
+                // Phase 21: forward streaming deltas to the UI so the
+                // exercise text grows in place instead of appearing all
+                // at once after a "Generating..." wait.
+                var sawTerminal = false
+                // B2: ExerciseStreamEvent has no Started, so DRAFTING is emitted
+                // lazily on the first Delta (selection is finished by then).
+                var draftingSent = false
+                maker.streamExercise(snapshot.subject, chapterNum, classNumber = 11, requestId = id).collect { event ->
+                    when (event) {
+                        // Phase 21b: ExerciseStreamEvent is declared top-level
+                        // in ToolsEngine.kt (same package), so no `ExerciseMaker.`
+                        // prefix is needed. Compiler error fix.
+                        is ExerciseStreamEvent.Delta -> {
+                            if (!draftingSent) {
+                                draftingSent = true
+                                emit(phaseEvent(id, Tool.EXERCISE, PhaseKey.DRAFTING, chapterNo = chapterNum))
+                            }
+                            emit(GenerationEvent.Delta(id, event.delta))
+                        }
+                        is ExerciseStreamEvent.Completed -> {
+                            sawTerminal = true
+                            val set = event.set
+                            val result = GenerationResult(
+                                requestId = id,
+                                text = set.rawQuestions,
+                                citations = set.citations.map { it.toCitation() },
+                                providerId = providerId,
+                                responseBytes = set.rawQuestions.length.toLong(),
+                            )
+                            val empty = requireNonEmpty(result)
+                            if (empty != null) emit(GenerationEvent.Failed(id, empty))
+                            else emit(GenerationEvent.Completed(id, result))
+                        }
+                        is ExerciseStreamEvent.Failed -> {
+                            sawTerminal = true
+                            emit(GenerationEvent.Failed(id, event.failure))
+                        }
+                        is ExerciseStreamEvent.Cancelled -> {
+                            sawTerminal = true
+                            emit(GenerationEvent.Cancelled(id))
+                            throw CancellationException("cancelled: $id")
+                        }
+                    }
+                }
+                if (!sawTerminal) {
+                    emit(GenerationEvent.Failed(id, NetworkFailure.EmptyGeneration(id, providerId = providerId)))
+                }
             } catch (e: CancellationException) {
                 emit(GenerationEvent.Cancelled(id))
                 throw e
@@ -370,6 +645,13 @@ class RealStreamingFacade(
                 emit(GenerationEvent.Failed(id, e.failure))
             } catch (e: IllegalStateException) {
                 emit(GenerationEvent.Failed(id, NetworkFailure.RemoteConfigInvalid(id, "missing prompt")))
+            } catch (e: IllegalArgumentException) {
+                // Missing catch: IllegalArgumentException here was falling
+                // through to the outer `catch (e: Exception)` and becoming
+                // a generic "Unknown" — the user saw "Something went wrong"
+                // instead of the specific validation message. Aligns with
+                // the chat (ANSWER) branch which already catches it.
+                emit(GenerationEvent.Failed(id, NetworkFailure.Validation(id, e.message ?: "invalid request")))
             }
         } catch (e: CancellationException) {
             emit(GenerationEvent.Cancelled(snapshot.requestId))
@@ -393,5 +675,10 @@ class RealStreamingFacade(
         section = section,
         pageStart = pageStart,
         pageEnd = pageEnd,
+        // Batch 4B (#17): carry display fields through to the persisted
+        // Citation so the detail sheet has the title / type / full text.
+        title = title,
+        unitType = unitType,
+        text = text,
     )
 }

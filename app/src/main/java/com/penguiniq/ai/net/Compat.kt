@@ -77,6 +77,11 @@ fun StreamingFacade.asAiService(): AiService = object : AiService {
                     sawTerminal = true
                     throw CancellationException("cancelled: ${event.requestId}")
                 }
+                // Batch 5A Phase B: this legacy String-chunk bridge does not
+                // surface phases — the AiService contract is plain chunks.
+                // The modern facade emits Phase directly; callers on this
+                // path simply ignore them.
+                is GenerationEvent.Phase -> Unit
             }
         }
         if (!sawTerminal) throw BridgedFailure(NetworkFailure.EmptyGeneration(requestId = null))
@@ -116,6 +121,8 @@ fun StreamingFacade.asAiService(): AiService = object : AiService {
                     sawTerminal = true
                     throw CancellationException("cancelled: ${event.requestId}")
                 }
+                // Batch 5A Phase B: no-op (see streamAnswer above).
+                is GenerationEvent.Phase -> Unit
             }
         }
         if (!sawTerminal) throw BridgedFailure(NetworkFailure.EmptyGeneration(requestId = null))

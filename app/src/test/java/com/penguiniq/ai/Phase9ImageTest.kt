@@ -13,6 +13,7 @@ import com.penguiniq.ai.net.GenerationParams
 import com.penguiniq.ai.net.KeyProvider
 import com.penguiniq.ai.net.LearnerBuddy
 import com.penguiniq.ai.net.NetworkFailure
+import com.penguiniq.ai.net.PhaseKey
 import com.penguiniq.ai.net.RealStreamingFacade
 import com.penguiniq.ai.net.RemoteConfigManager
 import com.penguiniq.ai.net.RequestSnapshot
@@ -384,5 +385,28 @@ class Phase9ImageTest {
         val failed = events.filterIsInstance<GenerationEvent.Failed>().single()
         assertTrue(failed.failure is NetworkFailure.UnsupportedImage)
         assertTrue(calls.seen.isEmpty())
+    }
+
+    // Batch 5A B2: READING_IMAGE is emitted only for an attached image, and
+    // the phase order is understanding → vision → retrieval → drafting.
+    @Test
+    fun answer_with_image_emits_reading_image_phase() = runBlocking {
+        val calls = fullCalls()
+        val file = tempImage("phase", jpegBytes())
+        val events = facade(calls).streamAnswer(
+            answerSnapshot("explain this", AttachmentRef("phase.jpg", file.absolutePath)),
+        ).toList()
+        val phases = events.filterIsInstance<GenerationEvent.Phase>().map { it.context }
+        assertEquals(
+            listOf(
+                PhaseKey.UNDERSTANDING,
+                PhaseKey.READING_IMAGE,
+                PhaseKey.SEARCHING_TEXTBOOK,
+                PhaseKey.DRAFTING,
+            ),
+            phases.map { it.phase },
+        )
+        assertTrue("vision phase must be flagged", phases[1].imageAttached)
+        assertTrue(phases.drop(2).all { it.imageAttached })
     }
 }

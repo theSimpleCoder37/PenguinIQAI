@@ -10,3 +10,6 @@ app/*.py
 .idea/
 .fonts-venv/
 .freebuff/
+
+# Brud Code workspace history
+.brud/

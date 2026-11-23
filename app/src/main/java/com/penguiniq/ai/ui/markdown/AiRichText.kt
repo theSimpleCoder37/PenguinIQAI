@@ -18,15 +18,20 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isUnspecified
 import androidx.compose.ui.unit.sp
-import com.hrm.latex.renderer.LatexAutoWrap
+import com.hrm.latex.renderer.Latex
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.Box
 import com.hrm.latex.renderer.measure.LatexMeasurerState
 import com.hrm.latex.renderer.measure.rememberLatexMeasurer
 import com.hrm.latex.renderer.model.LatexConfig
@@ -87,6 +92,31 @@ fun AiRichText(
     streaming: Boolean = false,
     selectable: Boolean = false,
 ) {
+    // Render debounce (Phase 31): sample the LATEST text every 60 ms while
+    // streaming. The previous implementation keyed the effect on `text`, so
+    // every delta cancelled and restarted the 60 ms delay — at Gemini's
+    // delta rate the body never repainted until the stream ended (verified
+    // on device: 1.68 s frozen then a one-frame jump). Keying only on
+    // `streaming` and reading the latest value via rememberUpdatedState
+    // makes the sampler independent of delta frequency.
+    var renderText by remember { mutableStateOf(text) }
+    val latestText by rememberUpdatedState(text)
+    LaunchedEffect(streaming) {
+        if (!streaming) {
+            renderText = latestText
+            return@LaunchedEffect
+        }
+        while (true) {
+            delay(60L)
+            renderText = latestText
+        }
+    }
+    // A settled message can be replaced without a streaming transition
+    // (session resume, exercise switch). Apply that text immediately.
+    LaunchedEffect(text, streaming) {
+        if (!streaming) renderText = text
+    }
+
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
         val density = LocalDensity.current
         val availableWidthPx = with(density) { maxWidth.toPx() }
@@ -100,12 +130,17 @@ fun AiRichText(
         val measurer = rememberLatexMeasurer()
         // Segmentation: streaming -> settled prefix frozen + active tail;
         // settled history -> everything settled up front, parsed once.
-        val split: Pair<List<String>, String> = remember(text, streaming) {
+        val split: Pair<List<String>, String> = remember(renderText, streaming) {
             if (streaming) {
-                val (s, a) = splitForStreaming(stripCaretForCopy(text))
-                Pair(s.map(::normalizeMathDelimiters), a)
+                // Keep the caret while live: it is the only visible content
+                // for the first delta (the previous strip produced a blank
+                // frame). Copy/persist paths strip it separately. Also hide
+                // a half-written leading/trailing `**` so the tail never
+                // flashes literal asterisks.
+                val (s, a) = splitForStreaming(renderText)
+                Pair(s.map(::normalizeMathDelimiters), hideUnmatchedEmphasis(a))
             } else {
-                val (s, a) = splitForStreaming(stripCaretForCopy(text))
+                val (s, a) = splitForStreaming(stripCaretForCopy(renderText))
                 // Settle: the tail becomes settled segments (one final parse
                 // each); the message is never reparsed again.
                 val whole = s + a
@@ -242,6 +277,7 @@ private fun SegmentBlock(
                     else -> MarkdownParagraph(it.content, it.node)
                 }
             },
+            table = { model -> RichMarkdownTable(model, measurer, inlineConfig, lineHeightPx) },
             custom = { type, model ->
                 if (type == GFMElementTypes.BLOCK_MATH) {
                     val raw = model.content.substring(
@@ -311,29 +347,187 @@ private fun MarkdownMathParagraph(
     lineHeightPx: Float,
     streaming: Boolean,
 ) {
+    // GFM nests `$$...$$` inside the surrounding paragraph (common inside
+    // list items). The inline annotated-string path has no block-math
+    // drawing primitive: the block placeholder is measured but renders as
+    // an empty gap. Split direct BLOCK_MATH children out and render them
+    // with DisplayMathBlock in document order instead.
+    val runs = remember(node, content) { splitMathParagraphRuns(node) }
+    if (runs.none { it is MathParagraphRun.Block }) {
+        MathInlineRun(
+            content = content,
+            children = node.children,
+            ambientAnnotator = ambientAnnotator,
+            measurer = measurer,
+            inlineConfig = inlineConfig,
+            availableWidthPx = availableWidthPx,
+            lineHeightPx = lineHeightPx,
+            streaming = streaming,
+        )
+        return
+    }
+    Column(Modifier.fillMaxWidth()) {
+        runs.forEach { run ->
+            when (run) {
+                is MathParagraphRun.Inline -> if (run.children.isNotEmpty()) {
+                    MathInlineRun(
+                        content = content,
+                        children = run.children,
+                        ambientAnnotator = ambientAnnotator,
+                        measurer = measurer,
+                        inlineConfig = inlineConfig,
+                        availableWidthPx = availableWidthPx,
+                        lineHeightPx = lineHeightPx,
+                        streaming = streaming,
+                    )
+                }
+                is MathParagraphRun.Block -> {
+                    val raw = content.substring(
+                        run.node.startOffset.coerceIn(0, content.length),
+                        run.node.endOffset.coerceIn(0, content.length),
+                    )
+                    DisplayMathBlock(raw, streaming = streaming, measurer = measurer)
+                }
+            }
+        }
+    }
+}
+
+/** One ordered piece of a paragraph that contains display math. */
+sealed interface MathParagraphRun {
+    data class Inline(val children: List<org.intellij.markdown.ast.ASTNode>) : MathParagraphRun
+    data class Block(val node: org.intellij.markdown.ast.ASTNode) : MathParagraphRun
+}
+
+/**
+ * Splits a paragraph's direct children into text runs and `$$` blocks.
+ * Pure + JVM-testable so the document order can be pinned without Compose.
+ */
+fun splitMathParagraphRuns(node: org.intellij.markdown.ast.ASTNode): List<MathParagraphRun> {
+    val runs = mutableListOf<MathParagraphRun>()
+    val pending = mutableListOf<org.intellij.markdown.ast.ASTNode>()
+    for (child in node.children) {
+        if (child.type == GFMElementTypes.BLOCK_MATH) {
+            if (pending.isNotEmpty()) {
+                runs.add(MathParagraphRun.Inline(pending.toList()))
+                pending.clear()
+            }
+            runs.add(MathParagraphRun.Block(child))
+        } else {
+            pending.add(child)
+        }
+    }
+    if (pending.isNotEmpty()) runs.add(MathParagraphRun.Inline(pending.toList()))
+    return runs
+}
+
+@Composable
+private fun MathInlineRun(
+    content: String,
+    children: List<org.intellij.markdown.ast.ASTNode>,
+    ambientAnnotator: MarkdownAnnotator,
+    measurer: LatexMeasurerState,
+    inlineConfig: LatexConfig,
+    availableWidthPx: Float,
+    lineHeightPx: Float,
+    streaming: Boolean,
+) {
     var tick by remember(content) { mutableIntStateOf(0) }
     // Settle re-measure: late fonts upgrade the final frame.
     LaunchedEffect(streaming, content) {
         if (!streaming && tick <= MAX_MATH_RETRY) tick++
     }
+    val fontScale = LocalDensity.current.fontScale
+    val retriesExhausted = tick >= MAX_MATH_RETRY
     key(tick) {
-        data class Job(val latex: String, val placement: MathPlacement)
+        data class Job(val latex: String, val placement: MathPlacement, val config: LatexConfig, val dims: Pair<Float, Float>?)
 
-        // Single shared walk: measure + route each formula once.
-        val jobs = remember(content, node, measurer, tick) {
-            collectInlineLatex(node, content).map { latex ->
-                val dims = try {
-                    measurer.measure(latex, inlineConfig)
-                } catch (e: Exception) {
-                    null
+        // Single shared walk: measure + route each formula once. Phase 3:
+        // terminal outcomes (Success/Unsupported/Invalid/Timeout) are cached
+        // per (latex, width bucket, font-scale bucket, config version), so a
+        // repeated formula — repeated message text, rotation, tablet — is
+        // measured once. Transient failures (Pending) are never cached.
+        // Routing is unchanged: decideMathPlacement still decides INLINE vs
+        // PROMOTE vs RAW from the (possibly cached) dimensions.
+        val jobs = remember(
+            content, children, measurer, tick, retriesExhausted, fontScale, availableWidthPx,
+        ) {
+            children.flatMap { collectInlineLatex(it, content) }.map { latex ->
+                var currentConfig = inlineConfig
+                var state = measureCached(
+                    cache = MathMeasure.cache,
+                    measurer = measurer,
+                    latex = latex,
+                    config = currentConfig,
+                    availableWidthPx = availableWidthPx,
+                    fontScale = fontScale,
+                    configVersion = MATH_CONFIG_VERSION,
+                    attemptsExhausted = retriesExhausted,
+                )
+                var dims = state.dims
+                // Phase 10: if the formula is too tall for the line, scale it
+                // down gradually (0.8x, then 0.65x) before promoting it to a
+                // separate block. This keeps list items visually attached to
+                // their formula and avoids the raw-text fallback entirely for
+                // most HSC-level content.
+                if (dims != null && (dims.first > availableWidthPx || dims.second > 2.0f * lineHeightPx)) {
+                    val scale = 0.8f
+                    val scaledConfig = currentConfig.copy(fontSize = currentConfig.fontSize * scale)
+                    val scaledState = measureCached(
+                        cache = MathMeasure.cache,
+                        measurer = measurer,
+                        latex = latex,
+                        config = scaledConfig,
+                        availableWidthPx = availableWidthPx,
+                        fontScale = fontScale * scale,
+                        configVersion = MATH_CONFIG_VERSION,
+                        attemptsExhausted = retriesExhausted,
+                    )
+                    if (scaledState.dims != null) {
+                        state = scaledState
+                        dims = scaledState.dims
+                        currentConfig = scaledConfig
+                    }
                 }
-                val placement = decideMathPlacement(
-                    measuredWidthPx = dims?.widthPx,
-                    measuredHeightPx = dims?.heightPx,
+                if (dims != null && (dims.first > availableWidthPx || dims.second > 2.0f * lineHeightPx)) {
+                    val scale = 0.65f
+                    val scaledConfig = currentConfig.copy(fontSize = currentConfig.fontSize * scale)
+                    val scaledState = measureCached(
+                        cache = MathMeasure.cache,
+                        measurer = measurer,
+                        latex = latex,
+                        config = scaledConfig,
+                        availableWidthPx = availableWidthPx,
+                        fontScale = fontScale * scale,
+                        configVersion = MATH_CONFIG_VERSION,
+                        attemptsExhausted = retriesExhausted,
+                    )
+                    if (scaledState.dims != null) {
+                        state = scaledState
+                        dims = scaledState.dims
+                        currentConfig = scaledConfig
+                    }
+                }
+                // Phase 5c: when measurement fails, PROMOTE to the display
+                // renderer instead of falling straight to RAW. The display
+                // path (LatexAutoWrap) handles `\displaystyle \lim` and
+                // similar constructs that the inline measurer rejects; if
+                // the display path also fails, PromotedMathLine falls back
+                // to visible raw text — never blank.
+                var placement = decidePlacementWithFallback(
+                    state = state,
+                    latex = latex,
                     availableWidthPx = availableWidthPx,
                     lineHeightPx = lineHeightPx,
+                    retriesExhausted = retriesExhausted,
                 )
-                Job(latex, placement)
+                // Phase 17: Force RAW fallback for cases/arrays. The library
+                // parses them but draws nothing, leaving a giant blank space.
+                // Forcing RAW ensures the text is visible and copyable.
+                if (latex.contains("\\begin{cases}") || latex.contains("\\begin{array}")) {
+                    placement = MathPlacement.RAW
+                }
+                Job(latex, placement, currentConfig, dims)
             }
         }
         val unmeasured = jobs.count { it.placement == MathPlacement.RAW }
@@ -373,7 +567,7 @@ private fun MarkdownMathParagraph(
             // yielding an empty paragraph.
             buildMarkdownAnnotatedString(
                 content,
-                node,
+                children,
                 settings,
             )
             pop()
@@ -382,23 +576,35 @@ private fun MarkdownMathParagraph(
         val inlineMap: Map<String, InlineTextContent> = jobs.mapIndexedNotNull { index, job ->
             if (job.placement != MathPlacement.INLINE) return@mapIndexedNotNull null
             try {
-                measurer.inlineContent(job.latex, inlineConfig)?.let { "math$index" to it }
+                measurer.inlineContent(job.latex, job.config)?.let { "math$index" to it }
             } catch (e: Exception) {
                 null
             }
         }.toMap()
+        // Phase 12: If inline math is taller than the line height, setting
+        // an explicit lineHeight causes InlineTextContent to overlap the
+        // next line. Setting it to Unspecified allows the line to expand.
+        val hasTallInline = jobs.any { it.placement == MathPlacement.INLINE && (it.dims?.second ?: 0f) > lineHeightPx * 1.2f }
+        val textStyle = if (hasTallInline) {
+            MaterialTheme.typography.bodyLarge.copy(lineHeight = TextUnit.Unspecified)
+        } else {
+            MaterialTheme.typography.bodyLarge
+        }
         Column(Modifier.fillMaxWidth()) {
             Text(
                 text = annotated,
-                style = MaterialTheme.typography.bodyLarge,
+                style = textStyle,
                 color = MaterialTheme.colorScheme.onSurface,
                 inlineContent = inlineMap,
                 modifier = Modifier.fillMaxWidth(),
             )
             // Promoted math: full-width wrapped lines directly under the
             // owning paragraph (render-time promotion; source untouched).
+            // Phase 5e: measurer is passed so PromotedMathLine can gate on
+            // actual measurement — unmeasurable formulas fall back to
+            // visible raw source instead of a blank gap.
             jobs.filter { it.placement == MathPlacement.PROMOTE }.forEach { job ->
-                PromotedMathLine(job.latex)
+                PromotedMathLine(job.latex ?: "", measurer)
             }
         }
     }
@@ -406,7 +612,7 @@ private fun MarkdownMathParagraph(
 
 /** Promoted inline math: own LatexAutoWrap line (wraps long chains). */
 @Composable
-private fun PromotedMathLine(latex: String) {
+private fun PromotedMathLine(latex: String, measurer: LatexMeasurerState) {
     val theme = LatexTheme.material3()
     val config = remember(theme) {
         LatexConfig(
@@ -415,32 +621,67 @@ private fun PromotedMathLine(latex: String) {
             accessibilityEnabled = true,
         )
     }
-    val renderable = remember(latex) { latex.isNotEmpty() && isRenderableLatex(latex) }
-    if (!renderable) {
-        // Styled raw fallback: visible, never blank.
+    val rawFallback: @Composable () -> Unit = {
         Text(
             text = "$$$latex$$",
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = 4.dp),
+                .padding(vertical = 2.dp),
         )
+    }
+    // Phase 15: Same safety net for promoted inline math.
+    // Phase 18: Broad match for cases/array.
+    val isUnrenderableBlock = latex.contains("cases") || latex.contains("array")
+    val renderable = remember(latex, isUnrenderableBlock) { latex.isNotEmpty() && !isUnrenderableBlock && isRenderableLatex(latex) }
+    if (!renderable) {
+        rawFallback()
         return
     }
-    LatexAutoWrap(
-        latex = latex,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp),
-        config = config,
-    )
+    // Phase 5e — never blank. LatexAutoWrap can produce zero-height output
+    // for formulas it parses but cannot measure (verified on device with
+    // `\lim` in `$$` blocks). Measurement gate + retries mirror
+    // DisplayMathBlock; any failure falls back to visible raw source.
+    var tick by remember(latex) { mutableIntStateOf(0) }
+    val measurable = remember(latex, tick) {
+        try {
+            val dims = measurer.measure(latex, config)
+            dims != null && dims.widthPx > 0f && dims.heightPx > 0f
+        } catch (e: Exception) {
+            false
+        }
+    }
+    if (!measurable) {
+        if (tick < MAX_MATH_RETRY) {
+            LaunchedEffect(latex, tick) {
+                delay(400L * (tick + 1))
+                tick++
+            }
+        }
+        rawFallback()
+        return
+    }
+    // Phase 11: Replaced LatexAutoWrap with Latex + horizontalScroll.
+    // LatexAutoWrap allocates blank space for wide formulas with
+    // \left[ \right] but renders nothing. Latex always renders;
+    // horizontalScroll keeps wide content accessible.
+    key(tick) {
+        Box(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+            Latex(
+                latex = latex,
+                modifier = Modifier.padding(vertical = 2.dp),
+                config = config,
+            )
+        }
+    }
 }
 
 /**
  * Display `$$...$$` raw span: measured first (zero-area/null/throw ->
- * styled raw fallback, never blank), then LatexAutoWrap. Retries while
- * fonts load, plus a settle re-measure when streaming ends.
+ * styled raw fallback, never blank), then the base Latex renderer (which
+ * always draws) inside horizontal scroll. Retries while fonts load, plus a
+ * settle re-measure when streaming ends.
  */
 @Composable
 private fun DisplayMathBlock(
@@ -458,18 +699,39 @@ private fun DisplayMathBlock(
     }
     val latex = canonicalizeRendererLatex(stripMathDelims(rawSpan)?.trim().orEmpty())
     val fallback: @Composable () -> Unit = {
-        Text(
-            text = rawSpan,
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 4.dp),
-        )
+        val pretty = formatPiecewiseAsText(rawSpan)
+        if (pretty != null) {
+            Text(
+                text = pretty,
+                style = MaterialTheme.typography.bodyLarge.copy(
+                    fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                ),
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 8.dp),
+            )
+        } else {
+            Text(
+                text = rawSpan,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 4.dp),
+            )
+        }
     }
     // Diagnostics-driven gate (plain function, remembered): severe parse
     // errors render the raw source styled instead of risking composition.
-    val renderable = remember(rawSpan) { latex.isNotEmpty() && isRenderableLatex(latex) }
+    // Phase 15: huarangmeng parses \begin{cases} and \begin{array} but draws
+    // NOTHING (blank space). If we detect these, force the raw text fallback
+    // so it doesn't leave a giant gap in the UI.
+    // Phase 16: regex matches `\begin{cases}` AND `\begin {cases}`
+    // (space variants) so the fallback reliably fires and never leaves a
+    // giant blank space where the formula should be.
+    val isUnrenderableBlock = Regex("""\\begin\s*\{(cases|array)\}""").containsMatchIn(rawSpan)
+    val renderable = remember(rawSpan, isUnrenderableBlock) { latex.isNotEmpty() && !isUnrenderableBlock && isRenderableLatex(latex) }
     if (!renderable) {
         fallback()
         return
@@ -480,15 +742,25 @@ private fun DisplayMathBlock(
         if (!streaming && tick <= MAX_MATH_RETRY) tick++
     }
     // Pre-measure with the SAME config as render: null/zero-area/throw ->
-    // styled raw fallback (never an allocated-but-blank block).
-    val measurable = remember(rawSpan, tick) {
-        try {
-            val dims = measurer.measure(latex, config)
-            dims != null && dims.widthPx > 0f && dims.heightPx > 0f
-        } catch (e: Exception) {
-            false
-        }
+    // styled raw fallback (never an allocated-but-blank block). Phase 3:
+    // display measurement is width-independent (LatexAutoWrap owns wrapping),
+    // so width is deliberately not part of the key. Terminal outcomes are
+    // cached; a settled display block never re-measures on recomposition.
+    val fontScale = LocalDensity.current.fontScale
+    val retriesExhausted = tick >= MAX_MATH_RETRY
+    val measureState = remember(rawSpan, tick, fontScale, retriesExhausted) {
+        measureCached(
+            cache = MathMeasure.cache,
+            measurer = measurer,
+            latex = latex,
+            config = config,
+            availableWidthPx = 0f,
+            fontScale = fontScale,
+            configVersion = MATH_CONFIG_VERSION,
+            attemptsExhausted = retriesExhausted,
+        )
     }
+    val measurable = measureState is MathMeasureState.Success
     if (!measurable) {
         if (tick < MAX_MATH_RETRY) {
             LaunchedEffect(rawSpan, tick) {
@@ -500,13 +772,21 @@ private fun DisplayMathBlock(
         return
     }
     key(tick) {
-        LatexAutoWrap(
-            latex = latex,
+        // LatexAutoWrap can parse a formula yet draw zero ink (known library
+        // behavior: measured space, nothing visible). Use the base Latex
+        // renderer, which always draws, and give wide formulas horizontal
+        // scroll instead of silent clipping.
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = 4.dp),
-            config = config,
-        )
+                .horizontalScroll(rememberScrollState()),
+        ) {
+            Latex(
+                latex = latex,
+                modifier = Modifier.padding(vertical = 4.dp),
+                config = config,
+            )
+        }
     }
 }
 
@@ -573,12 +853,14 @@ fun stripMathDelims(literal: String): String? {
 fun hasEdgeSpaces(s: String): Boolean =
     s.isNotEmpty() && (s.first().isWhitespace() || s.last().isWhitespace())
 
-private val rendererCasesEnvironments = mapOf(
-    "cases" to "\\left\\{\\begin{array}{ll}",
-    "dcases" to "\\left\\{\\begin{array}{ll}",
-)
-private val displayStyleCommand = Regex("""\\displaystyle(?![A-Za-z])""")
-private val limitsCommand = Regex("""\\limits(?![A-Za-z])""")
+// Phase 16: eat trailing whitespace after the strip commands.
+// Without this, "$\displaystyle \lim...$" → after strip → " \lim...".
+// hasEdgeSpaces() then rejects it as currency → cleanMathLatex → null →
+// the whole formula falls to RAW display. Verified by LatexPipelineDiagnosticTest:
+// all four Q8i/ii/iii and Q15 (all have \displaystyle) failed at step 1;
+// the control without \displaystyle passed with parser errors [].
+private val displayStyleCommand = Regex("""\\displaystyle(?![A-Za-z])\s*""")
+private val limitsCommand = Regex("""\\limits(?![A-Za-z])\s*""")
 
 /**
  * Renderer-safe canonical form for a LaTeX fragment. This bridges common AI
@@ -589,13 +871,83 @@ private val limitsCommand = Regex("""\\limits(?![A-Za-z])""")
  */
 fun canonicalizeRendererLatex(latex: String): String {
     var canonical = latex
-    for ((environment, replacement) in rendererCasesEnvironments) {
-        canonical = canonical.replace(Regex("""\\begin\{$environment\*?\}""")) { replacement }
-        canonical = canonical.replace(Regex("""\\end\{$environment\*?\}""")) { "\\end{array}\\right." }
-    }
+    // Phase 16: regex (not literal) so `\begin {cases}` with a space is
+    // also caught. Literal replacement missed it (AI sometimes adds the
+    // space) and left the block unrenderable on device.
+    // Phase 19 (CRITICAL FIX): Matcher.replaceAll treats `\` in the
+    // replacement string as an escape — `\l` → `l`, `\{` → `{`, `\b` → `b`.
+    // That silently stripped every backslash, producing `left{begin{array}`
+    // which is invalid LaTeX → the whole block was unrenderable. The
+    // lambda form returns the string VERBATIM (no Matcher processing), so
+    // backslashes survive. Verified by Q7CasesRoutingTest.
+    canonical = canonical.replace(Regex("""\\begin\s*\{cases\}""")) { "\\left\\{\\begin{array}{ll}" }
+    canonical = canonical.replace(Regex("""\\end\s*\{cases\}""")) { "\\end{array}\\right." }
+    
     canonical = canonical.replace(displayStyleCommand, "")
     canonical = canonical.replace(limitsCommand, "")
+    canonical = canonical.replace("\\rightarrow", "\\to")
+    canonical = canonical.replace("\\Rightarrow", "\\implies")
     return canonical
+}
+
+/**
+ * Phase 20: Pretty-print for piecewise functions. The library cannot render
+ * cases/arrays, so we format them as clean, readable text instead of
+ * dumping raw LaTeX (which looks broken).
+ */
+fun formatPiecewiseAsText(raw: String): String? {
+    val isCases = raw.contains("\\begin{cases}")
+    val isArray = raw.contains("\\begin{array}")
+    if (!isCases && !isArray) return null
+    
+    val startTag = if (isCases) "\\begin{cases}" else "\\begin{array}{ll}"
+    val endTag = if (isCases) "\\end{cases}" else "\\end{array}"
+    
+    if (!raw.contains(startTag) || !raw.contains(endTag)) return null
+    
+    // Phase 20c: strip $$ and any leading/trailing whitespace so the
+    // pretty output starts clean (was: "$$\nf(x) = {" — leaked marker).
+    val prefix = raw
+        .substringBefore(startTag)
+        .replace("$$", "")
+        .trim()
+        .trimEnd('=', ' ')
+        .trim()
+    val body = raw.substringAfter(startTag).substringBefore(endTag).trim()
+    val rows = body.split("\\\\").map { it.trim() }.filter { it.isNotEmpty() }
+    
+    if (rows.isEmpty()) return null
+    
+    val formattedRows = rows.map { row ->
+        val parts = row.split("&").map { it.trim() }
+        val valPart = parts.getOrNull(0) ?: ""
+        var condPart = parts.getOrNull(1) ?: ""
+        condPart = condPart
+            // Phase 20b: both `\text{if }` and `\text{if}` are replaced
+            // WITH a trailing space, because `\text{if } x` and `\text{if }x`
+            // both need a space between "if" and the condition. The collapse
+            // step below then normalizes double spaces (which happens when
+            // the original text already had a space after the closing brace).
+            .replace("\\text{if }", "if ")
+            .replace("\\text{if}", "if ")
+            .replace("\\geq", "≥")
+            .replace("\\leq", "≤")
+            .replace("\\ge", "≥")
+            .replace("\\le", "≤")
+            .replace("\\left\\{", "")
+            .replace("\\right.", "")
+            .trim()
+            .replace(Regex(" +"), " ")
+        if (condPart.isNotEmpty()) "$valPart    ($condPart)" else valPart
+    }
+    
+    return buildString {
+        if (prefix.isNotEmpty()) appendLine("$prefix = {")
+        formattedRows.forEach { row ->
+            appendLine("  $row")
+        }
+        append("}")
+    }
 }
 
 /**

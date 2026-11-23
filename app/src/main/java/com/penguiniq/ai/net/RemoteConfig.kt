@@ -18,8 +18,19 @@ import kotlinx.serialization.Serializable
  * prepended wrappers, appended instructions, or interpolated variables.
  */
 
-/** Wire schema version. Payloads with any other version are rejected. */
-const val CONFIG_SCHEMA_VERSION = 1
+/**
+ * Wire schema version. Payloads with any other version are rejected.
+ *
+ * Batch 5A (Gemma): bumped 1 -> 2 when the "gemma" provider was added to the
+ * default catalog. Without this bump, existing installs would keep using a
+ * disk/Firebase-cached payload that predates Gemma and silently fall back
+ * to the truncation title forever. The bump forces cache invalidation on
+ * boot: cache/remote payloads with schemaVersion=1 fail validation and
+ * fall through to the bundled payload, which now includes Gemma.
+ *
+ * Future schema-affecting additions must bump this constant again.
+ */
+const val CONFIG_SCHEMA_VERSION = 2
 
 /** Versioned prompt parameter keys. */
 const val PROMPT_ANSWER_KEY = "answer_prompt_v1"
@@ -84,6 +95,20 @@ data class WireFlags(
     val retrievalEnabled: Boolean,
 )
 
+/**
+ * Batch 5A: per-model daily request limits for the free tier. Enforced by
+ * Google per model; baked-in defaults below reflect Google's published
+ * values at write time (Nov 2026). Overridable via Remote Config so a
+ * Google quota change ships without an app update. `UsageTracker` reads
+ * these lazily so a mid-session Remote Config refresh takes effect on the
+ * next API call's UI refresh — without resetting today's count.
+ */
+@Serializable
+data class WireQuota(
+    val generationRpdLimit: Int = 500,
+    val embeddingRpdLimit: Int = 1000,
+)
+
 @Serializable
 data class WirePayload(
     val schemaVersion: Int,
@@ -92,6 +117,8 @@ data class WirePayload(
     val prompts: Map<String, WirePrompt>,
     val providers: List<WireProvider>,
     val flags: WireFlags,
+    /** Batch 5A: per-model daily limits. Defaults reflect Google's free tier. */
+    val quota: WireQuota = WireQuota(),
     /** Set by the manager when a payload activates; 0 = bundled at build. */
     val fetchedAtMs: Long = 0L,
 )
@@ -192,6 +219,13 @@ fun validateWirePayload(payload: WirePayload): NetworkFailure? {
         if (declared != null && !declared.equals(sha256Hex(prompt.text), ignoreCase = true)) {
             return NetworkFailure.RemoteConfigInvalid(null, "prompt integrity mismatch")
         }
+    }
+    // Batch 5A: quota limits must be positive (zero or negative is a config bug).
+    if (payload.quota.generationRpdLimit <= 0) {
+        return NetworkFailure.RemoteConfigInvalid(null, "invalid generation quota limit")
+    }
+    if (payload.quota.embeddingRpdLimit <= 0) {
+        return NetworkFailure.RemoteConfigInvalid(null, "invalid embedding quota limit")
     }
     if (payload.providers.isEmpty()) {
         return NetworkFailure.RemoteConfigInvalid(null, "empty provider catalog")

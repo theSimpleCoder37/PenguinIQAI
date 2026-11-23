@@ -202,8 +202,13 @@ class Phase3RemoteConfigTest {
     // unknown fields rejected (small strict surface)
     @Test
     fun unknown_field_rejected() {
+        // Batch 5A: use CONFIG_SCHEMA_VERSION dynamically so a future schema
+        // bump cannot silently break this test (the earlier hardcoded "1"
+        // stopped matching when the constant became 2, which made the test
+        // do nothing and pass-through the valid payload).
         val raw = remoteJson.encodeToString(payload()).replace(
-            "\"schemaVersion\":1", "\"schemaVersion\":1,\"perUser\":{}",
+            "\"schemaVersion\":$CONFIG_SCHEMA_VERSION",
+            "\"schemaVersion\":$CONFIG_SCHEMA_VERSION,\"perUser\":{}",
         )
         assertNotNull(validateWirePayloadLenient(raw))
     }

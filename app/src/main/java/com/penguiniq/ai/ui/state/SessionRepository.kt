@@ -18,7 +18,10 @@ import com.penguiniq.ai.data.MessageRole
 import com.penguiniq.ai.data.MessageStatus
 import com.penguiniq.ai.data.Session
 import com.penguiniq.ai.data.Tool
+import com.penguiniq.ai.net.Citation
 import kotlinx.coroutines.flow.Flow
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.Json
 
 /*
  * SessionRepository — Room persistence for sessions/messages (roadmap 5.6).
@@ -55,7 +58,50 @@ data class MessageEntity(
      * INTERRUPTED. Legacy rows (pre-v3) read as COMPLETE via the default.
      */
     val status: Int = 0,
+    /**
+     * Batch 1 / P0-fix (#1): persisted generation error text. Previously
+     * `Message.error` was transient (in-memory), so the error and its
+     * Retry affordance vanished after process death. Nullable; null means
+     * no error.
+     */
+    val error: String? = null,
+    /**
+     * Batch 4B (#17): JSON-serialized `List<Citation>` so clickable citations
+     * survive process death. Null for user messages, error messages, or AI
+     * replies that carried no retrieval. See `decodeCitations` for the
+     * corrupt-JSON guard.
+     */
+    val citationsJson: String? = null,
 )
+
+/** Batch 4B (#17): round-trip JSON for the citations column. Lenient on read. */
+private val citationJson = Json {
+    ignoreUnknownKeys = true
+    isLenient = false
+    explicitNulls = true
+    encodeDefaults = true
+}
+
+/** Encodes citations to JSON, or null when the list is null/empty. Never throws. */
+internal fun encodeCitations(citations: List<Citation>?): String? {
+    if (citations.isNullOrEmpty()) return null
+    return try {
+        citationJson.encodeToString(ListSerializer(Citation.serializer()), citations)
+    } catch (e: Exception) {
+        null
+    }
+}
+
+/** Decodes citations from JSON. Corrupt JSON yields null (defensive). */
+internal fun decodeCitations(raw: String?): List<Citation>? {
+    if (raw.isNullOrBlank()) return null
+    return try {
+        citationJson.decodeFromString(ListSerializer(Citation.serializer()), raw)
+            .takeIf { it.isNotEmpty() }
+    } catch (e: Exception) {
+        null
+    }
+}
 
 @Dao
 interface SessionDao {
@@ -77,6 +123,12 @@ interface SessionDao {
     @Query("DELETE FROM messages WHERE sessionId = :id")
     suspend fun deleteMessages(id: String)
 
+    // Phase 25: delete rows at and beyond an index. Used by saveSessions to
+    // prune trailing messages that were dropped from state (newChat's
+    // pending-row drop, Undo re-materialisation, etc).
+    @Query("DELETE FROM messages WHERE sessionId = :id AND idx >= :fromIdx")
+    suspend fun deleteMessagesFromIndex(id: String, fromIdx: Int)
+
     @Query("DELETE FROM sessions")
     suspend fun clearSessions()
 
@@ -86,6 +138,24 @@ interface SessionDao {
     @Query("SELECT COUNT(*) FROM sessions")
     suspend fun count(): Int
 }
+
+/*
+ * Room schema-history note
+ * ------------------------
+ * The `schemas/` directory ships only the schemas that were committed while
+ * migrations landed:
+ *   - 2.json — buddyState column (MIGRATION_1_2)
+ *   - 4.json — exerciseStatus + message.status columns (MIGRATION_2_3, 3_4)
+ *
+ * 1.json and 3.json were not captured in repo history (pre-commit
+ * convention). They are deliberately NOT reconstructed here: fabricating a
+ * schema JSON would corrupt Room's migration verification on upgrade, which
+ * is worse than the gap itself. Room regenerates schemas from current
+ * entities on every KSP run, so future migrations will export 5.json,
+ * 6.json, … normally. If a full history is ever needed, the missing versions
+ * must be produced from the historical entity definitions at their
+ * respective commits — never guessed.
+ */
 
 /**
  * Phase 10 migration (NON-destructive): adds the nullable Buddy snapshot
@@ -120,7 +190,32 @@ val MIGRATION_3_4: Migration = object : Migration(3, 4) {
     }
 }
 
-@Database(entities = [SessionEntity::class, MessageEntity::class], version = 4, exportSchema = true)
+/**
+ * Batch 1 / P0-fix migration (NON-destructive): persists the AI message
+ * error text so generation failure survives process death and the
+ * Retry affordance is available after a restart. Existing rows read
+ * back with error = NULL (no error).
+ */
+val MIGRATION_4_5: Migration = object : Migration(4, 5) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE messages ADD COLUMN error TEXT")
+    }
+}
+
+/**
+ * Batch 4B (#17) migration (NON-destructive): adds `messages.citationsJson`
+ * so the structured citation payload (id, title, unit type, source path,
+ * pages, full source text) survives process death. Existing rows read back
+ * with citationsJson = NULL (no clickable citations available, [S1] stays
+ * as plain text in the stored body — no regression for old messages).
+ */
+val MIGRATION_5_6: Migration = object : Migration(5, 6) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE messages ADD COLUMN citationsJson TEXT")
+    }
+}
+
+@Database(entities = [SessionEntity::class, MessageEntity::class], version = 6, exportSchema = true)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun sessionDao(): SessionDao
 
@@ -133,7 +228,7 @@ abstract class AppDatabase : RoomDatabase() {
                     context.applicationContext,
                     AppDatabase::class.java,
                     "penguiniq.db",
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build().also { instance = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6).build().also { instance = it }
             }
     }
 }
@@ -148,6 +243,12 @@ internal fun mapSession(row: SessionEntity, msgs: List<MessageEntity>): Session?
             image = if (m.imageUri != null) AttachImage(m.imageName ?: "", m.imageUri) else null,
             // Phase 11R: unknown ordinals (future versions) read as COMPLETE.
             status = MessageStatus.entries.getOrNull(m.status) ?: MessageStatus.COMPLETE,
+            // Batch 1 / P0-fix (#1): restore the error string so the AI
+            // error UI and Retry button survive process death.
+            error = m.error,
+            // Batch 4B (#17): restore the citation payload so [S1] chips
+            // are tappable even after a restart. Corrupt JSON yields null.
+            citations = decodeCitations(m.citationsJson),
         )
     }
     return Session(
@@ -198,10 +299,40 @@ class SessionRepository(private val db: AppDatabase) {
         }
 
     suspend fun saveSessions(sessions: List<Session>) {
-        dao.upsertSessions(sessions.map { it.toEntity() })
-        dao.upsertMessages(sessions.flatMap { s ->
+        // Batch 1 / P0-fix (#2): drop any trailing "pending + empty" AI
+        // bubble before persisting. Those exist only while a stream is
+        // in-flight (the TTFT window). Persisting them would show a stuck
+        // "waiting" bubble after a kill. newChat() already drops them from
+        // state; this also covers the harder case where the app dies
+        // before the user taps anything.
+        val cleaned = sessions.map { s ->
+            val trimmed = s.messages.dropLastWhile { it.pending && it.text.isEmpty() }
+            if (trimmed.size == s.messages.size) s else s.copy(messages = trimmed)
+        }
+        // Phase 25 (resurrection fix): prune trailing messages first. Without
+        // this, when newChat drops trailing empty-pending rows (or Undo trims
+        // a session), those rows remained in Room because upsert can only add
+        // or overwrite — it cannot delete. On reload, combineSessions read
+        // them back and the "cleared" content resurrected.
+        for (s in cleaned) {
+            dao.deleteMessagesFromIndex(s.id, s.messages.size)
+        }
+        dao.upsertSessions(cleaned.map { it.toEntity() })
+        dao.upsertMessages(cleaned.flatMap { s ->
             s.messages.mapIndexed { i, m ->
-                MessageEntity(s.id, i, if (m.role == MessageRole.USER) "user" else "ai", m.text, m.image?.name, m.image?.uri, m.status.ordinal)
+                MessageEntity(
+                    sessionId = s.id,
+                    idx = i,
+                    role = if (m.role == MessageRole.USER) "user" else "ai",
+                    text = m.text,
+                    imageName = m.image?.name,
+                    imageUri = m.image?.uri,
+                    status = m.status.ordinal,
+                    error = m.error,
+                    // Batch 4B (#17): persist the citation payload as JSON
+                    // so [S1] chips survive restart. Null when no citations.
+                    citationsJson = encodeCitations(m.citations),
+                )
             }
         })
     }

@@ -42,9 +42,10 @@ fun decideMathPlacement(
     if (measuredWidthPx == null || measuredHeightPx == null) return MathPlacement.RAW
     if (measuredWidthPx <= 0f || measuredHeightPx <= 0f) return MathPlacement.RAW
     val line = if (lineHeightPx > 0f) lineHeightPx else measuredHeightPx
-    // Tall constructs (stacked fracs, limits, multi-row) escape an inline
-    // placeholder box -> promote before they can overlap neighbours.
-    if (measuredHeightPx > 1.7f * line) return MathPlacement.PROMOTE
+    // Phase 9: Increased from 1.7f to 2.5f. Tall inline math (like \lim with
+    // fractions) should expand the line height rather than promote, because
+    // promotion detaches it from the (i), (ii), (iii) text in list items.
+    if (measuredHeightPx > 2.5f * line) return MathPlacement.PROMOTE
     if (availableWidthPx > 0f && measuredWidthPx > availableWidthPx - 8f) {
         return MathPlacement.PROMOTE
     }
@@ -74,31 +75,35 @@ fun splitForStreaming(full: String): Pair<List<String>, String> {
     // Find the LAST blank-line boundary that is a safe split point, scanning
     // candidate boundaries from the end. A boundary at line index b (blank)
     // settles lines[0..b-1] and leaves lines[b+1..] active.
-    var fence: String? = null
-    // Precompute fence state at each line for the open-fence check.
-    val fenceAt = BooleanArray(lines.size)
-    var cur: String? = null
+    // Phase 2: one unified scan. `insideFence` marks content lines (and the
+    // opening marker) of an open fenced block; `isFence` marks both opening
+    // and closing markers; `topLevelDollars` counts unescaped `$` outside
+    // inline code. Dollars inside fenced code are never math.
+    val lexer = StreamLexer()
+    val insideFence = BooleanArray(lines.size)
+    val isFenceLine = BooleanArray(lines.size)
+    val dollarCounts = IntArray(lines.size)
     for (i in lines.indices) {
-        val t = lines[i].trim()
-        val f = if (t.startsWith("```")) "```" else if (t.startsWith("~~~")) "~~~" else null
-        if (f != null) {
-            cur = if (cur == null) f else if (cur == f) null else cur
-        }
-        fenceAt[i] = cur != null
+        val scan = lexer.scan(lines[i])
+        insideFence[i] = scan.insideFence
+        isFenceLine[i] = scan.isFence
+        dollarCounts[i] = scan.topLevelDollars
     }
-    // Include the fence line itself as "inside" when it opens.
-    val dollarCounts = IntArray(lines.size) { i -> countTopLevelDollars(lines[i]) }
 
     var splitAt = -1
     for (b in lines.indices.reversed()) {
         if (!lines[b].isBlank()) continue
-        if (fenceAt[b]) continue
+        if (insideFence[b]) continue
         // Tail = lines after this blank line.
         val tail = lines.subList(b + 1, lines.size)
         if (tail.isEmpty() || tail.all { it.isBlank() }) continue
-        // Unclosed $$ in tail -> unsafe (would split a math span).
+        // Unclosed $$ in the tail is unsafe. Fence markers and fenced
+        // content are excluded: a `$5` inside a code block is not math.
         var dollars = 0
-        for (i in b + 1 until lines.size) dollars += dollarCounts[i]
+        for (i in b + 1 until lines.size) {
+            if (insideFence[i] || isFenceLine[i]) continue
+            dollars += dollarCounts[i]
+        }
         if (dollars % 2 != 0) continue
         // Open table tail: last non-blank run is all pipe-lines.
         if (isOpenTableTail(tail)) continue
@@ -106,7 +111,6 @@ fun splitForStreaming(full: String): Pair<List<String>, String> {
         break
     }
     if (splitAt < 0) return Pair(emptyList(), text)
-    voidUnused(fence)
     val settledRaw = lines.subList(0, splitAt).joinToString("\n").trimEnd()
     val active = lines.subList(splitAt + 1, lines.size).joinToString("\n").trimStart()
     if (settledRaw.isEmpty()) return Pair(emptyList(), text)
@@ -116,28 +120,152 @@ fun splitForStreaming(full: String): Pair<List<String>, String> {
     return Pair(settled, active)
 }
 
-/** Counts `$` chars outside backtick spans on one line (fence lines excluded by caller). */
+/**
+ * Phase 2 — result of scanning one line for streaming-boundary safety.
+ * Deliberately not a Markdown parse: it only decides whether a blank line
+ * is a structurally safe place to settle streamed content.
+ */
+private data class LineScan(
+    /** True when this line's content is inside an open fenced code block. */
+    val insideFence: Boolean,
+    /** True when this line is itself an opening or closing fence marker. */
+    val isFence: Boolean,
+    /** Unescaped `$` characters outside inline code and outside fences. */
+    val topLevelDollars: Int,
+)
+
+private class FenceMarker(val char: Char, val length: Int, val endIndex: Int)
+
+/**
+ * Phase 2 — unified left-to-right streaming scanner.
+ *
+ * Tracks, per line:
+ *  - fence character and opening run length (a fence closes only with the
+ *    SAME character and a run at least as long as the opener);
+ *  - inline-code delimiter runs (a run opens/closes only by an equal run,
+ *    so ``a ` b`` stays a single code span);
+ *  - backslash-escaped dollars.
+ */
+private class StreamLexer {
+    private var openFenceChar: Char? = null
+    private var openFenceLen = 0
+
+    fun scan(rawLine: String): LineScan {
+        val line = rawLine.trimEnd()
+        val marker = fenceMarker(line)
+        val currentlyOpen = openFenceChar
+
+        if (currentlyOpen == null) {
+            if (marker != null) {
+                openFenceChar = marker.char
+                openFenceLen = marker.length
+                return LineScan(insideFence = true, isFence = true, topLevelDollars = 0)
+            }
+            return LineScan(
+                insideFence = false,
+                isFence = false,
+                topLevelDollars = countTopLevelDollars(line),
+            )
+        }
+
+        // Inside a fence: only a matching character with a run >= the opener
+        // and nothing but whitespace after it closes the fence.
+        if (marker != null &&
+            marker.char == currentlyOpen &&
+            marker.length >= openFenceLen &&
+            line.substring(marker.endIndex).isBlank()
+        ) {
+            openFenceChar = null
+            openFenceLen = 0
+            return LineScan(insideFence = false, isFence = true, topLevelDollars = 0)
+        }
+        return LineScan(insideFence = true, isFence = false, topLevelDollars = 0)
+    }
+}
+
+/** Leading backtick/tilde run of length >= 3 (CommonMark allows up to 3 spaces). */
+private fun fenceMarker(line: String): FenceMarker? {
+    var i = 0
+    while (i < line.length && i < 3 && line[i] == ' ') i++
+    if (i >= line.length) return null
+    val ch = line[i]
+    if (ch != '`' && ch != '~') return null
+    var j = i
+    while (j < line.length && line[j] == ch) j++
+    val len = j - i
+    if (len < 3) return null
+    return FenceMarker(ch, len, j)
+}
+
+/**
+ * Counts unescaped `$` outside inline code on one line. Inline code is
+ * delimited by backtick runs of equal length (`` ... `` is one span even
+ * when it contains a single backtick), so a `$` inside never counts.
+ */
 private fun countTopLevelDollars(line: String): Int {
     var n = 0
-    var inCode = false
     var i = 0
+    var inlineCodeRun = 0
     while (i < line.length) {
         val c = line[i]
         if (c == '`') {
-            inCode = !inCode
-        } else if (c == '$' && !inCode) {
-            // Skip escaped dollars.
+            var j = i
+            while (j < line.length && line[j] == '`') j++
+            val run = j - i
+            if (inlineCodeRun == 0) {
+                inlineCodeRun = run
+            } else if (run == inlineCodeRun) {
+                inlineCodeRun = 0
+            }
+            i = j
+            continue
+        }
+        if (c == '$' && inlineCodeRun == 0) {
             var bs = 0
-            var j = i - 1
-            while (j >= 0 && line[j] == '\\') {
+            var k = i - 1
+            while (k >= 0 && line[k] == '\\') {
                 bs++
-                j--
+                k--
             }
             if (bs % 2 == 0) n++
         }
         i++
     }
     return n
+}
+
+/**
+ * Phase 5d — counts non-overlapping `$$` occurrences outside inline code and
+ * outside escaped positions. Used to toggle display-block state.
+ */
+private fun countDoubleDollars(line: String): Int {
+    var count = 0
+    var inlineCodeRun = 0
+    var i = 0
+    while (i < line.length) {
+        val c = line[i]
+        if (c == '`') {
+            var j = i
+            while (j < line.length && line[j] == '`') j++
+            val run = j - i
+            if (inlineCodeRun == 0) inlineCodeRun = run
+            else if (run == inlineCodeRun) inlineCodeRun = 0
+            i = j
+            continue
+        }
+        if (c == '$' && inlineCodeRun == 0 && i + 1 < line.length && line[i + 1] == '$') {
+            var bs = 0
+            var k = i - 1
+            while (k >= 0 && line[k] == '\\') { bs++; k-- }
+            if (bs % 2 == 0) {
+                count++
+                i += 2
+                continue
+            }
+        }
+        i++
+    }
+    return count
 }
 
 private fun isOpenTableTail(tail: List<String>): Boolean {
@@ -152,8 +280,6 @@ private fun isOpenTableTail(tail: List<String>): Boolean {
     }
     return run > 0
 }
-
-private fun voidUnused(@Suppress("UNUSED_PARAMETER") v: Any?) = Unit
 
 /**
  * Conservative delimiter repair, applied to SETTLED segments only (never the
@@ -173,22 +299,30 @@ fun normalizeMathDelimiters(segment: String): String {
     val lines = text.split('\n')
     if (lines.none { "\\(" in it || "\\[" in it || '\\' in it }) return text
     val out = mutableListOf<String>()
-    var inFence = false
-    var fenceMark = ""
+    // Phase 2: same length-aware lexer as splitForStreaming, so a short
+    // fence-like line inside a longer fence can never end the block early.
+    val lexer = StreamLexer()
+    // Phase 5d: track `$$...$$` display blocks. Lines inside a display block
+    // must NEVER be touched: normalizeUndelimitedLine would wrap `\lim`
+    // (and other math commands) in single `$...$`, which un-pairs the
+    // surrounding `$$` markers and makes them render as literal text.
+    // Verified on device: Q10 (`\lim` in a `$$` block) rendered as raw
+    // `$$` + inline `$\lim...$` because of this exact wrap.
+    var inDisplayMath = false
     for (line in lines) {
-        val trimmed = line.trim()
-        val fm = if (trimmed.startsWith("```")) "```" else if (trimmed.startsWith("~~~")) "~~~" else null
-        if (fm != null) {
-            if (!inFence) {
-                inFence = true
-                fenceMark = fm
-            } else if (fm == fenceMark) {
-                inFence = false
-            }
+        val scan = lexer.scan(line)
+        if (scan.insideFence || scan.isFence) {
             out.add(line)
             continue
         }
-        if (inFence) {
+        // Toggle display block on odd `$$` count (single line "$$" opens or
+        // closes; balanced "$$x$$" is inline-balanced and does not toggle).
+        if (countDoubleDollars(line) % 2 == 1) {
+            inDisplayMath = !inDisplayMath
+            out.add(line)
+            continue
+        }
+        if (inDisplayMath) {
             out.add(line)
             continue
         }
@@ -251,6 +385,40 @@ private fun normalizeUndelimitedLine(line: String): String {
     // reject if it holds '=' or other formula content.
     if ('=' in before || '^' in before || '_' in before) return line
     return "$indent$before\$$math\$$after"
+}
+
+/**
+ * Presentation-only polish for the ACTIVE streaming tail.
+ *
+ * A half-written `**` marker makes the markdown renderer print the literal
+ * asterisks (`**Question`) until the closing marker arrives. Removing the
+ * single unmatched marker keeps the tail readable; balanced markers are
+ * untouched. Only `**` is handled: single `*` is often a list bullet, and
+ * `_` legitimately appears in source IDs (CLS11_PHY_CH03_...).
+ */
+fun hideUnmatchedEmphasis(text: String): String {
+    if (countToken(text, "**") % 2 == 0) return text
+    return if (text.trimStart().startsWith("**")) {
+        text.replaceFirst("**", "")
+    } else {
+        val idx = text.lastIndexOf("**")
+        if (idx >= 0) text.removeRange(idx, idx + 2) else text
+    }
+}
+
+/** Non-overlapping occurrence count (used only for the `**` marker above). */
+private fun countToken(text: String, token: String): Int {
+    var count = 0
+    var i = 0
+    while (i <= text.length - token.length) {
+        if (text.startsWith(token, i)) {
+            count++
+            i += token.length
+        } else {
+            i++
+        }
+    }
+    return count
 }
 
 /** Streaming caret character appended to emitted (never persisted) patches. */

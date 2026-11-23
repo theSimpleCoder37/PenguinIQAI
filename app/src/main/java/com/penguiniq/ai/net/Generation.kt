@@ -40,6 +40,17 @@ sealed class GenerationEvent {
 
     data class Cancelled(override val requestId: String) : GenerationEvent()
 
+    /**
+     * Batch 5A Phase B: contextual status event. One at a time. Carries no
+     * text — just what step is currently executing. Emitted before the first
+     * Delta; superseded by streaming text once it starts. Not a terminal
+     * state — does not affect isTerminal.
+     */
+    data class Phase(
+        override val requestId: String,
+        val context: PhaseContext,
+    ) : GenerationEvent()
+
     val isTerminal: Boolean
         get() = this is Completed || this is Failed || this is Cancelled
 }

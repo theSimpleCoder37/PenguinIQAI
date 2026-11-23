@@ -85,7 +85,7 @@ fun failureForStatus(
         retryAfterSecs = parseRetryAfterSecs(headers["retry-after"]),
         providerId = providerId,
     )
-    in 500..599 -> NetworkFailure.Unknown(requestId, providerId = providerId)
+    in 500..599 -> NetworkFailure.Unknown(requestId, providerId = providerId, httpStatus = status)
     else -> NetworkFailure.MalformedResponse(requestId, providerId = providerId)
 }
 
@@ -96,6 +96,9 @@ fun failureForTransport(
     providerId: String?,
 ): NetworkFailure {
     if (thrown is CancellationException) throw thrown
+    // TEMP DIAGNOSTIC (mid-stream stop investigation): exception class + message
+    // only. No URL, headers, body, or key material. Remove once root-caused.
+    DiagnosticLog.log { "[GenFail] transport ${thrown::class.simpleName}: ${thrown.message}" }
     return when (thrown) {
         is UnknownHostException -> NetworkFailure.Dns(requestId, providerId = providerId)
         is SSLException -> NetworkFailure.Tls(requestId, providerId = providerId)
@@ -183,6 +186,10 @@ private sealed interface PostHop {
             val response = executeCall(call)
             try {
                 val status = response.code
+                // TEMP DIAGNOSTIC: HTTP status only (never body/headers/URL).
+                if (status !in 200..299) {
+                    DiagnosticLog.log { "[GenFail] http status=$status provider=$providerId" }
+                }
                 if (status in 300..399) {
                     val location = response.header("Location")
                     val next = try {

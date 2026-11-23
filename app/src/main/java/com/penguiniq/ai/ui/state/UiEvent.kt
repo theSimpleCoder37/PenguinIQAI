@@ -46,10 +46,14 @@ sealed class UiEvent {
     // --- streaming / session lifecycle (§7 actions 17–19, 22) ---
     data class Resume(val tool: Tool, val sessionId: String) : UiEvent()
     data object NewChat : UiEvent()           // cancel stream, clear, Undo snackbar
+    data object StopGeneration : UiEvent()    // Batch 2 (#6): stop streaming, keep partial, keep filters/draft/activeId
+    data object Regenerate : UiEvent()        // Batch 4 (#12): replace trailing AI reply with a fresh attempt
     data object ToastUndo : UiEvent()
     data object DismissToast : UiEvent()
     data object RetryMessage : UiEvent()      // Phase 9: re-run a failed AI message
     data object Copied : UiEvent()            // Phase 11R: copy feedback toast ("Copied")
+    data class OpenCitation(val citation: com.penguiniq.ai.net.Citation) : UiEvent() // Batch 4B (#17)
+    data object CloseCitation : UiEvent()     // Batch 4B (#17): dismiss the detail sheet
 
     // --- history (§7 actions 21, 23) ---
     data class OpenHistory(val tool: Tool) : UiEvent()

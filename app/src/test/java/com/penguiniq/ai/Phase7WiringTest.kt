@@ -263,6 +263,11 @@ class Phase7WiringTest {
             friendlyMessage(NetworkFailure.UnsupportedProviderCapability("r", "vision")),
         )
         assertEquals("Something went wrong. Please try again.", friendlyMessage(NetworkFailure.Unknown("r")))
+        // 5xx keeps its status: transient provider outage gets an accurate message.
+        assertEquals(
+            "Google's servers are temporarily busy. Please try again in a moment.",
+            friendlyMessage(NetworkFailure.Unknown("r", httpStatus = 503)),
+        )
         assertNull(friendlyMessage(NetworkFailure.Cancelled("r"))) // silent reset
         // validation reasons
         assertEquals("Pick a subject first", friendlyMessage(NetworkFailure.Validation("r", "subject is required")))
@@ -391,6 +396,34 @@ class Phase7WiringTest {
             "Google's server didn't respond. Try again in a bit.",
             connectionTestMessage(NetworkFailure.Timeout("r")),
         )
+    }
+
+    // Batch 2 (#8): SendCooldown blocks rapid-fire, allows after cooldown.
+    @Test
+    fun send_cooldown_blocks_rapid_fire() {
+        val cd = com.penguiniq.ai.net.SendCooldown()
+        assertTrue(cd.tryAcquire(1_000L))
+        assertFalse(cd.tryAcquire(1_500L)) // 500 ms after — within 1 s window
+        assertFalse(cd.tryAcquire(1_999L)) // 999 ms after — still within
+        assertTrue(cd.tryAcquire(2_001L))  // 1001 ms — cooldown elapsed
+    }
+
+    // Batch 2 (#8): first attempt is always accepted (no prior send).
+    @Test
+    fun send_cooldown_first_attempt_always_allowed() {
+        val cd = com.penguiniq.ai.net.SendCooldown()
+        assertTrue(cd.tryAcquire(0L))
+        // After a long gap, still allowed (cooldown measured from last send).
+        assertTrue(cd.tryAcquire(60_000L))
+    }
+
+    // Batch 2 (#8): custom cooldown duration honored.
+    @Test
+    fun send_cooldown_custom_duration() {
+        val cd = com.penguiniq.ai.net.SendCooldown(cooldownMs = 500L)
+        assertTrue(cd.tryAcquire(1_000L))
+        assertFalse(cd.tryAcquire(1_300L))  // 300 ms — blocked
+        assertTrue(cd.tryAcquire(1_501L))   // 501 ms — allowed
     }
 
     // §10 variable trace: canonical subject, [NO_SOURCE_CONTEXT], buddy history budget

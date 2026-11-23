@@ -10,6 +10,7 @@ import com.penguiniq.ai.data.Tool
 import com.penguiniq.ai.data.titlize
 import com.penguiniq.ai.net.CredentialStore
 import com.penguiniq.ai.net.DEFAULT_PROVIDER_ID
+import com.penguiniq.ai.net.DiagnosticLog
 import com.penguiniq.ai.net.FileConfigDisk
 import com.penguiniq.ai.net.AndroidAssetReader
 import com.penguiniq.ai.net.BridgedFailure
@@ -62,6 +63,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val prefsStore = PrefsStore(app)
     private val repository = SessionRepository(AppDatabase.get(app))
 
+    /** Batch 5A: per-model daily usage tracker (DataStore-backed, PT rollover). */
+    private val usageTracker = com.penguiniq.ai.net.UsageTracker.create(app)
+
     private val _uiState = MutableStateFlow(AppUiState())
     val uiState: StateFlow<AppUiState> = _uiState.asStateFlow()
 
@@ -76,11 +80,30 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             credentialStore = credentialStore,
             remoteConfig = remoteConfig,
             supabase = SupabaseClient(config = supabaseConfigFromBuild()),
+            usageTracker = usageTracker,
         )
     }
 
-    /** Phase 7: in-memory BuddyState per active Buddy session (Room lands in Phase 10). */
-    private val buddyStates = mutableMapOf<String, BuddyState>()
+    /**
+     * Batch 5A hygiene fix (#11): bounded LRU cache for BuddyStates.
+     *
+     * Before: a plain MutableMap that grew unbounded — one entry per buddy
+     * session ever loaded. After a year of heavy use with 500+ buddy
+     * sessions this silently held several MB of state that was never freed
+     * (even after session deletion, because the map lacked invalidation).
+     *
+     * After: LinkedHashMap with access-order = true, capped at 50 entries.
+     * Removing the eldest on write keeps memory bounded; a cache miss is
+     * lazily repaired from Room by [buddyStateFor] (Room always holds the
+     * authoritative snapshot). Zero user-facing behavior change.
+     */
+    private val buddyStates = object : LinkedHashMap<String, BuddyState>(
+        BUDDY_STATES_MAX, 0.75f, /* accessOrder = */ true,
+    ) {
+        override fun removeEldestEntry(
+            eldest: MutableMap.MutableEntry<String, BuddyState>,
+        ): Boolean = size > BUDDY_STATES_MAX
+    }
 
     /**
      * Phase 2: the ViewModel never reads raw key storage. All key persistence
@@ -112,6 +135,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         viewModelScope.launch { boot() }
+        // Batch 5A: expose today's live per-model usage to the UI. Flow emits
+        // on every increment, PT midnight rollover, and initial DataStore read.
+        viewModelScope.launch {
+            usageTracker.usage.collect { du ->
+                _uiState.update { it.copy(dailyUsage = du) }
+            }
+        }
     }
 
     /** §7 action 1 — Boot: restore persisted; migrate invalid values. */
@@ -182,6 +212,23 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         )
 
         val sessions = currentSessions()
+        
+        // Phase 26: Image Storage Garbage Collection.
+        // Gather all active image URIs, then delete any file in the
+        // attachments folder that is no longer referenced.
+        val activeUris = mutableSetOf<String>()
+        for (list in sessions.values) {
+            for (session in list) {
+                for (msg in session.messages) {
+                    msg.image?.uri?.let { activeUris.add(it) }
+                }
+            }
+        }
+        val appContext = getApplication<Application>()
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            com.penguiniq.ai.data.ImageStore.cleanUpOrphanedAttachments(appContext, activeUris)
+        }
+
         // Phase 10: restore per-session Buddy working state (stored snapshot
         // + history rebuilt from messages). Corrupt/absent JSON → fresh topic
         // memory with rebuilt history; next turn runs query-only.
@@ -207,6 +254,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 activeId = prefs.activeIds,
                 splashVisible = it.splashVisible,   // C1: re-assert mat karo — RootShell restored route se reconcile karta hai; AppUiState default (true) cold start cover karta hai
                 splashFull = !prefs.splashSeen,    // warm-start skip: false if already seen
+                draft = prefs.draft,               // Batch 1 / P0-fix (#3): restore draft on boot
             )
         }
         // Phase 3: background Remote Config refresh. Non-blocking by
@@ -314,7 +362,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
 
             // --- composer ---
-            is UiEvent.SetDraft -> _uiState.update { it.copy(draft = event.text) }
+            is UiEvent.SetDraft -> {
+                _uiState.update { it.copy(draft = event.text) }
+                // Batch 1 / P0-fix (#3): debounced draft persistence so a
+                // mid-typing process death keeps the composer contents.
+                // 500 ms coalesces fast typing; send/newChat/pickTool go
+                // through persist() which writes the (already-cleared)
+                // draft synchronously, so no race.
+                draftPersistJob?.cancel()
+                draftPersistJob = viewModelScope.launch {
+                    kotlinx.coroutines.delay(500L)
+                    prefsStore.saveDraft(event.text)
+                }
+            }
             is UiEvent.Attach -> _uiState.update { it.copy(attached = event.image) }
             UiEvent.RemoveAttach -> _uiState.update { it.copy(attached = null) }
             UiEvent.AttachFailed -> _uiState.update {
@@ -327,6 +387,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             // --- send / generate (guards + session lifecycle; streaming in Phase 11/12) ---
             UiEvent.Send -> send()
             UiEvent.Generate -> generate()
+            UiEvent.StopGeneration -> stopGeneration()
+            UiEvent.Regenerate -> regenerate()
 
             // --- session lifecycle ---
             is UiEvent.Resume -> resume(event.tool, event.sessionId)
@@ -337,6 +399,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             UiEvent.Copied -> _uiState.update {
                 it.copy(toast = ToastData(text = "Copied", undoPayload = null))
             }
+            is UiEvent.OpenCitation -> _uiState.update {
+                it.copy(openCitation = event.citation)
+            }
+            UiEvent.CloseCitation -> _uiState.update { it.copy(openCitation = null) }
 
             // --- history ---
             is UiEvent.OpenHistory -> _uiState.update { it.copy(historyTool = event.tool, drawerOpen = false) }
@@ -368,6 +434,27 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             // --- phase 7: Test Connection (transient; never persisted) ---
             is UiEvent.TestConnection -> testConnection(event.fieldValue)
         }
+    }
+
+    /**
+     * Batch 5A (#11): resolve the working BuddyState for a session.
+     * Fast path = in-memory LRU hit (touch bumps recency). Slow path = read
+     * from Room via the session snapshot (buddyStateJson + messages) and
+     * re-populate the cache. Empty state only if the session id is unknown —
+     * which shouldn't happen for an active session but is safe.
+     */
+    private suspend fun buddyStateFor(sessionId: String): BuddyState {
+        val cached = buddyStates[sessionId]
+        if (cached != null) return cached
+        val session = (_uiState.value.sessions[Tool.BUDDY] ?: emptyList())
+            .firstOrNull { it.id == sessionId }
+            ?: return BuddyState()
+        val restored = com.penguiniq.ai.net.restoreBuddyState(
+            session.buddyStateJson,
+            session.messages,
+        )
+        buddyStates[sessionId] = restored
+        return restored
     }
 
     /** Phase 10: the real delete (dialog-confirmed). Stream-cancel, Undo toast, Room delete. */
@@ -403,6 +490,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             )
         }
         viewModelScope.launch { repository.deleteSession(id) }
+        // Batch 5A (#11): drop any cached BuddyState — the Room row is gone,
+        // so a later buddyStateFor lookup must not resurrect stale data.
+        buddyStates.remove(id)
         persist()
     }
 
@@ -420,6 +510,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 attached = null,
                 streaming = false,
                 toast = null,               // stale "Chat cleared / Undo" tool switch survive nahi karega
+                exerciseError = null,       // Batch 1 (#4): switching tools clears the exercise error context
+                activePhase = null,         // B2: phase belongs to the cancelled request, not the new tool
             )
         }
         if (wasStreaming) persistSessions() // partial kept & saved — wahi rule jo New Chat ka hai
@@ -434,6 +526,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (tool == Tool.EXERCISE) return             // send is chat-only
         if (s.subject == null) return                 // guard: no subject
         if (s.draft.isBlank() && s.attached == null) return  // guard: empty
+
+        // Batch 2 (#8): 1 s cooldown prevents accidental double-tap from
+        // triggering two API calls. Silent guards above already filtered
+        // invalid sends; this only fires for an otherwise-valid tap.
+        if (!sendCooldown.tryAcquire(System.currentTimeMillis())) {
+            _uiState.update {
+                it.copy(
+                    toast = ToastData(
+                        text = "Slow down — try again in a moment.",
+                        undoPayload = null,
+                    ),
+                )
+            }
+            return
+        }
 
         val text = s.draft
         val image = s.attached
@@ -479,17 +586,55 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                   // baad "resume last active session" (14.4) purane id par atka rehta
         streamingJob?.cancel()
         streamingJob = viewModelScope.launch { streamReply(tool, text, image) }
+
+        // Batch 5A (#10): fire-and-forget AI title for the first message of a
+        // brand-new session. Skipped when:
+        //   - this was NOT a new session (existing session resumed),
+        //   - the message is image-only (text.isBlank() — nothing to title).
+        // The truncation title from ensureSession stays if anything fails.
+        //
+        // Batch 5A follow-up: the title job now runs on Gemma, not Gemini, so
+        // no Gemini RPD safety check is needed here — Gemma's quota is
+        // independent and far larger. If Gemma is unavailable (provider off,
+        // network error, model rejection), generateSessionTitle returns null
+        // and the truncation title stands — silent, no UI impact.
+        val wasNewSession = s.activeSession(tool) == null
+        val newSessionId = _uiState.value.activeId[tool]
+        if (wasNewSession && text.isNotBlank() && newSessionId != null) {
+            viewModelScope.launch {
+                val generated = realFacade.generateSessionTitle(text) ?: return@launch
+                _uiState.update {
+                    val list = (it.sessions[tool] ?: emptyList()).map { sess ->
+                        if (sess.id == newSessionId) sess.copy(title = generated) else sess
+                    }
+                    it.copy(sessions = it.sessions + (tool to list))
+                }
+                persistSessions()
+            }
+        }
     }
 
     private var streamingJob: kotlinx.coroutines.Job? = null
 
+    /** Batch 1 / P0-fix (#3): debounced draft-persist job; replaced on each keystroke. */
+    private var draftPersistJob: kotlinx.coroutines.Job? = null
+
+    /** Batch 2 (#8): 1 s cooldown on Send to block accidental double-tap API calls. */
+    private val sendCooldown = com.penguiniq.ai.net.SendCooldown()
+
     /**
-     * Phase 11R: UI patch coalescing interval. Gemini deltas may arrive at
-     * 10–30/sec; emitting at most every 100 ms keeps the main thread (and
-     * per-patch whole-graph copies) within budget. Latest-wins: every patch
-     * carries all text so far, so nothing is ever lost.
+     * UI patch coalescing interval (Phase 11R; retuned in Phase 21).
+     *
+     * Gemini deltas can arrive at 10–30 per second. Patch emission is throttled
+     * below that rate so the main thread (and per-patch whole-graph copies)
+     * stays within budget. Latest-wins: every patch carries all text so far,
+     * so nothing is ever lost.
+     *
+     * Phase 21 retuned this from 100 ms to 33 ms (~30 FPS) because at 100 ms
+     * the text visibly jumped between patches. 33 ms matches the frame rate of
+     * modern chat UIs while staying safe for the main thread.
      */
-    private val PATCH_MIN_INTERVAL_MS: Long = 100L
+    private val PATCH_MIN_INTERVAL_MS: Long = 33L
 
     /** Phase 7 Test Connection: single flight + 3 s cooldown; a failure never deletes the key. */
     private var connectionTestJob: Job? = null
@@ -528,6 +673,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     baseUrl = cfg.baseUrl,
                     model = cfg.generationModelId,
                     providerId = providerId,
+                    usageTracker = usageTracker,
                 )
                 // (a) embedding must be 768-dim non-zero; (b) one tiny generation.
                 client.embedQuery("ping", newRequestId())
@@ -589,6 +735,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val subject = s.subject ?: ""
         val sessionId = s.activeId[tool]
         val question = rawText.ifBlank { image?.name ?: "image question" }
+        // Batch 3 (#5): the current session's message list, used to build
+        // the multi-turn context. Null-safe; helper returns empty list when null.
+        val session = sessionId?.let { id ->
+            s.sessions[tool]?.firstOrNull { it.id == id }
+        }
 
         // Phase 11R: delta coalescing — internal `full` accumulates every
         // token, but UI patches emit at most every 100 ms (10 Hz,
@@ -601,20 +752,39 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             lastEmitMs = now
             _uiState.update {
                 val id = it.activeId[tool] ?: return@update it
-                val list = (it.sessions[tool] ?: emptyList()).map { sess ->
-                    if (sess.id != id) sess
-                    else sess.copy(messages = sess.messages.mapIndexed { i, m ->
-                        if (i == sess.messages.lastIndex && m.role == com.penguiniq.ai.data.MessageRole.AI)
-                            m.copy(text = aiText, pending = false, words = null)
-                        else m
-                    })
-                }
-                it.copy(sessions = it.sessions + (tool to list), streaming = caret)
+                val sessionList = it.sessions[tool] ?: return@update it
+                val sessionIndex = sessionList.indexOfFirst { it.id == id }
+                if (sessionIndex < 0) return@update it
+                val session = sessionList[sessionIndex]
+                val lastMsgIndex = session.messages.lastIndex
+                if (lastMsgIndex < 0) return@update it
+                val oldMsg = session.messages[lastMsgIndex]
+                if (oldMsg.role != com.penguiniq.ai.data.MessageRole.AI) return@update it
+                // Phase 21: indexed mutation — single list copy per layer
+                // instead of map/mapIndexed chains (4x less allocation per
+                // 33 ms tick, less GC pressure during long streams).
+                val newMsg = oldMsg.copy(text = aiText, pending = false, words = null)
+                val newMessages = session.messages.toMutableList().also { it[lastMsgIndex] = newMsg }
+                val newSession = session.copy(messages = newMessages)
+                val newSessionList = sessionList.toMutableList().also { it[sessionIndex] = newSession }
+                it.copy(sessions = it.sessions + (tool to newSessionList), streaming = caret)
             }
         }
 
-        /** Terminal patch: drop caret, mark COMPLETE, stop streaming, save. */
-        fun settle(aiText: String) {
+        /**
+         * Terminal patch: drop caret, mark COMPLETE, stop streaming, save.
+         *
+         * Batch 4B (#17): [citations] carries the retrieved-unit payload
+         * returned by the facade (already includes title / unit type / full
+         * source text after the 4B-1 model extension). Persisted inside the
+         * trailing AI message so clickable chips survive process death.
+         * Default null preserves the existing behaviour for callsites that
+         * have no citations.
+         */
+        fun settle(
+            aiText: String,
+            citations: List<com.penguiniq.ai.net.Citation>? = null,
+        ) {
             lastEmitMs = System.currentTimeMillis()
             _uiState.update {
                 val id = it.activeId[tool] ?: return@update it.copy(streaming = false)
@@ -627,11 +797,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                                 pending = false,
                                 words = null,
                                 status = MessageStatus.COMPLETE,
+                                citations = citations,
                             )
                         else m
                     })
                 }
-                it.copy(sessions = it.sessions + (tool to list), streaming = false)
+                // B2: settled — drop any lingering phase alongside the caret.
+                it.copy(sessions = it.sessions + (tool to list), streaming = false, activePhase = null)
             }
         }
 
@@ -641,9 +813,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         // Phase 7: swap this session's BuddyState into the facade's working
-        // copy (TODO Phase 10: streaming + Room persistence).
+        // copy. Batch 5A (#11): use [buddyStateFor] so an LRU eviction falls
+        // back to a fresh Room reload instead of an empty state.
         if (tool == Tool.BUDDY && sessionId != null) {
-            realFacade.setBuddyState(buddyStates.getOrPut(sessionId) { BuddyState() })
+            realFacade.setBuddyState(buddyStateFor(sessionId))
         }
         val snapshot = RequestSnapshot(
             requestId = newRequestId(),
@@ -653,7 +826,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             chapter = s.chapter,
             buddyMode = s.buddyMode,
             attachment = image?.toRef(),
-            conversation = emptyList(),
+            // Batch 3 (#5): last 6 USER→AI pairs from the current session, so
+            // Answer Maker can continue follow-ups ("aur samjhao", "example do")
+            // instead of restarting from scratch. Pending/failed AI replies and
+            // the current in-flight question are stripped by the helper.
+            conversation = com.penguiniq.ai.net.buildAnswerConversation(
+                session?.messages ?: emptyList(),
+            ),
             providerId = providerId,
             configVersion = remoteConfig.current.payload.configVersion,
             createdAtMs = System.currentTimeMillis(),
@@ -661,21 +840,84 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
         try {
             var full = ""
+            // ANSWER MAKER RETRY FIX: never throw inside collect on Failed.
+            // Kotlin Flow enforces exception transparency (SafeCollector): a
+            // collector that throws on a terminal event corrupts the flow's
+            // emission state. The facade then re-tries to emit from its own
+            // catch blocks, triggering `IllegalStateException: Flow exception
+            // transparency is violated` — a different symptom per tool:
+            //   BUDDY: the ISE eventually escapes to ViewModel's catch(Exception)
+            //          and markError runs — which is why its Retry appears.
+            //   ANSWER: the facade's guarded catch swallows the throw, collect()
+            //          returns normally, settle("") runs, and the failed message
+            //          is marked COMPLETE with empty text — no error UI, no
+            //          Retry button. That is the reported bug.
+            // Fix: record the failure, let collect() return, then call markError
+            // explicitly and skip settle/persist. Identical path for both tools.
+            var failed: NetworkFailure? = null
+            // B2: once the first token lands, no later Phase may resurrect
+            // the status. The facade emits phases before deltas, so this is
+            // normally a no-op; it makes the ordering guarantee explicit.
+            var sawDelta = false
+            // Batch 4B (#17): citations from the terminal Completed event.
+            // Populated once, read by settle() below. Null when the facade
+            // returned none (e.g. no retrieval ran, or provider omitted them).
+            var lastCitations: List<com.penguiniq.ai.net.Citation>? = null
             realFacade.streamAnswer(snapshot).collect { event ->
                 when (event) {
                     is GenerationEvent.Started -> Unit
                     is GenerationEvent.Delta -> {
+                        sawDelta = true
                         full += event.delta
+                        // B2: first real token ends the phase display. Cleared
+                        // unconditionally (cheap no-op once null) so a late Phase
+                        // can never resurrect the status mid-stream.
+                        _uiState.update { st ->
+                            if (st.activePhase == null) st else st.copy(activePhase = null)
+                        }
                         patch(full + "▎", caret = true)
                     }
                     is GenerationEvent.Completed -> {
                         // Bridged Buddy path emits no deltas — full text arrives here.
                         if (full.isEmpty()) full = event.result.text
+                        // Batch 4B (#17): capture the retrieved-unit citations.
+                        lastCitations = event.result.citations.takeIf { it.isNotEmpty() }
+                        // B2: terminal — no phase may survive into the settled reply.
+                        _uiState.update { st ->
+                            if (st.activePhase == null) st else st.copy(activePhase = null)
+                        }
                     }
-                    is GenerationEvent.Failed -> throw BridgedFailure(event.failure)
+                    is GenerationEvent.Failed -> {
+                        failed = event.failure
+                        // B2: clear before markError stamps the failure bubble.
+                        _uiState.update { st ->
+                            if (st.activePhase == null) st else st.copy(activePhase = null)
+                        }
+                    }
                     is GenerationEvent.Cancelled ->
                         throw CancellationException("cancelled: ${event.requestId}")
+                    // Batch 5A Phase B2: contextual status from the facade. One
+                    // phase at a time (latest wins); transient, never persisted.
+                    // Guarded by requestId so a stale stream cannot write status
+                    // into a newly started request.
+                    is GenerationEvent.Phase -> {
+                        if (!sawDelta && event.requestId == snapshot.requestId) {
+                            _uiState.update { it.copy(activePhase = event.context) }
+                        }
+                    }
                 }
+            }
+            failed?.let { failure ->
+                // TEMP DIAGNOSTIC: authoritative UI-side terminal failure.
+                DiagnosticLog.log { "[GenFail] ui failure code=${failure.code} stage=${failure.stage} tool=$tool" }
+                val msg = friendlyMessage(failure)
+                if (msg == null) {
+                    _uiState.update { it.copy(streaming = false, activePhase = null) }
+                } else {
+                    _uiState.update { it.copy(draft = rawText, attached = image, activePhase = null) }
+                    markError(tool, msg)
+                }
+                return
             }
             // Completion: drop caret, mark COMPLETE, streaming=false, save.
             if (tool == Tool.BUDDY && sessionId != null) {
@@ -695,7 +937,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     it.copy(sessions = it.sessions + (Tool.BUDDY to list))
                 }
             }
-            settle(full)
+            // Batch 4B (#17): persist the citation payload alongside the text
+            // (via settle → Message.citations → saveSessions → citationsJson).
+            settle(full, lastCitations)
             persistSessions()
             // Phase 8: question-count cap → one small toast (no new UI).
             if (tool == Tool.ANSWER) {
@@ -717,18 +961,25 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         } catch (e: BridgedFailure) {
             // Cancelled is silent (user cancelled); every other typed failure
             // becomes one short student-friendly message — never raw output.
-            // Phase 9: image-specific failures also restore the composer so
-            // the student's draft + attachment survive the attempt.
+            // Phase 27 (draft preservation): restore the composer on ANY
+            // non-cancelled failure, not just image-branch ones. Previously a
+            // network failure cleared the draft; the student had to retype
+            // their question from scratch. Now they see their original text
+            // (and any attachment) back and can choose:
+            //   1. Tap Retry on the error bubble → same request re-run
+            //   2. Edit the draft and hit Send → modified request
+            // Partial AI text (if any chunks arrived) stays preserved by
+            // markError; this restore only touches the composer fields.
             val msg = friendlyMessage(e.failure)
             if (msg == null) {
                 _uiState.update { it.copy(streaming = false) }
             } else {
-                if (image != null && isImageBranchFailure(e.failure)) {
-                    _uiState.update { it.copy(draft = rawText, attached = image) }
-                }
+                _uiState.update { it.copy(draft = rawText, attached = image) }
                 markError(tool, msg)
             }
         } catch (e: Exception) {
+            // Phase 27b: Restore draft on generic exceptions too (safety net)
+            _uiState.update { it.copy(draft = rawText, attached = image) }
             markError(tool, friendlyMessage(NetworkFailure.Unknown(null)) ?: "Something went wrong. Please try again.")
         }
     }
@@ -751,13 +1002,30 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val id = it.activeId[tool] ?: return@update it.copy(streaming = false)
             val list = (it.sessions[tool] ?: emptyList()).map { sess ->
                 if (sess.id != id) sess
-                else sess.copy(messages = sess.messages.mapIndexed { i, m ->
-                    if (i == sess.messages.lastIndex && m.role == com.penguiniq.ai.data.MessageRole.AI)
-                        m.copy(pending = false, words = null, error = msg, status = MessageStatus.ERROR)
-                    else m
-                })
+                else {
+                    // Phase 28: Robustly find the LAST AI message, not just
+                    // lastIndex. If the last message isn't AI (e.g., state race),
+                    // the error still lands on the correct target.
+                    val lastAiIndex = sess.messages.indexOfLast { m -> m.role == com.penguiniq.ai.data.MessageRole.AI }
+                    if (lastAiIndex == -1) sess
+                    else sess.copy(messages = sess.messages.mapIndexed { i, m ->
+                        if (i == lastAiIndex)
+                            m.copy(
+                                // Strip the streaming caret from partial text — it
+                                // is a live-only marker and must not persist in a
+                                // failed message that the user can read or copy.
+                                text = com.penguiniq.ai.ui.markdown.stripCaretForCopy(m.text),
+                                pending = false,
+                                words = null,
+                                error = msg,
+                                status = MessageStatus.ERROR,
+                            )
+                        else m
+                    })
+                }
             }
-            it.copy(sessions = it.sessions + (tool to list), streaming = false)
+            // B2: error path is terminal too — never leave a phase spinning.
+            it.copy(sessions = it.sessions + (tool to list), streaming = false, activePhase = null)
         }
     }
 
@@ -778,9 +1046,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             it.role == com.penguiniq.ai.data.MessageRole.AI && it.error != null
         }
         if (errIdx < 0) return
+        // Phase 28: If user message isn't found (edge case), fall back to
+        // current draft or session title so Retry always works.
         val userMsg = session.messages.take(errIdx)
-            .lastOrNull { it.role == com.penguiniq.ai.data.MessageRole.USER } ?: return
-        val words = MockAi.waitWordsFor(tool, hasImage = userMsg.image != null)
+            .lastOrNull { it.role == com.penguiniq.ai.data.MessageRole.USER }
+        val textToRetry = userMsg?.text ?: _uiState.value.draft.ifBlank { session.title }
+        val imageToRetry = userMsg?.image ?: _uiState.value.attached
+        val words = MockAi.waitWordsFor(tool, hasImage = imageToRetry != null)
         _uiState.update {
             val list = (it.sessions[tool] ?: emptyList()).map { sess ->
                 if (sess.id != id) sess
@@ -798,7 +1070,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             it.copy(sessions = it.sessions + (tool to list), streaming = true, toast = null)
         }
         streamingJob?.cancel()
-        streamingJob = viewModelScope.launch { streamReply(tool, userMsg.text, userMsg.image) }
+        streamingJob = viewModelScope.launch { streamReply(tool, textToRetry, imageToRetry) }
     }
 
     /** §7 action 16 — generate: reuse-or-create exercise session keyed by subject+chapter. */
@@ -826,8 +1098,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
         // P1 note: activeId persist generate() ke end par hota hai (STEP 1b), kyunki
         // reuse branch mein naya session hota hi nahi.
-        val existing = (s.sessions[Tool.EXERCISE] ?: emptyList()).firstOrNull { sess ->
-            sess.subject == subject && sess.chapter == chapter
+        // Phase 25 (overwrite fix): reuse only the ACTIVE session's own content,
+        // and only if its subject+chapter still match current filters. When
+        // newChat cleared activeId, this returns null → always create a new
+        // session, so the previous one survives in History. Old behaviour
+        // silently overwrote any matching session by subject+chapter,
+        // destroying the user's previous exercise.
+        val activeExerciseId = s.activeId[Tool.EXERCISE]
+        val activeSess = activeExerciseId?.let { id ->
+            (s.sessions[Tool.EXERCISE] ?: emptyList()).firstOrNull { it.id == id }
+        }
+        val existing = activeSess?.takeIf {
+            it.subject == subject && it.chapter == chapter
         }
         val session = existing ?: Session(
             id = newSessionId(),
@@ -850,6 +1132,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     (if (existing != null) marked else marked + session.copy(exerciseStatus = MessageStatus.INTERRUPTED))),
                 activeId = it.activeId + (Tool.EXERCISE to session.id),
                 streaming = true,
+                exerciseError = null, // Batch 1 / P0-fix (#4): new attempt clears any prior error
             )
         }
 
@@ -874,10 +1157,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     configVersion = remoteConfig.current.payload.configVersion,
                     createdAtMs = System.currentTimeMillis(),
                 )
+                var failed: NetworkFailure? = null
+                var sawDelta = false
                 realFacade.streamExercise(snapshot).collect { event ->
                     when (event) {
                         is GenerationEvent.Started -> Unit
                         is GenerationEvent.Delta -> {
+                            sawDelta = true
+                            // B2: first token ends the exercise phase display.
+                            _uiState.update { st ->
+                                if (st.activePhase == null) st else st.copy(activePhase = null)
+                            }
                             val delta = event.delta
                             // Phase 11R: coalesce exercise patches like chat
                             // (10 Hz latest-wins; accumulation never drops text).
@@ -903,46 +1193,71 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                                         exerciseStatus = MessageStatus.COMPLETE,
                                     ) else sess
                                 }
-                                it.copy(sessions = it.sessions + (Tool.EXERCISE to list))
+                                // B2: terminal — clear the phase with the final text.
+                                it.copy(
+                                    sessions = it.sessions + (Tool.EXERCISE to list),
+                                    activePhase = null,
+                                )
                             }
                         }
-                        is GenerationEvent.Failed -> throw BridgedFailure(event.failure)
+                        is GenerationEvent.Failed -> {
+                            failed = event.failure
+                            // B2: clear before the inline error renders.
+                            _uiState.update { st ->
+                                if (st.activePhase == null) st else st.copy(activePhase = null)
+                            }
+                        }
                         is GenerationEvent.Cancelled ->
                             throw CancellationException("cancelled: ${event.requestId}")
+                        // Batch 5A Phase B2: exercise-side contextual status.
+                        // Same requestId guard as the chat path.
+                        is GenerationEvent.Phase -> {
+                            if (!sawDelta && event.requestId == snapshot.requestId) {
+                                _uiState.update { it.copy(activePhase = event.context) }
+                            }
+                        }
                     }
                 }
-                _uiState.update { it.copy(streaming = false) }
+                failed?.let { failure ->
+                    // Same flow-transparency fix as streamReply: never throw
+                    // from a collect lambda on a terminal event. Handle the
+                    // failure here, explicitly, and skip the persist path.
+                    // Batch 1 / P0-fix (#4): surface the failure inline with a
+                    // Retry button (matches chat's AiError). null (cancelled)
+                    // clears the error without showing anything.
+                    val msg = friendlyMessage(failure)
+                    _uiState.update {
+                        it.copy(streaming = false, exerciseError = msg, activePhase = null)
+                    }
+                    return@launch
+                }
+                _uiState.update { it.copy(streaming = false, activePhase = null) }
                 persistSessions()
             } catch (e: CancellationException) {
                 throw e // cancel path: partial exercise text stays, finally unsticks streaming
             } catch (e: BridgedFailure) {
-                // Exercise has no message list: student-friendly toast (message
-                // only, no new UI). Cancelled stays silent.
+                // Batch 1 / P0-fix (#4): inline AiError + Retry instead of
+                // a transient toast, matching the chat surface.
                 val msg = friendlyMessage(e.failure)
                 _uiState.update {
-                    it.copy(
-                        streaming = false,
-                        toast = if (msg == null) null else ToastData(text = msg, undoPayload = null),
-                    )
+                    it.copy(streaming = false, exerciseError = msg, activePhase = null)
                 }
             } catch (e: Exception) {
-                // Exercise has no message list, so no inline error UI in this phase:
-                // reuse the AttachFailed toast pattern (message only, no new UI).
+                // Batch 1 / P0-fix (#4): generic failures also surface inline
+                // so the Retry affordance is always there.
                 _uiState.update {
                     it.copy(
                         streaming = false,
-                        toast = ToastData(
-                            text = friendlyMessage(NetworkFailure.Unknown(null))
-                                ?: "Something went wrong. Please try again.",
-                            undoPayload = null,
-                        ),
+                        exerciseError = friendlyMessage(NetworkFailure.Unknown(null))
+                            ?: "Something went wrong. Please try again.",
+                        activePhase = null,
                     )
                 }
             } finally {
                 // H4-style cleanup: TTFT ke beech cancel hua to streaming stuck true na rahe.
                 // Normal path par isActive true → koi extra write nahi.
                 if (!currentCoroutineContext().isActive) {
-                    _uiState.update { it.copy(streaming = false) }
+                    _uiState.update { it.copy(streaming = false, activePhase = null) }
                 }
             }
         }
@@ -964,9 +1279,117 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 picker = null,
                 dropdown = null,
                 pendingDelete = null, // Phase 10: history dialog never follows into chat
+                exerciseError = null, // Batch 1 (#4): resuming a session starts a fresh exercise context
             )
         }
         persist()
+    }
+
+    /**
+     * Batch 4 (#12): replace the trailing completed/stopped AI reply with a
+     * fresh attempt for the same preceding user message. Skips the ERROR
+     * case — that path already has Retry. No-op when: streaming is in
+     * progress, no session is active, no preceding user message exists, or
+     * the last AI message is still pending/failed.
+     */
+    private fun regenerate() {
+        val s = _uiState.value
+        if (s.streaming) return
+        val tool = s.tool ?: return
+        if (tool == Tool.EXERCISE) return // exercise has its own regenerate-via-Generate path
+        val id = s.activeId[tool] ?: return
+        val session = (s.sessions[tool] ?: emptyList()).firstOrNull { it.id == id } ?: return
+        val lastAiIdx = session.messages.indexOfLast {
+            it.role == com.penguiniq.ai.data.MessageRole.AI
+        }
+        if (lastAiIdx < 0) return
+        val lastAi = session.messages[lastAiIdx]
+        if (lastAi.pending || lastAi.error != null) return // ERROR handled by Retry
+        // Batch 4 (#12) fix: userMsg's INDEX is needed below for the BUDDY
+        // state reset. Prior code captured only the value, which forced the
+        // state-reset to be either missing (bug) or guessed from elsewhere.
+        val userMsgIdx = (0 until lastAiIdx).lastOrNull { i ->
+            session.messages[i].role == com.penguiniq.ai.data.MessageRole.USER
+        } ?: return
+        val userMsg = session.messages[userMsgIdx]
+        val words = MockAi.waitWordsFor(tool, hasImage = userMsg.image != null)
+        // Batch 4 (#12) fix: BUDDY keeps an in-memory BuddyState per session
+        // whose `history` is NOT rebuilt from Room on each turn — only on boot.
+        // Without resetting it here, regenerate commits the NEW answer on top
+        // of the OLD answer for the same user message, duplicating that pair
+        // in history (observed: [(Q1,A1), (Q1,A1')]). Rebuilding the state
+        // from Room messages up to (excluding) the current user message gives
+        // a clean history that matches what the model saw the FIRST time.
+        // ANSWER tool is unaffected — it rebuilds history from messages on
+        // every call via buildAnswerConversation, so regenerate is naturally
+        // idempotent for it.
+        if (tool == Tool.BUDDY) {
+            buddyStates[id] = com.penguiniq.ai.net.restoreBuddyState(
+                session.buddyStateJson,
+                session.messages.subList(0, userMsgIdx),
+            )
+        }
+        _uiState.update {
+            val list = (it.sessions[tool] ?: emptyList()).map { sess ->
+                if (sess.id != id) sess
+                else sess.copy(messages = sess.messages.mapIndexed { i, m ->
+                    if (i == lastAiIdx) com.penguiniq.ai.data.Message(
+                        role = com.penguiniq.ai.data.MessageRole.AI,
+                        text = "",
+                        pending = true,
+                        words = words,
+                        status = MessageStatus.INTERRUPTED,
+                    ) else m
+                })
+            }
+            it.copy(sessions = it.sessions + (tool to list), streaming = true, toast = null)
+        }
+        streamingJob?.cancel()
+        streamingJob = viewModelScope.launch {
+            streamReply(tool, userMsg.text, userMsg.image)
+        }
+    }
+
+    /**
+     * Batch 2 (#6): user tapped Stop during streaming. Cancel the active
+     * generation job, keep any partial AI text already rendered (mark it
+     * INTERRUPTED so the UI shows "Stopped — partial answer"), and drop
+     * trailing empty pending AI rows (nothing to show). Filters, draft,
+     * and activeId are intentionally NOT touched — only newChat() clears
+     * those. Idempotent: no-op when already not streaming.
+     */
+    private fun stopGeneration() {
+        val s = _uiState.value
+        if (!s.streaming) return
+        streamingJob?.cancel()
+        streamingJob = null
+        val tool = s.tool ?: return
+        val id = s.activeId[tool] ?: return
+        _uiState.update {
+            val list = (it.sessions[tool] ?: emptyList()).map { sess ->
+                if (sess.id != id) sess
+                else {
+                    val cleaned = sess.messages.dropLastWhile {
+                        it.role == com.penguiniq.ai.data.MessageRole.AI &&
+                            it.text.isEmpty() && it.pending
+                    }
+                    val settled = if (cleaned.isNotEmpty() &&
+                        cleaned.last().role == com.penguiniq.ai.data.MessageRole.AI &&
+                        cleaned.last().text.isNotEmpty()
+                    ) {
+                        cleaned.dropLast(1) + cleaned.last().copy(
+                            pending = false,
+                            words = null,
+                            status = MessageStatus.INTERRUPTED,
+                        )
+                    } else cleaned
+                    sess.copy(messages = settled)
+                }
+            }
+            // B2: user stopped — the phase must not outlive the cancelled stream.
+            it.copy(sessions = it.sessions + (tool to list), streaming = false, activePhase = null)
+        }
+        persistSessions()
     }
 
     /** §7 action 18 — new-chat: cancel stream (partial kept), clear, Undo snackbar. */
@@ -996,13 +1419,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 attached = null,
                 streaming = false,
                 waitWords = null,
+                activePhase = null, // B2: cleared chat shows no leftover status
                 drawerOpen = false,
                 settingsOpen = false,
                 infoSheet = null,
                 picker = null,
                 dropdown = null,
+                exerciseError = null, // Batch 1 (#4): NewChat clears any prior exercise error
                 toast = ToastData(
-                    text = "Chat cleared",
+                    text = if (tool == com.penguiniq.ai.data.Tool.EXERCISE)
+                        "Session cleared" else "Chat cleared",
                     undoPayload = UndoPayload(
                         tool = tool,
                         sessionId = cleanedActive.id,
@@ -1101,6 +1527,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 activeIds = s.activeId,
                 providerId = providerId,
                 keyMigrated = keyMigrated,
+                // Batch 1 / P0-fix (#3): keep DataStore's draft in sync with
+                // state. Called after every state-clearing action (send,
+                // newChat, pickTool, undo) so the persisted draft matches.
+                draft = s.draft,
             )
         }
     }
@@ -1108,5 +1538,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private fun persistSessions() {
         val s = _uiState.value
         viewModelScope.launch { repository.saveSessions(s.sessions.values.flatten()) }
+    }
+
+    companion object {
+        /** Batch 5A (#11): hard cap on cached BuddyStates (LRU-evicted above this). */
+        private const val BUDDY_STATES_MAX = 50
     }
 }

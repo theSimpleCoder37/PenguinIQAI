@@ -204,6 +204,13 @@ sealed class NetworkFailure {
         override val requestId: String?,
         override val stage: OperationStage = OperationStage.GENERATION,
         override val providerId: String? = null,
+        /**
+         * Upstream HTTP status when the failure came from a real response
+         * (e.g. 503). Null for transport/unknown-throw failures. Kept only
+         * so callers can distinguish a transient provider outage from a
+         * genuinely unknown error; the raw body is never stored.
+         */
+        val httpStatus: Int? = null,
     ) : NetworkFailure() {
         override val code: String = "unknown"
     }
@@ -222,5 +229,8 @@ fun transition(current: OperationStatus, event: GenerationEvent): OperationStatu
         is GenerationEvent.Completed -> OperationStatus.SUCCEEDED
         is GenerationEvent.Failed -> OperationStatus.FAILED
         is GenerationEvent.Cancelled -> OperationStatus.CANCELLED
+        // Batch 5A Phase B: Phase means "work in progress" — same as Started
+        // or Delta from a state-machine perspective. Never terminal.
+        is GenerationEvent.Phase -> OperationStatus.RUNNING
     }
 }

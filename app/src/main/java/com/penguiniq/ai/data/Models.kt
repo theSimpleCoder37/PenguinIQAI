@@ -1,5 +1,7 @@
 package com.penguiniq.ai.data
 
+import com.penguiniq.ai.net.Citation
+
 /*
  * Models.kt — domain models (roadmap task 3.1, frontend.md §6).
  * ThemePref lives in ui/theme (Phase 2) and is reused from there — no duplicate.
@@ -40,9 +42,10 @@ data class Message(
     /** waiting words currently displayed on a pending bubble. */
     val words: List<String>? = null,
     /**
-     * Generation failure surfaced on this message (Phase 9). Transient by design:
-     * Room has NO error column, so on reload `error` is always null and any persisted
-     * partial text renders as a normal message.
+     * Generation failure surfaced on this message (Phase 9). Batch 1 / P0-fix:
+     * this field is now PERSISTED (Room column `messages.error`, schema v5) so
+     * the error state and its Retry affordance survive process death. Null
+     * means no error (normal message).
      */
     val error: String? = null,
     /**
@@ -51,6 +54,13 @@ data class Message(
      * abrupt end. Legacy rows read as COMPLETE.
      */
     val status: MessageStatus = MessageStatus.COMPLETE,
+    /**
+     * Batch 4B (#17): retrieved textbook units cited in this AI reply.
+     * Persisted as JSON in `messages.citationsJson` (schema v6) so clickable
+     * citations survive process death. Null for user messages, or for AI
+     * replies that carried no retrieval (e.g. very old rows).
+     */
+    val citations: List<Citation>? = null,
 )
 
 /** Top-level routes (Phase 4 wires these to Navigation-Compose). */

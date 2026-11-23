@@ -66,12 +66,26 @@ import com.penguiniq.ai.ui.theme.ThemePref
  * persist-on-change (no save button). Body column: gap 16, padding 12/24/32.
  */
 
+/**
+ * Batch 4B (#17): made `internal` so CitationDetailSheet can reuse the same
+ * geometry (78% cap, top shape, drag handle, tablet centering) without
+ * duplicating the layout. No behavior change for existing callers.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SheetScaffold(
+internal fun SheetScaffold(
     title: String,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    /**
+     * Batch 5A fix: when true, the sheet body scrolls vertically inside the
+     * 78 % viewport cap. Default true so SettingsSheet / InfoSheet /
+     * CitationDetailSheet — whose content can exceed the cap on landscape
+     * tablets — keep every row reachable. PickerSheet passes false because
+     * its list owns its own verticalScroll and the nested-scroll crash
+     * guard (see SheetBody comment) must stay intact.
+     */
+    scrollable: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     ModalBottomSheet(
@@ -104,15 +118,24 @@ private fun SheetScaffold(
                 verticalArrangement = Arrangement.spacedBy(16.dp),
                 modifier = bodyModifier
                     // 16.4: sheet content 78% viewport se cap (§12 "sheet max-h 78 %").
-                    // NOTE: yahaan verticalScroll() bilkul NAHI lagana — PickerSheet ki
-                    // list apna khud ka verticalScroll rakhti hai aur
-                    // same-direction nested scroll karne se Compose
-                    // IllegalStateException throw karta hai (app crash). Non-scrolling
-                    // Column apne children ko BOUNDED height deta hai, isliye andar wala
-                    // scroll legal rehta hai. 78% cap yahin enforce hota hai.
+                    // Batch 5A fix: scrollable is opt-in. Default true so tall
+                    // content (Settings + usage card on a landscape tablet,
+                    // extra-long Info / Citation) is always fully reachable.
+                    // PickerSheet passes false — its list owns verticalScroll
+                    // and nested same-direction scroll crashes Compose. Order
+                    // matters: heightIn caps the outer container at 78 %, then
+                    // verticalScroll turns that capped area into a viewport;
+                    // children still measure unbounded so scrolling works.
                     .heightIn(
                         max = (LocalConfiguration.current.screenHeightDp *
                             com.penguiniq.ai.ui.theme.SheetMaxHeightFraction).dp,
+                    )
+                    .then(
+                        if (scrollable) {
+                            Modifier.verticalScroll(rememberScrollState())
+                        } else {
+                            Modifier
+                        },
                     )
                     .padding(start = 24.dp, top = 12.dp, end = 24.dp, bottom = 32.dp),
             ) {
@@ -153,6 +176,321 @@ private fun FieldLabel(text: String) {
     )
 }
 
+/*
+ * Batch 5A — daily usage section (below Test Connection in the Settings
+ * sheet). Two rounded progress bars, one per model. Whole section hides
+ * when usage is null (Flow hasn't emitted yet) or when a limit is bogus.
+ * Counts show with thousands separators so "1,000" doesn't read as "1000"
+ * in a cramped line; the bar clamps to 100 % but the LABEL stays honest
+ * when a burst of retries pushes the count past the daily limit.
+ */
+
+@Composable
+private fun UsageBar(
+    count: Int,
+    limit: Int,
+    modifier: Modifier = Modifier,
+) {
+    val safeLimit = limit.coerceAtLeast(1)
+    val fraction = (count.toFloat() / safeLimit).coerceIn(0f, 1f)
+    val fillColor = if (fraction >= 0.80f) {
+        MaterialTheme.colorScheme.error
+    } else {
+        MaterialTheme.colorScheme.primary
+    }
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(8.dp)
+            .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(100)),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth(fraction)
+                .height(8.dp)
+                .background(fillColor, RoundedCornerShape(100)),
+        )
+    }
+}
+
+@Composable
+private fun UsageRowEnhanced(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    subtitle: String,
+    count: Int,
+    limit: Int,
+    leftText: String,
+) {
+    val safeLimit = limit.coerceAtLeast(1)
+    val fraction = (count.toFloat() / safeLimit).coerceIn(0f, 1f)
+    val percentage = (fraction * 100).toInt()
+    val fillColor = if (fraction >= 0.80f) {
+        MaterialTheme.colorScheme.error
+    } else {
+        MaterialTheme.colorScheme.primary
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            androidx.compose.material3.Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = fillColor,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(10.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Text(
+                text = "$percentage%",
+                style = MaterialTheme.typography.labelLarge,
+                color = fillColor,
+            )
+        }
+        UsageBar(count = count, limit = limit)
+        Text(
+            text = "%,d of %,d · $leftText".format(count, limit),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+/** Usage warning severity — drives both banner color and copy. */
+private enum class WarnLevel { NORMAL, LOW, CRITICAL, FULL }
+
+private fun warnLevelFor(percentage: Int): WarnLevel = when {
+    percentage >= 100 -> WarnLevel.FULL
+    percentage >= 95 -> WarnLevel.CRITICAL
+    percentage >= 80 -> WarnLevel.LOW
+    else -> WarnLevel.NORMAL
+}
+
+/**
+ * Batch 5A: contextual warning banner shown above the usage card when either
+ * counter crosses 80%. Color:
+ *   LOW      -> secondaryContainer (amber); informational "Heads up"
+ *   CRITICAL -> errorContainer (red);      "Almost out"
+ *   FULL     -> errorContainer (red);      "Daily limit reached"
+ * Copy names the specific counter(s) running low so the user knows what to do.
+ */
+@Composable
+private fun UsageWarningBanner(
+    genLevel: WarnLevel,
+    embLevel: WarnLevel,
+    genLeft: Int,
+    embLeft: Int,
+    resetLabel: String,
+) {
+    val maxLevel = if (genLevel.ordinal >= embLevel.ordinal) genLevel else embLevel
+    if (maxLevel == WarnLevel.NORMAL) return
+
+    val isLow = maxLevel == WarnLevel.LOW
+    val container = if (isLow) MaterialTheme.colorScheme.secondaryContainer
+                    else MaterialTheme.colorScheme.errorContainer
+    val onContainer = if (isLow) MaterialTheme.colorScheme.onSecondaryContainer
+                      else MaterialTheme.colorScheme.onErrorContainer
+    val resetSuffix = if (resetLabel.isNotEmpty()) " $resetLabel." else ""
+
+    val (title, body) = when {
+        genLevel == WarnLevel.FULL && embLevel == WarnLevel.FULL ->
+            "Daily limit reached" to
+                "Both Generation and Embedding quotas are used up.$resetSuffix"
+        genLevel == WarnLevel.FULL ->
+            "Generation limit reached" to
+                "Answer and Exercise generation will fail until reset.$resetSuffix"
+        embLevel == WarnLevel.FULL ->
+            "Embedding limit reached" to
+                "New questions can't retrieve textbook sources until reset.$resetSuffix"
+        maxLevel == WarnLevel.CRITICAL -> {
+            val which = when {
+                genLevel == WarnLevel.CRITICAL && embLevel == WarnLevel.CRITICAL ->
+                    "both quotas"
+                genLevel == WarnLevel.CRITICAL -> "Generation ($genLeft left)"
+                else -> "Embedding ($embLeft left)"
+            }
+            "Almost out" to "Only $which remaining.$resetSuffix"
+        }
+        else -> {
+            val which = when {
+                genLevel == WarnLevel.LOW && embLevel == WarnLevel.LOW ->
+                    "Both quotas are running low"
+                genLevel == WarnLevel.LOW -> "Generation is running low ($genLeft left)"
+                else -> "Embedding is running low ($embLeft left)"
+            }
+            "Heads up" to "$which.$resetSuffix"
+        }
+    }
+
+    Surface(
+        shape = RoundedCornerShape(R_MD),
+        color = container,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            verticalAlignment = Alignment.Top,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+        ) {
+            androidx.compose.material3.Icon(
+                imageVector = PenguinIcons.Warning,
+                contentDescription = null,
+                tint = onContainer,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(10.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = onContainer,
+                )
+                Text(
+                    text = body,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = onContainer,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun UsageSection(
+    usage: com.penguiniq.ai.net.DailyUsage?,
+    generationLimit: Int,
+    embeddingLimit: Int,
+) {
+    if (usage == null) return
+    if (generationLimit <= 0 || embeddingLimit <= 0) return
+
+    // Batch 5A: initialise reset label synchronously so there is no flash of
+    // empty text on first frame; LaunchedEffect refreshes once per minute.
+    var resetLabel by remember {
+        mutableStateOf(
+            com.penguiniq.ai.net.UsageCalculator.formatResetLabel(
+                com.penguiniq.ai.net.UsageCalculator().secondsUntilReset(),
+            ),
+        )
+    }
+    LaunchedEffect(Unit) {
+        while (true) {
+            kotlinx.coroutines.delay(60_000L)
+            resetLabel = com.penguiniq.ai.net.UsageCalculator.formatResetLabel(
+                com.penguiniq.ai.net.UsageCalculator().secondsUntilReset(),
+            )
+        }
+    }
+
+    val genLeft = (generationLimit - usage.generationCount).coerceAtLeast(0)
+    val embLeft = (embeddingLimit - usage.embeddingCount).coerceAtLeast(0)
+    // Batch 5A fix: the honest "questions remaining today" is whichever quota
+    // exhausts FIRST, not embed-only math. Generation = 1 call/question.
+    // Embedding = worst-case 2 calls/question (standalone query embed, plus
+    // the anchor-assist embed for a follow-up). Reporting only embLeft/2
+    // over-reported the budget whenever Generation was the real bottleneck
+    // (e.g. 47/500 gen + 12/1000 emb used: embed math said "~494 left" but
+    // Generation actually caps at 453). Compute both, take the min, and name
+    // the binding limit so the user understands WHY they're limited.
+    val questionsByGen = genLeft
+    val questionsByEmb = embLeft / 2
+    val questionsLeft = minOf(questionsByGen, questionsByEmb)
+    val limitedByGeneration = questionsByGen <= questionsByEmb
+    val genPct = (usage.generationCount.toFloat() / generationLimit * 100).toInt()
+    val embPct = (usage.embeddingCount.toFloat() / embeddingLimit * 100).toInt()
+    val genLevel = warnLevelFor(genPct)
+    val embLevel = warnLevelFor(embPct)
+
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        // Warning banner (auto-hides at NORMAL)
+        UsageWarningBanner(
+            genLevel = genLevel,
+            embLevel = embLevel,
+            genLeft = genLeft,
+            embLeft = embLeft,
+            resetLabel = resetLabel,
+        )
+
+        // Main usage card — subtle surfaceContainer so it reads as a group
+        Surface(
+            shape = RoundedCornerShape(R_MD),
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+                modifier = Modifier.padding(16.dp),
+            ) {
+                // Header: title + reset countdown
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "Today's Gemini usage",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        text = resetLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                // Hairline divider under the header
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(MaterialTheme.colorScheme.outlineVariant),
+                )
+                UsageRowEnhanced(
+                    icon = PenguinIcons.Bolt,
+                    label = "Generation",
+                    subtitle = "flash-lite",
+                    count = usage.generationCount,
+                    limit = generationLimit,
+                    leftText = "%,d left".format(genLeft),
+                )
+                UsageRowEnhanced(
+                    icon = PenguinIcons.MenuBook,
+                    label = "Embedding",
+                    subtitle = "textbook retrieval",
+                    count = usage.embeddingCount,
+                    limit = embeddingLimit,
+                    // Honest raw embed count. The combined "questions today"
+                    // figure is reported once below, not double-counted here.
+                    leftText = "%,d left".format(embLeft),
+                )
+                // Batch 5A fix: honest combined budget — whichever limit
+                // binds, named explicitly, so the user sees the real answer
+                // to "how many more questions can I ask today?" instead of a
+                // misleading embed-only figure.
+                Text(
+                    text = "≈ %,d more questions today · limited by %s".format(
+                        questionsLeft,
+                        if (limitedByGeneration) "Generation" else "Embedding",
+                    ),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = "Daily limit resets around 1 PM IST",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
 /**
  * §3.7 SettingsSheet — Class dd (anchored dropdown inside the sheet; Class 12th
  * disabled + "coming soon"), API key box (mask/eye, focus border primary),
@@ -178,6 +516,12 @@ fun SettingsSheet(
     modifier: Modifier = Modifier,
     connectionTest: com.penguiniq.ai.ui.state.ConnectionTestState? = null,
     onTestConnection: () -> Unit = {},
+    // Batch 5A: per-model daily usage. All three default so every existing
+    // call site (previews, tests) keeps compiling; only RootShell passes real
+    // values. Section auto-hides when usage is null (Flow not yet emitted).
+    dailyUsage: com.penguiniq.ai.net.DailyUsage? = null,
+    generationLimit: Int = 500,
+    embeddingLimit: Int = 1000,
 ) {
     var focused by remember { mutableStateOf(false) }
     val focusRequester = remember { FocusRequester() }
@@ -305,6 +649,17 @@ fun SettingsSheet(
             }
         }
 
+        // Batch 5A: daily usage section — only rendered once setup completes
+        // (no key = no usage = nothing to show). Sits between the API-key
+        // section and Theme, grouped with the key that owns the quota.
+        if (isSetup) {
+            UsageSection(
+                usage = dailyUsage,
+                generationLimit = generationLimit,
+                embeddingLimit = embeddingLimit,
+            )
+        }
+
         // Theme segment
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             FieldLabel("Theme")
@@ -374,7 +729,14 @@ fun PickerSheet(
             .map { it.index + 1 to it.value }
     }
 
-    SheetScaffold(title = title, onDismiss = onDismiss, modifier = modifier) {
+    // Batch 5A fix: scrollable = false — this sheet's inner list owns
+    // verticalScroll and a second same-direction scroll would crash Compose.
+    SheetScaffold(
+        title = title,
+        onDismiss = onDismiss,
+        modifier = modifier,
+        scrollable = false,
+    ) {
         // Phase 11-Step 3: native search-dialog behavior — keyboard rises with
         // search focused on open. Only behavior change allowed in this step.
         val searchFocus = remember { FocusRequester() }
@@ -650,3 +1012,72 @@ private fun PickerTabletDarkPreview() { PreviewPickerTablet(themePref = ThemePre
 @Preview(name = "Picker — tablet (800×1280) Light", showBackground = true, widthDp = 800, heightDp = 1280)
 @Composable
 private fun PickerTabletLightPreview() { PreviewPickerTablet(themePref = ThemePref.LIGHT) }
+
+/*
+ * Batch 5A fix: regression guard for the landscape-tablet sheet. On a
+ * 1280×800 tablet the sheet caps at ~624 dp; with the usage card the tall
+ * Settings content overflows that cap. These previews must show a SCROLLED
+ * body — every row visible / reachable — not a clipped Theme + key link.
+ * The warning-states preview additionally pins the amber/red banner layout
+ * at a glance, without needing 400+ real API calls on device.
+ */
+
+@Composable
+private fun PreviewSettingsTabletLandscape(
+    themePref: ThemePref,
+    generationCount: Int,
+    embeddingCount: Int,
+) {
+    PenguinIQTheme(themePref = themePref) {
+        SettingsSheet(
+            isSetup = true,
+            klass = "Class 11",
+            apiKey = "AIza-placeholder-key",
+            themePref = themePref,
+            showKey = false,
+            onDismiss = {},
+            onPickClass = {},
+            onApiKeyChange = {},
+            onToggleEye = {},
+            onThemeChange = {},
+            onOpenClassMenu = {},
+            onDismissClassMenu = {},
+            classMenuOpen = false,
+            dailyUsage = com.penguiniq.ai.net.DailyUsage(
+                datePt = "2026-11-14",
+                generationCount = generationCount,
+                embeddingCount = embeddingCount,
+            ),
+            generationLimit = 500,
+            embeddingLimit = 1000,
+        )
+    }
+}
+
+@Preview(
+    name = "Settings — tablet landscape (1280×800) Dark · normal",
+    showBackground = true, widthDp = 1280, heightDp = 800,
+)
+@Composable
+private fun SettingsLandscapeNormalDarkPreview() {
+    PreviewSettingsTabletLandscape(
+        themePref = ThemePref.DARK,
+        generationCount = 47,
+        embeddingCount = 120,
+    )
+}
+
+@Preview(
+    name = "Settings — tablet landscape (1280×800) Light · warning",
+    showBackground = true, widthDp = 1280, heightDp = 800,
+)
+@Composable
+private fun SettingsLandscapeWarningLightPreview() {
+    // 430/500 = 86% → LOW (amber); 960/1000 = 96% → CRITICAL (red). Both
+    // banner states visible in one preview.
+    PreviewSettingsTabletLandscape(
+        themePref = ThemePref.LIGHT,
+        generationCount = 430,
+        embeddingCount = 960,
+    )
+}

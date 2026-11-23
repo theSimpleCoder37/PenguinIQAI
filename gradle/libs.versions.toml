@@ -46,6 +46,8 @@ androidx-compose-foundation-layout = { group = "androidx.compose.foundation", na
 androidx-room-runtime = { group = "androidx.room", name = "room-runtime", version.ref = "room" }
 androidx-room-ktx = { group = "androidx.room", name = "room-ktx", version.ref = "room" }
 androidx-room-compiler = { group = "androidx.room", name = "room-compiler", version.ref = "room" }
+# Batch 1 / P0-fix (#1): MigrationTestHelper for the v4→v5 runtime test.
+androidx-room-testing = { group = "androidx.room", name = "room-testing", version.ref = "room" }
 androidx-security-crypto = { group = "androidx.security", name = "security-crypto", version.ref = "securityCrypto" }
 kotlinx-serialization-json = { group = "org.jetbrains.kotlinx", name = "kotlinx-serialization-json", version.ref = "serialization" }
 okhttp = { group = "com.squareup.okhttp3", name = "okhttp", version = "4.12.0" }

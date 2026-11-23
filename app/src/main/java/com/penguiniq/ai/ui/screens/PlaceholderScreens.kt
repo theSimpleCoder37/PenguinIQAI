@@ -259,6 +259,9 @@ fun ChatScreen(
     draft: String,
     attached: com.penguiniq.ai.data.AttachImage?,
     buddyMode: com.penguiniq.ai.data.BuddyMode,
+    // Batch 5A B3: contextual generation status. Null = no phase (generic
+    // waiting words). Default keeps previews and any other caller compiling.
+    activePhase: com.penguiniq.ai.net.PhaseContext? = null,
     onOpenHistory: () -> Unit,
     onBack: () -> Unit,
     onOpenPicker: (com.penguiniq.ai.ui.state.PickerKind) -> Unit,
@@ -267,6 +270,9 @@ fun ChatScreen(
     onAttachFailed: () -> Unit,
     onRemoveAttach: () -> Unit,
     onSend: () -> Unit,
+    onStop: () -> Unit = {},   // Batch 2 (#6): stop streaming, keep partial
+    onRegenerate: () -> Unit = {}, // Batch 4 (#12): fresh attempt for the trailing reply
+    onCitationClick: (com.penguiniq.ai.net.Citation) -> Unit = {}, // Batch 4B (#17): open citation sheet
     onNewChat: () -> Unit,
     onRetry: () -> Unit,
     onCopied: () -> Unit,
@@ -369,13 +375,20 @@ fun ChatScreen(
         // window was far too small.
         val nearBottomPx = with(LocalDensity.current) { 48.dp.roundToPx() }
 
-        // Check if user is near the bottom of the list (for streaming-follow behavior)
+        // Check if user is near the bottom of the list (for streaming-follow behavior).
+        // FIX: the old formula used `last.offset - last.size`, which is not the
+        // distance from the viewport bottom — it was false for the common case
+        // of a short last message pinned to the bottom, so streaming never
+        // followed. The correct gap is measured from the last item's bottom
+        // edge (offset + size) to the viewport's end offset; a non-positive
+        // gap means the item touches or extends past the viewport end (i.e.
+        // the user is at the very bottom).
         val atBottom by remember(listState) {
             derivedStateOf {
                 val info = listState.layoutInfo
                 val last = info.visibleItemsInfo.lastOrNull() ?: return@derivedStateOf true
                 last.index == info.totalItemsCount - 1 &&
-                    last.offset - last.size <= nearBottomPx
+                    info.viewportEndOffset - (last.offset + last.size) <= nearBottomPx
             }
         }
 
@@ -433,7 +446,14 @@ fun ChatScreen(
                             onImageClick = { if (m.image != null) viewerImage = m.image },
                         )
                         com.penguiniq.ai.data.MessageRole.AI ->
-                            if (m.pending && m.words != null) PendingWaitingWords(words = m.words)
+                            if (m.pending && m.words != null) PendingWaitingWords(
+                                words = m.words,
+                                // B3: only the live trailing reply of THIS tool may
+                                // show a phase. The tool check matters because Answer
+                                // and Buddy share the chat/{tool} route — a phase from
+                                // a just-cancelled request must not leak across.
+                                phase = activePhase?.takeIf { isLive && it.tool == tool },
+                            )
                             else Column {
                                 // Phase 9: partial text (if any chunks arrived) stays
                                 // readable above the error + Retry.
@@ -459,10 +479,19 @@ fun ChatScreen(
                                     // Phase 11R: settled statuses — COMPLETE
                                     // shows copy only; INTERRUPTED adds the
                                     // "Stopped — partial answer" caption.
+                                    // Batch 4 (#12): only the trailing reply of
+                                    // the active session can be regenerated
+                                    // (positional check: last index and active).
+                                    // Batch 4B (#17): citation chips above the
+                                    // icon row when the reply carried retrieval.
+                                    val isTrailing = i == messages.lastIndex
                                     AiMessageMetaRow(
                                         rawText = m.text,
                                         status = m.status,
                                         onCopied = onCopied,
+                                        onRegenerate = if (isTrailing) onRegenerate else null,
+                                        citations = m.citations,
+                                        onCitationClick = onCitationClick,
                                     )
                                 }
                             }
@@ -490,6 +519,8 @@ fun ChatScreen(
             onAttach = {
                 pickMedia.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly))
             },
+            streaming = streaming,
+            onStop = onStop,
         )
         Spacer(Modifier.height(16.dp))
     }
@@ -501,8 +532,33 @@ fun ChatScreen(
     }
 }
 
+/**
+ * Batch 5A Phase B3: pre-token status line.
+ *
+ * When a contextual [phase] is active, its student-facing label replaces the
+ * rotating generic words ("Searching chapter 7 textbook…" instead of
+ * "Pondering…"). With no phase, the original rotation runs unchanged — so
+ * every existing caller and preview keeps its exact behavior.
+ *
+ * Same widget, same tokens: WaitingWords already crossfades successive lines
+ * at 480 ms in CaveatTitle/primary, which is precisely the rhythm Phase.kt's
+ * copy was written for. No new visual language is introduced.
+ */
 @Composable
-private fun PendingWaitingWords(words: List<String>) {
+private fun PendingWaitingWords(
+    words: List<String>,
+    phase: com.penguiniq.ai.net.PhaseContext? = null,
+) {
+    if (phase != null) {
+        WaitingWords(
+            listOf(com.penguiniq.ai.net.phaseMessage(phase)),
+            modifier = Modifier.padding(vertical = 4.dp),
+        )
+        return
+    }
+    // Rotation only runs when there are words to rotate (empty list would
+    // divide by zero in the modulo below).
+    if (words.isEmpty()) return
     var index by remember { mutableIntStateOf(0) }
     LaunchedEffect(words) {
         while (true) {
@@ -520,6 +576,9 @@ fun ExerciseScreen(
     exercise: String,
     exerciseStatus: com.penguiniq.ai.data.MessageStatus,
     streaming: Boolean,
+    exerciseError: String? = null,
+    // Batch 5A B3: contextual generation status (null = generic words).
+    activePhase: com.penguiniq.ai.net.PhaseContext? = null,
     onBack: () -> Unit,
     onOpenPicker: (com.penguiniq.ai.ui.state.PickerKind) -> Unit,
     onGenerate: () -> Unit,
@@ -529,12 +588,17 @@ fun ExerciseScreen(
     onToggleDropdown: () -> Unit,
     onDismissDropdown: () -> Unit,
     onPickTool: (Tool) -> Unit,
+    onNewChat: () -> Unit = {},
+    onOpenHistory: () -> Unit = {},
 ) {
     Column(
         Modifier
             .fillMaxSize()
             .navigationBarsPadding()
     ) {
+        val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+        val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+        val screenBlank = exercise.isEmpty() && !streaming
         PenguinTopBar(
             onMenuClick = onBack,
             leftIcon = PenguinIcons.Back,
@@ -542,6 +606,17 @@ fun ExerciseScreen(
             center = TopBarCenter.TOOL_PILL,
             tool = Tool.EXERCISE,
             onToolPillClick = onToggleDropdown,
+            showNewChat = true,
+            newChatEnabled = !screenBlank,
+            onNewChatClick = {
+                haptics.performHapticFeedback(
+                    androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress
+                )
+                focusManager.clearFocus()
+                onNewChat()
+            },
+            showHistory = true,
+            onHistoryClick = onOpenHistory,
             onSettingsClick = onOpenSettings,
             // Pill-anchored tool menu (44 dp = pill 40 + 4 gap, same as Home).
             centerOverlay = {
@@ -572,6 +647,8 @@ fun ExerciseScreen(
                 // Phase 11R: live segmented rendering — waiting words only
                 // until the first patch arrives; partial content streams
                 // visibly; copy + status appear once settled.
+                // Batch 1 (#4): if a generation failed, show the inline
+                // AiError + Retry, either below any partial text or alone.
                 exercise.isNotEmpty() -> {
                     AiText(
                         text = exercise,
@@ -579,7 +656,9 @@ fun ExerciseScreen(
                         rich = true,
                         streaming = streaming,
                     )
-                    if (!streaming) AiMessageMetaRow(
+                    if (exerciseError != null) {
+                        AiError(error = exerciseError, onRetry = onGenerate)
+                    } else if (!streaming) AiMessageMetaRow(
                         rawText = exercise,
                         status = exerciseStatus,
                         onCopied = onCopied,
@@ -587,7 +666,10 @@ fun ExerciseScreen(
                 }
                 streaming -> PendingWaitingWords(
                     words = com.penguiniq.ai.data.MockAi.waitWordsFor(Tool.EXERCISE, hasImage = false),
+                    // B3: exercise phases only (same cross-tool guard as chat).
+                    phase = activePhase?.takeIf { it.tool == Tool.EXERCISE },
                 )
+                exerciseError != null -> AiError(error = exerciseError, onRetry = onGenerate)
                 subject == null -> EmptyState(
                     caption = "Ready when you are",
                     text = "Select a subject and chapter, then tap Generate Exercise.",

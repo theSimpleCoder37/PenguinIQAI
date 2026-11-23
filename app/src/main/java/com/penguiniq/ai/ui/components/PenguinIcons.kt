@@ -8,6 +8,7 @@ import androidx.compose.material.icons.filled.AddComment
 import androidx.compose.material.icons.filled.Assignment
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.AttachFile
+import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.Close
@@ -15,10 +16,14 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.EmojiNature
 import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.QuestionAnswer
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.AccessTime
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -37,6 +42,8 @@ object PenguinIcons {
     val ArrowFwd: ImageVector = Icons.AutoMirrored.Filled.ArrowForward  // drawer headings (sm)
     val Attach: ImageVector = Icons.Default.AttachFile                  // input bar
     val Send: ImageVector = Icons.AutoMirrored.Filled.Send              // input bar (primary tint)
+    val Stop: ImageVector = Icons.Default.Stop                          // Batch 2 (#6): stop generating button
+    val Regenerate: ImageVector = Icons.Default.Refresh                 // Batch 4 (#12): regenerate answer
     val Eye: ImageVector = Icons.Default.Visibility                     // API key toggle
     val EyeOff: ImageVector = Icons.Default.VisibilityOff
     val Close: ImageVector = Icons.Default.Close                        // chip remove / picker clear (sm in chip)
@@ -47,6 +54,11 @@ object PenguinIcons {
     val History: ImageVector = Icons.Default.AccessTime                 // chat topbar action (accessed icon)
     val Delete: ImageVector = Icons.Default.Delete                      // history swipe-to-delete (post-audit)
     val Copy: ImageVector = Icons.Default.ContentCopy                   // Phase 11R: per-response copy (extended set, existing dep)
+
+    // Batch 5A: usage section glyphs (Settings sheet)
+    val Bolt: ImageVector = Icons.Default.Bolt                    // generation (flash-lite)
+    val MenuBook: ImageVector = Icons.Default.MenuBook            // embedding (textbook)
+    val Warning: ImageVector = Icons.Default.Warning              // usage warning banner
 
     // tool glyphs — post-audit addition (Phase 1)
     val Answer: ImageVector = Icons.Default.QuestionAnswer

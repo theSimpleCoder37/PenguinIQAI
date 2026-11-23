@@ -50,10 +50,21 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
+        // Batch 5A: enable core library desugaring so java.time works on
+        // minSdk 24/25 (Android 7.x). Without this, UsageTracker.kt crashes
+        // at runtime on those devices with NoClassDefFoundError.
+        isCoreLibraryDesugaringEnabled = true
     }
     buildFeatures {
         compose = true
         buildConfig = true
+    }
+    // Batch 1 / P0-fix (#1): expose the exported schema JSONs as androidTest
+    // assets so MigrationTestHelper can load 4.json and validate 5.json.
+    // AGP 9.4 deprecates `srcDir(Any)`; use the `directories` mutable set.
+    // `directories` holds String paths, not File objects.
+    sourceSets {
+        getByName("androidTest").assets.directories.add("$projectDir/schemas")
     }
 }
 
@@ -97,10 +108,14 @@ dependencies {
     implementation(libs.latex.base)
     implementation(libs.latex.parser)
     implementation(libs.latex.renderer)
+    // Batch 5A: desugar_jdk_libs provides java.time (and other JDK APIs) on
+    // API < 26. Minimal APK footprint (~500KB), standard Android practice.
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(libs.androidx.junit)
+    androidTestImplementation(libs.androidx.room.testing)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
     debugImplementation(libs.androidx.compose.ui.tooling)
 }

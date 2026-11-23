@@ -16,6 +16,7 @@ import com.penguiniq.ai.net.GenerationEvent
 import com.penguiniq.ai.net.KeyProvider
 import com.penguiniq.ai.net.LearnerBuddy
 import com.penguiniq.ai.net.NetworkFailure
+import com.penguiniq.ai.net.PhaseKey
 import com.penguiniq.ai.net.RealStreamingFacade
 import com.penguiniq.ai.net.RemoteConfigManager
 import com.penguiniq.ai.net.RequestSnapshot
@@ -531,5 +532,73 @@ class Phase10BuddyTest {
         assertTrue(events.last() is GenerationEvent.Failed)
         assertEquals("Kept", f.buddyState.anchor) // no commit on failure
         assertTrue(f.buddyState.history.isEmpty())
+    }
+
+    // Batch 4 (#12) fix: after regenerate on turn 1, the BUDDY state restored
+    // from messages.subList(0, 0) (empty) must have an empty history — the
+    // clean baseline the model saw before the first answer was generated.
+    @Test
+    fun regenerate_turn1_buddy_history_starts_empty() {
+        val messages = listOf(
+            com.penguiniq.ai.data.Message(com.penguiniq.ai.data.MessageRole.USER, "Q1"),
+            com.penguiniq.ai.data.Message(
+                com.penguiniq.ai.data.MessageRole.AI, "", pending = true,
+            ),
+        )
+        val state = restoreBuddyState(null, messages.subList(0, 0))
+        assertTrue("turn-1 regenerate must start with empty history", state.history.isEmpty())
+    }
+
+    // ---- Batch 5A B2: Buddy phase emission + empty-turn edge case ----
+
+    @Test
+    fun facade_buddy_phases_precede_deltas() = runBlocking {
+        val (calls, _, _) = streamingPair()
+        val events = facade(calls).streamAnswer(buddySnapshot("motion kya hota hai?")).toList()
+        val phases = events.filterIsInstance<GenerationEvent.Phase>().map { it.context }
+        assertEquals(
+            listOf(PhaseKey.UNDERSTANDING, PhaseKey.SEARCHING_TEXTBOOK, PhaseKey.DRAFTING),
+            phases.map { it.phase },
+        )
+        assertTrue(phases.all { it.tool == Tool.BUDDY })
+        assertNull(phases[1].chapterNo) // "All chapters" stays context-free
+        assertTrue(
+            "last phase must precede first delta",
+            events.indexOfLast { it is GenerationEvent.Phase } <
+                events.indexOfFirst { it is GenerationEvent.Delta },
+        )
+    }
+
+    @Test
+    fun facade_buddy_blank_query_fails_before_any_phase_or_network() = runBlocking {
+        val (calls, _, _) = streamingPair()
+        val events = facade(calls).streamAnswer(buddySnapshot("   ")).toList()
+        val failed = events.filterIsInstance<GenerationEvent.Failed>().single()
+        assertTrue(failed.failure is NetworkFailure.Validation)
+        assertTrue(
+            "an invalid empty turn must not flash a phase",
+            events.filterIsInstance<GenerationEvent.Phase>().isEmpty(),
+        )
+        assertTrue("validation must run before any HTTP call", calls.seen.isEmpty())
+    }
+
+    // Batch 4 (#12) fix: after regenerate on turn 2, the BUDDY state restored
+    // from messages.subList(0, 2) = [user Q1, ai A1] must contain exactly ONE
+    // pair — NOT the old [(Q1,A1), (Q2,A2_old), (Q2,A2_new)] shape the
+    // pollution bug produced. This is the core regression guard for the fix.
+    @Test
+    fun regenerate_turn2_buddy_history_has_one_pair_not_two() {
+        val messages = listOf(
+            com.penguiniq.ai.data.Message(com.penguiniq.ai.data.MessageRole.USER, "Q1"),
+            com.penguiniq.ai.data.Message(com.penguiniq.ai.data.MessageRole.AI, "A1"),
+            com.penguiniq.ai.data.Message(com.penguiniq.ai.data.MessageRole.USER, "Q2"),
+            com.penguiniq.ai.data.Message(
+                com.penguiniq.ai.data.MessageRole.AI, "", pending = true,
+            ),
+        )
+        val state = restoreBuddyState(null, messages.subList(0, 2))
+        assertEquals(1, state.history.size)
+        assertEquals("Q1", state.history[0].query)
+        assertEquals("A1", state.history[0].answer)
     }
 }

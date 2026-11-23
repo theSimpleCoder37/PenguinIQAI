@@ -46,6 +46,8 @@ data class PersistedPrefs(
     val activeIds: Map<Tool, String?> = emptyMap(),
     val seeded: Boolean = false,
     val splashSeen: Boolean = false,
+    /** Batch 1 / P0-fix (#3): persisted composer draft; survives process death. */
+    val draft: String = "",
 )
 
 class PrefsStore(private val context: Context) {
@@ -64,6 +66,7 @@ class PrefsStore(private val context: Context) {
         val ACTIVE_IDS = stringSetPreferencesKey("activeIds")
         val SEEDED = booleanPreferencesKey("seeded")
         val SPLASH_SEEN = booleanPreferencesKey("splashSeen")
+        val DRAFT = stringPreferencesKey("draft")
     }
 
     val prefs: Flow<PersistedPrefs> = context.dataStore.data.map { p ->
@@ -85,6 +88,7 @@ class PrefsStore(private val context: Context) {
             }.toMap(),
             seeded = p[Keys.SEEDED] ?: false,
             splashSeen = p[Keys.SPLASH_SEEN] ?: false,
+            draft = p[Keys.DRAFT] ?: "",
         )
     }
 
@@ -101,6 +105,7 @@ class PrefsStore(private val context: Context) {
         providerId: String,
         keyMigrated: Boolean,
         seeded: Boolean? = null,
+        draft: String? = null,
     ) {
         context.dataStore.edit { p ->
             putOrRemove(p, Keys.KLASS, klass)
@@ -113,6 +118,12 @@ class PrefsStore(private val context: Context) {
             p[Keys.PROVIDER_ID] = providerId
             p[Keys.KEY_MIGRATED] = keyMigrated
             seeded?.let { p[Keys.SEEDED] = it }
+            // Batch 1 / P0-fix (#3): caller may pass the current draft to keep
+            // DataStore in sync (used by persist() so send/newChat/pickTool
+            // clear the persisted draft at the same instant they clear state).
+            // Null = leave the persisted draft untouched (used by boot's
+            // saveSnapshot which restores it from prefs first).
+            draft?.let { p[Keys.DRAFT] = it }
         }
     }
 
@@ -146,6 +157,17 @@ class PrefsStore(private val context: Context) {
     suspend fun markSplashSeen() {
         context.dataStore.edit { p ->
             p[Keys.SPLASH_SEEN] = true
+        }
+    }
+
+    /**
+     * Batch 1 / P0-fix (#3): debounced draft persistence. Called from the
+     * ViewModel's SetDraft handler after a 500 ms quiet window, so fast
+     * typing does not generate per-keystroke disk writes.
+     */
+    suspend fun saveDraft(text: String) {
+        context.dataStore.edit { p ->
+            p[Keys.DRAFT] = text
         }
     }
 }

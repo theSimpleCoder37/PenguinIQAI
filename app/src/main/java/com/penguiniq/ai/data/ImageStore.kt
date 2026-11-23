@@ -107,6 +107,29 @@ object ImageStore {
         return Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
     }
 
+    /**
+     * Phase 26: Boot-time garbage collection for orphaned images.
+     * When a session is deleted, we keep the image file for a while to
+     * support "Undo" (restoring the session). This function is called
+     * at app boot to safely clean up files that are no longer referenced
+     * by any message.
+     */
+    fun cleanUpOrphanedAttachments(context: Context, activeUris: Set<String>) {
+        try {
+            val attachmentsDir = java.io.File(context.filesDir, "attachments")
+            if (!attachmentsDir.exists()) return
+            val files = attachmentsDir.listFiles() ?: return
+            for (file in files) {
+                if (!activeUris.contains(file.absolutePath)) {
+                    file.delete()
+                    Log.d("ImageStore", "orphan cleaned: ${file.name}")
+                }
+            }
+        } catch (e: Exception) {
+            Log.e("ImageStore", "cleanup failed: ${e.message}")
+        }
+    }
+
     private fun queryDisplayName(context: Context, uri: Uri): String? {        return try {
             context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
                 if (c.moveToFirst() && !c.isNull(0)) c.getString(0) else null

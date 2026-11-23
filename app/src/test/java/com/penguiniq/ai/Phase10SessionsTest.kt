@@ -9,10 +9,13 @@ import com.penguiniq.ai.ui.state.MessageEntity
 import com.penguiniq.ai.ui.state.PendingDelete
 import com.penguiniq.ai.ui.state.SessionEntity
 import com.penguiniq.ai.ui.state.combineSessions
+import com.penguiniq.ai.ui.state.decodeCitations
+import com.penguiniq.ai.ui.state.encodeCitations
 import com.penguiniq.ai.ui.state.mapSession
 import com.penguiniq.ai.ui.state.toEntity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -126,5 +129,57 @@ class Phase10SessionsTest {
         val set = AppUiState().copy(pendingDelete = PendingDelete(Tool.ANSWER, "s1", "t"))
         assertEquals("s1", set.pendingDelete!!.sessionId)
         assertNull(set.copy(pendingDelete = null).pendingDelete) // dismiss clears
+    }
+
+    // Batch 4B (#17): citation JSON round-trips through MessageEntity.
+    @Test
+    fun citations_json_round_trip_through_message_entity() {
+        val cits = listOf(
+            com.penguiniq.ai.net.Citation(
+                citationId = "S1", unitId = "u1", chapter = "Chapter 7",
+                section = "Physics > Ch7 > 7.5.3", pageStart = 114, pageEnd = 114,
+                title = "Drift Speed", unitType = "concept", text = "The drift speed...",
+            ),
+            com.penguiniq.ai.net.Citation(
+                citationId = "S2", unitId = "u2", chapter = "Chapter 7",
+                section = "Physics > Ch7 > 7.5.4", pageStart = 115, pageEnd = 116,
+                title = "Ohm's Law", unitType = "concept", text = "Ohm's law states...",
+            ),
+        )
+        val json = encodeCitations(cits)
+        assertNotNull(json)
+        val row = MessageEntity(
+            sessionId = "s1", idx = 0, role = "ai", text = "answer [S1][S2]",
+            imageName = null, imageUri = null, status = 0, error = null,
+            citationsJson = json,
+        )
+        val session = mapSession(sessionRow(), listOf(row))!!
+        val decoded = session.messages[0].citations
+        assertNotNull(decoded)
+        assertEquals(2, decoded!!.size)
+        assertEquals("S1", decoded[0].citationId)
+        assertEquals("Drift Speed", decoded[0].title)
+        assertEquals("The drift speed...", decoded[0].text)
+        assertEquals("S2", decoded[1].citationId)
+        assertEquals("Ohm's Law", decoded[1].title)
+    }
+
+    // Batch 4B (#17): null citationsJson decodes to null (no regression for
+    // legacy rows that predate schema v6).
+    @Test
+    fun null_citations_json_reads_back_as_null() {
+        val row = MessageEntity("s1", 0, "ai", "old answer [S1]", null, null)
+        val session = mapSession(sessionRow(), listOf(row))!!
+        assertNull(session.messages[0].citations)
+    }
+
+    // Batch 4B (#17): empty-string and corrupt-JSON citations defensively
+    // decode to null (never crash, never surface garbage).
+    @Test
+    fun corrupt_citations_json_decodes_to_null() {
+        assertNull(decodeCitations(""))
+        assertNull(decodeCitations("   "))
+        assertNull(decodeCitations("{not valid json"))
+        assertNull(decodeCitations("[]"))       // empty list → null (no chips)
     }
 }

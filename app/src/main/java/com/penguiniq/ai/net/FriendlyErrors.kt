@@ -48,7 +48,11 @@ fun friendlyMessage(f: NetworkFailure): String? = when (f) {
     is NetworkFailure.Validation -> validationMessage(f.reason)
     is NetworkFailure.Cancelled -> null
     is NetworkFailure.Unknown ->
-        "Something went wrong. Please try again."
+        if (f.httpStatus != null && f.httpStatus in 500..599) {
+            "Google's servers are temporarily busy. Please try again in a moment."
+        } else {
+            "Something went wrong. Please try again."
+        }
 }
 
 private fun validationMessage(reason: String): String {

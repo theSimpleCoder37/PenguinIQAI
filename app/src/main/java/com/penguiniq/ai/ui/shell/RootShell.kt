@@ -174,6 +174,13 @@ fun RootShell(
                         classMenuOpen = uiState.dropdown == DropdownKind.CLASS,
                         connectionTest = uiState.connectionTest,
                         onTestConnection = { viewModel.onEvent(UiEvent.TestConnection(uiState.apiKey)) },
+                        // Batch 5A: live usage + configured limits. `current` is
+                        // read at sheet-open time, so a Remote-Config refresh
+                        // between opens is reflected on the next open without
+                        // any recomposition plumbing.
+                        dailyUsage = uiState.dailyUsage,
+                        generationLimit = viewModel.remoteConfig.current.payload.quota.generationRpdLimit,
+                        embeddingLimit = viewModel.remoteConfig.current.payload.quota.embeddingRpdLimit,
                     )
                 }
 
@@ -196,6 +203,16 @@ fun RootShell(
 
                 uiState.infoSheet?.let { kind ->
                     InfoSheet(kind = kind, onDismiss = { viewModel.onEvent(UiEvent.ScrimTap) })
+                }
+
+                // Batch 4B (#17): citation detail sheet, shown when the user
+                // taps a citation chip below an AI answer. Dismissed by scrim
+                // tap, back gesture, or the sheet's own drag-to-close.
+                uiState.openCitation?.let { citation ->
+                    com.penguiniq.ai.ui.components.CitationDetailSheet(
+                        citation = citation,
+                        onDismiss = { viewModel.onEvent(UiEvent.CloseCitation) },
+                    )
                 }
 
                 // Phase 10: delete confirmation dialog (History swipe first

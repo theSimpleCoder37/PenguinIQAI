@@ -120,6 +120,7 @@ fun AppNavHost(
                 draft = uiState.draft,
                 attached = uiState.attached,
                 buddyMode = uiState.buddyMode,
+                activePhase = uiState.activePhase, // Batch 5A B3
                 onOpenHistory = { navController.navigate(Routes.history(tool)) },
                 onBack = { navController.popBackStack() },
                 onOpenPicker = { onEvent(com.penguiniq.ai.ui.state.UiEvent.OpenPicker(it)) },
@@ -128,6 +129,9 @@ fun AppNavHost(
                 onAttachFailed = { onEvent(com.penguiniq.ai.ui.state.UiEvent.AttachFailed) }, // 16.1 toast feedback
                 onRemoveAttach = { onEvent(com.penguiniq.ai.ui.state.UiEvent.RemoveAttach) },
                 onSend = { onEvent(com.penguiniq.ai.ui.state.UiEvent.Send) },
+                onStop = { onEvent(com.penguiniq.ai.ui.state.UiEvent.StopGeneration) },
+                onRegenerate = { onEvent(com.penguiniq.ai.ui.state.UiEvent.Regenerate) },
+                onCitationClick = { citation -> onEvent(com.penguiniq.ai.ui.state.UiEvent.OpenCitation(citation)) }, // Batch 4B (#17)
                 onNewChat = { onEvent(com.penguiniq.ai.ui.state.UiEvent.NewChat) },
                 onRetry = { onEvent(com.penguiniq.ai.ui.state.UiEvent.RetryMessage) },
                 onCopied = { onEvent(com.penguiniq.ai.ui.state.UiEvent.Copied) },
@@ -157,6 +161,8 @@ fun AppNavHost(
                 exercise = uiState.activeExercise(Tool.EXERCISE, uiState.subject, uiState.chapter), // M3: filter-keyed
                 exerciseStatus = uiState.activeExerciseStatus(Tool.EXERCISE, uiState.subject, uiState.chapter),
                 streaming = uiState.streaming,
+                exerciseError = uiState.exerciseError, // Batch 1 (#4): inline error + Retry
+                activePhase = uiState.activePhase, // Batch 5A B3
                 onBack = { navController.popBackStack() },
                 onOpenPicker = { onEvent(com.penguiniq.ai.ui.state.UiEvent.OpenPicker(it)) },
                 onGenerate = { onEvent(com.penguiniq.ai.ui.state.UiEvent.Generate) },
@@ -176,6 +182,8 @@ fun AppNavHost(
                         }
                     }
                 },
+                onNewChat = { onEvent(com.penguiniq.ai.ui.state.UiEvent.NewChat) },
+                onOpenHistory = { navController.navigate(Routes.history(Tool.EXERCISE)) },
             )
         }
         composable(

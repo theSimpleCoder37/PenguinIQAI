@@ -8,6 +8,7 @@ import com.penguiniq.ai.net.GeminiClient
 import com.penguiniq.ai.net.GenerationEvent
 import com.penguiniq.ai.net.KeyProvider
 import com.penguiniq.ai.net.NetworkFailure
+import com.penguiniq.ai.net.failureForStatus
 import com.penguiniq.ai.net.terminalOutcome
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
@@ -197,7 +198,7 @@ class Phase4TransportTest {
         assertEquals(1, calls.seen.size)
     }
 
-    // 429 surfaces guidance, no auto-retry
+    // 429 with a long retry-after (daily-limit shape) surfaces immediately
     @Test
     fun embed_429_surfaces_retry_guidance() = runBlocking {
         val calls = FakeCalls({ req -> jsonResponse(req, 429, "{}", retryAfter = "20") })
@@ -211,6 +212,52 @@ class Phase4TransportTest {
         assertEquals(1, calls.seen.size)
     }
 
+    // Batch 2 (#8): 429 with a short retry-after auto-retries once, honoring the delay
+    @Test
+    fun embed_429_short_retry_after_retries_once() = runBlocking {
+        val attempts = AtomicInteger(0)
+        val calls = FakeCalls({ req ->
+            if (attempts.incrementAndGet() == 1) jsonResponse(req, 429, "{}", retryAfter = "1")
+            else jsonResponse(req, 200, vectorJson(768))
+        })
+        val start = System.currentTimeMillis()
+        val values = client(calls).embedQuery("hello", requestId = "r1")
+        val elapsed = System.currentTimeMillis() - start
+        assertEquals(768, values.size)
+        assertEquals(2, attempts.get())
+        assertTrue(
+            "retry must honor retry-after ≈1s, elapsed=${elapsed}ms",
+            elapsed >= 700L,
+        )
+    }
+
+    // Batch 2 (#8): long retry-after stays a surface-only failure
+    @Test
+    fun embed_429_long_retry_after_no_retry() = runBlocking {
+        val calls = FakeCalls({ req -> jsonResponse(req, 429, "{}", retryAfter = "60") })
+        try {
+            client(calls).embedQuery("hello", requestId = "r1")
+            assertTrue("expected failure", false)
+        } catch (e: BridgedFailure) {
+            assertTrue(e.failure is NetworkFailure.RateLimited)
+        }
+        assertEquals(1, calls.seen.size)
+    }
+
+    // Batch 2 (#8): streaming also auto-retries a short 429 pre-delta
+    @Test
+    fun stream_429_short_retry_after_retries_once() = runBlocking {
+        val attempts = AtomicInteger(0)
+        val calls = FakeCalls({ req ->
+            if (attempts.incrementAndGet() == 1) jsonResponse(req, 429, "{}", retryAfter = "1")
+            else sseResponse(req, "${sseData("hello")}\ndata: [DONE]\n")
+        })
+        val events = client(calls).streamText("hello", requestId = "r1").toList()
+        assertEquals(2, attempts.get())
+        val terminal = terminalOutcome(events)
+        assertTrue(terminal is GenerationEvent.Completed)
+    }
+
     // 5xx retries exactly once pre-delta, then succeeds
     @Test
     fun embed_500_retries_once_then_succeeds() = runBlocking {
@@ -221,6 +268,14 @@ class Phase4TransportTest {
         })
         assertEquals(768, client(calls).embedQuery("hello", requestId = "r1").size)
         assertEquals(2, attempts.get())
+    }
+
+    // 503 keeps its upstream status so the UI can show a specific message
+    @Test
+    fun failure_for_503_keeps_http_status() {
+        val failure = failureForStatus(503, emptyMap(), "r1", "gemini")
+        assertTrue(failure is NetworkFailure.Unknown)
+        assertEquals(503, (failure as NetworkFailure.Unknown).httpStatus)
     }
 
     // persistent 5xx fails after the bound

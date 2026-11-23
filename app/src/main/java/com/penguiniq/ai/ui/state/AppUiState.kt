@@ -59,11 +59,46 @@ data class AppUiState(
     val streaming: Boolean = false,
     val waitWords: List<String>? = null,
 
+    /**
+     * Batch 1 / P0-fix (#4): last exercise-generation error message, if any.
+     * Renders as an inline AiError + Retry in ExerciseScreen. Transient
+     * (in-memory) by design — an exercise failure that survives process death
+     * still shows "Stopped — partial answer" from Session.exerciseStatus.
+     * Cleared when a new attempt starts, or the user leaves the exercise context.
+     */
+    val exerciseError: String? = null,
+
     // --- toast (transient; SnackbarHostState on screen) ---
     val toast: ToastData? = null,
 
     // --- connection test (transient per-session; never persisted) ---
     val connectionTest: ConnectionTestState? = null,
+
+    /**
+     * Batch 4B (#17): the citation whose detail sheet is currently open,
+     * or null when no sheet is showing. Transient (process death dismisses
+     * safely — the sheet just doesn't reopen). Set by tapping a chip below
+     * an AI answer; cleared on dismiss/scrim-tap.
+     */
+    val openCitation: com.penguiniq.ai.net.Citation? = null,
+
+    /**
+     * Batch 5A: today's per-model usage (PT date + generation/embedding counts).
+     * Populated by an always-on Flow collector in AppViewModel.init; DataStore-
+     * backed so it survives process death. Null until the first emission
+     * (typically within milliseconds of boot).
+     */
+    val dailyUsage: com.penguiniq.ai.net.DailyUsage? = null,
+
+    /**
+     * Batch 5A Phase B: current contextual status while a generation is in
+     * flight, or null when idle / streaming has started producing text.
+     * Populated by AppViewModel.streamReply on GenerationEvent.Phase; cleared
+     * on the first Delta, and on any terminal (Completed / Failed /
+     * Cancelled). Transient — never persisted (process death just clears
+     * it; old pending messages fall back to their stored waiting words).
+     */
+    val activePhase: com.penguiniq.ai.net.PhaseContext? = null,
 ) {
     /** isSetup() — frontend.md §8: `klass != null && apiKey.trim() != ""` (task 5.9). */
     val isSetup: Boolean

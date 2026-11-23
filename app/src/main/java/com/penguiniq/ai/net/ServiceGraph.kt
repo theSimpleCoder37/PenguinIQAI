@@ -10,8 +10,13 @@ import com.penguiniq.ai.data.MockAiService
  * must never answer after a real network failure. All selection flows
  * through this factory so the choice is explicit and greppable:
  * production passes a real [StreamingFacade] with mocks disabled; debug or
- * manual paths opt into the mock explicitly. Phase 5 flips the ViewModel to
- * the real facade; until then the mock stays visibly flagged, never silent.
+ * manual paths opt into the mock explicitly.
+ *
+ * Status note: as of Phase 7 the production ViewModel wires
+ * [RealStreamingFacade] directly. This factory is now used only by tests
+ * (Phase4TransportTest) and by any future debug entry point that needs to
+ * select between the two implementations. MockAiService therefore stays in
+ * the codebase as a test double — it is no longer a production fallback.
  */
 
 object AiServiceGraph {

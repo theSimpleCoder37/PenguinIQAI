@@ -3,8 +3,15 @@ package com.penguiniq.ai.ui.components
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -81,17 +88,37 @@ import com.penguiniq.ai.ui.theme.AttachedImageSize
  * Chat widgets (frontend.md §5/§6 chat section; roadmap 6.9–6.12 + InputBar).
  */
 
-/** §6.9 WaitingWords — Caveat line, AnimatedContent 480 ms fade swap (one-shot per swap). */
+/** §6.9 WaitingWords — Caveat line, AnimatedContent swap + a slow alpha breath. */
 @Composable
 fun WaitingWords(words: List<String>, modifier: Modifier = Modifier) {
     // Caller (Phase 11 screen) drives rotation with LaunchedEffect(480 ms);
     // this composable just crossfades between successive single words.
     if (words.isEmpty()) return
+    // Minimal live-status cue: alpha-only pulse (no scale/layout changes, so
+    // nothing jitters). It uses the theme's primary colour at reduced alpha,
+    // which reads correctly in both light and dark mode. The transition is
+    // hoisted above AnimatedContent so a word swap does not restart the
+    // breath and create a visible brightness reset.
+    val pulse = rememberInfiniteTransition(label = "waiting-pulse")
+    val pulseAlpha by pulse.animateFloat(
+        initialValue = 0.62f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1600, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "waiting-alpha",
+    )
     AnimatedContent(
         targetState = words,
-        // 15.3/§9: "Waiting word | every 480 ms | opacity 0→.45→1 one-shot | 480 ms ease" —
-        // crossfade rotation ke barabar hai, 480 ms; purana 200 ms galat tha.
-        transitionSpec = { fadeIn(tween(480)) togetherWith fadeOut(tween(480)) },
+        // Slide the outgoing line up and the incoming line in from below.
+        // A pure crossfade drew both strings on top of each other (verified
+        // on device: "Drafting your answer" over "Searching chapter 3").
+        // One line is always fully legible during the swap.
+        transitionSpec = {
+            (slideInVertically(tween(220)) { it } + fadeIn(tween(220))) togetherWith
+                (slideOutVertically(tween(220)) { -it } + fadeOut(tween(220)))
+        },
         label = "waiting-words",
         modifier = modifier,
     ) { w ->
@@ -99,6 +126,7 @@ fun WaitingWords(words: List<String>, modifier: Modifier = Modifier) {
             text = w.last(),
             style = CaveatTitle,
             color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.graphicsLayer { alpha = pulseAlpha },
         )
     }
 }
@@ -251,33 +279,53 @@ fun AiMessageMetaRow(
     onCopied: () -> Unit,
     modifier: Modifier = Modifier,
     showCopy: Boolean = true,
+    // Batch 4 (#12): Regenerate affordance (only rendered for COMPLETE/INTERRUPTED,
+    // never for ERROR — that path has its own Retry button).
+    onRegenerate: (() -> Unit)? = null,
+    // Batch 4B (#17): citation chips rendered above the icon row. Null or
+    // empty hides the chips (no visual change for messages without retrieval).
+    citations: List<com.penguiniq.ai.net.Citation>? = null,
+    onCitationClick: ((com.penguiniq.ai.net.Citation) -> Unit)? = null,
 ) {
     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.End,
-        modifier = modifier.fillMaxWidth(),
-    ) {
-        if (status == com.penguiniq.ai.data.MessageStatus.INTERRUPTED) {
-            Text(
-                text = "Stopped — partial answer",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.weight(1f),
-            )
-        } else {
-            Spacer(Modifier.weight(1f))
+    Column(modifier = modifier.fillMaxWidth()) {
+        if (!citations.isNullOrEmpty() && onCitationClick != null) {
+            CitationChips(citations = citations, onCitationClick = onCitationClick)
+            Spacer(Modifier.height(4.dp))
         }
-        if (showCopy) {
-            PenguinIconButton(
-                icon = PenguinIcons.Copy,
-                contentDescription = "Copy",
-                onClick = {
-                    val payload = com.penguiniq.ai.ui.markdown.stripCaretForCopy(rawText)
-                    clipboard.setText(AnnotatedString(payload))
-                    onCopied()
-                },
-            )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.End,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            if (status == com.penguiniq.ai.data.MessageStatus.INTERRUPTED) {
+                Text(
+                    text = "Stopped — partial answer",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
+            } else {
+                Spacer(Modifier.weight(1f))
+            }
+            if (onRegenerate != null) {
+                PenguinIconButton(
+                    icon = PenguinIcons.Regenerate,
+                    contentDescription = "Regenerate",
+                    onClick = onRegenerate,
+                )
+            }
+            if (showCopy) {
+                PenguinIconButton(
+                    icon = PenguinIcons.Copy,
+                    contentDescription = "Copy",
+                    onClick = {
+                        val payload = com.penguiniq.ai.ui.markdown.stripCaretForCopy(rawText)
+                        clipboard.setText(AnnotatedString(payload))
+                        onCopied()
+                    },
+                )
+            }
         }
     }
 }
@@ -424,6 +472,8 @@ fun InputBar(
     onAttach: () -> Unit,
     modifier: Modifier = Modifier,
     placeholder: String = "Ask anything…",
+    streaming: Boolean = false,
+    onStop: () -> Unit = {},
 ) {
     Surface(
         shape = RoundedCornerShape(24.dp),
@@ -479,14 +529,26 @@ fun InputBar(
                     .testTag("chat_input") // Phase 11-Step 0: placeholder is a plain Text, not the editable node — tests target this tag
                     .padding(vertical = 8.dp),
             )
-            PenguinIconButton(
-                icon = PenguinIcons.Send,
-                contentDescription = "Send",
-                onClick = onSend,
-                enabled = sendEnabled,
-                tint = if (sendEnabled) MaterialTheme.colorScheme.primary
-                       else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
-            )
+            if (streaming) {
+                // Batch 2 (#6): while a response is streaming, Send becomes Stop.
+                // Same slot, same size, primary tint — one-tap cancel that keeps
+                // any partial text (ViewModel's stopGeneration handles the rest).
+                PenguinIconButton(
+                    icon = PenguinIcons.Stop,
+                    contentDescription = "Stop generating",
+                    onClick = onStop,
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+            } else {
+                PenguinIconButton(
+                    icon = PenguinIcons.Send,
+                    contentDescription = "Send",
+                    onClick = onSend,
+                    enabled = sendEnabled,
+                    tint = if (sendEnabled) MaterialTheme.colorScheme.primary
+                           else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
+                )
+            }
         }
     }
 }

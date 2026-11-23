@@ -1,6 +1,7 @@
 package com.penguiniq.ai.net
 
 import com.penguiniq.ai.data.Syllabus
+import kotlinx.serialization.Serializable
 
 /*
  * Phase 1 — Retrieval contracts (provider-neutral, UI-free).
@@ -23,7 +24,15 @@ enum class UnitType(val id: String) {
     }
 }
 
-/** Stable citation pointing at one textbook unit. IDs are never invented. */
+/**
+ * Stable citation pointing at one textbook unit. IDs are never invented.
+ *
+ * Batch 4B (#17): @Serializable so it can be persisted as JSON in
+ * `messages.citationsJson` (schema v6) — required for clickable citations
+ * to survive process death. New fields (`title`, `unitType`, `text`) carry
+ * the display payload for the citation detail sheet.
+ */
+@Serializable
 data class Citation(
     /** Citation label used in prompts/output, e.g. "u1". */
     val citationId: String,
@@ -33,6 +42,12 @@ data class Citation(
     val section: String?,
     val pageStart: Int?,
     val pageEnd: Int?,
+    /** Display heading shown in the citation sheet, e.g. "Drift Speed". */
+    val title: String? = null,
+    /** Unit type id, e.g. "concept" / "example" / "table" / "diagram" / "note". */
+    val unitType: String? = null,
+    /** Full source text the model was given. Shown in the citation sheet. */
+    val text: String? = null,
 )
 
 /**

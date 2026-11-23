@@ -51,6 +51,108 @@ const val BUDDY_MAX_HISTORY_TURNS = 6
 const val BUDDY_MAX_HISTORY_CHARS_PER_TURN = 1200
 
 /*
+ * Batch 3 (#5): Answer Maker multi-turn context. Same budget as Buddy for
+ * consistency — last 6 turns, 1200 chars per assistant reply. History is
+ * context-only; factual claims still come from units (enforced by the
+ * prompt asset's CONVERSATION CONTINUITY section).
+ */
+const val ANSWER_MAX_HISTORY_TURNS = 6
+const val ANSWER_MAX_HISTORY_CHARS_PER_TURN = 1200
+
+/** Format the `messages:` block for the answer variables. Pure + testable. */
+private fun formatAnswerHistory(history: List<ConversationMessage>): String {
+    if (history.isEmpty()) return "[NO_PREVIOUS_CONVERSATION]"
+    // Each "turn" is a user + assistant pair (2 ConversationMessages); cap
+    // at ANSWER_MAX_HISTORY_TURNS pairs = 2 * the constant in raw messages.
+    val bounded = history.takeLast(ANSWER_MAX_HISTORY_TURNS * 2)
+    return bounded.mapIndexed { index, turn ->
+        val role = if (turn.role == ConversationRole.USER) "user" else "Assistant"
+        val text = turn.text.take(ANSWER_MAX_HISTORY_CHARS_PER_TURN).trim()
+        "Turn ${index + 1} $role: $text"
+    }.joinToString("\n")
+}
+
+/**
+ * Batch 3 (#5): build the multi-turn context list for an Answer Maker send.
+ *
+ * Input: the raw [Message] list from the active session. At the time this
+ * runs, that list already contains the CURRENT user question plus the
+ * CURRENT pending AI placeholder (added by `send()` before the stream
+ * starts), so both are stripped here — the current question reaches the
+ * model via `snapshot.query`, not via history.
+ *
+ * Output: strict USER→next-AI pairs, blank user text skipped, pending or
+ * failed AI replies skipped, each text capped at
+ * [ANSWER_MAX_HISTORY_CHARS_PER_TURN], last [ANSWER_MAX_HISTORY_TURNS]
+ * pairs kept. Empty for the first message in a session.
+ *
+ * Pure (no Compose, no I/O) and JVM-testable.
+ */
+fun buildAnswerConversation(
+    messages: List<com.penguiniq.ai.data.Message>,
+): List<ConversationMessage> {
+    if (messages.isEmpty()) return emptyList()
+    // 1. Drop trailing pending AI placeholders (the current generation).
+    var end = messages.size
+    while (end > 0 &&
+        messages[end - 1].role == com.penguiniq.ai.data.MessageRole.AI &&
+        messages[end - 1].pending
+    ) {
+        end--
+    }
+    // 2. Drop trailing user messages (the current question, already in snapshot.query).
+    while (end > 0 &&
+        messages[end - 1].role == com.penguiniq.ai.data.MessageRole.USER
+    ) {
+        end--
+    }
+    if (end == 0) return emptyList()
+    val trimmed = messages.subList(0, end)
+
+    // 3. Strict USER -> next complete AI pairing.
+    val out = mutableListOf<ConversationMessage>()
+    var i = 0
+    while (i < trimmed.size) {
+        val user = trimmed[i]
+        if (user.role == com.penguiniq.ai.data.MessageRole.USER && user.text.isNotBlank()) {
+            var j = i + 1
+            var reply: com.penguiniq.ai.data.Message? = null
+            while (j < trimmed.size) {
+                val next = trimmed[j]
+                if (next.role == com.penguiniq.ai.data.MessageRole.AI) {
+                    if (!next.pending && next.error == null && next.text.isNotBlank()) {
+                        reply = next
+                    }
+                    break
+                }
+                j++
+            }
+            if (reply != null) {
+                out.add(
+                    ConversationMessage(
+                        role = ConversationRole.USER,
+                        text = user.text.take(ANSWER_MAX_HISTORY_CHARS_PER_TURN),
+                        attachment = null,
+                    ),
+                )
+                out.add(
+                    ConversationMessage(
+                        role = ConversationRole.AI,
+                        text = reply.text.take(ANSWER_MAX_HISTORY_CHARS_PER_TURN),
+                        attachment = null,
+                    ),
+                )
+            }
+        }
+        i++
+    }
+
+    // 4. Cap at the last N pairs.
+    val maxMessages = ANSWER_MAX_HISTORY_TURNS * 2
+    return if (out.size <= maxMessages) out else out.takeLast(maxMessages)
+}
+
+/*
  * Budget 6x1200 is LOCKED by lab parity + cost discipline: the `messages`
  * prompt input is always the last 6 turns with answers truncated to 1200
  * chars, never more (asset §18 forbids inventing conversation memory, and
@@ -88,6 +190,11 @@ data class SourceCitation(
     val section: String,
     val pageStart: Int?,
     val pageEnd: Int?,
+    // Batch 4B (#17): display payload for the citation detail sheet. Nullable
+    // for backward-compat with older callsites; the mapped Citation copies
+    // them through when present.
+    val unitType: String? = null,
+    val text: String? = null,
 )
 
 fun RankedUnit.toCitation(): SourceCitation = SourceCitation(
@@ -97,6 +204,8 @@ fun RankedUnit.toCitation(): SourceCitation = SourceCitation(
     section = unit.source,
     pageStart = unit.pageStart,
     pageEnd = unit.pageEnd,
+    unitType = unit.unitType.id,
+    text = unit.text,
 )
 
 fun RetrievalEngine.ExerciseSource.toCitation(citationId: String): SourceCitation = SourceCitation(
@@ -140,6 +249,22 @@ fun exerciseUnitBlock(label: String, unit: RetrievalEngine.ExerciseSource): Stri
     text = unit.text,
 )
 
+/**
+ * Phase 24: Recency-bias rendering safety rules. Appended to the END of every
+ * variable block (closest to the user query) so the model reads these LAST.
+ * Prevents unrenderable LaTeX at the source.
+ */
+private const val RENDER_SAFETY = """
+
+---
+RENDERING SAFETY (STRICT):
+1. NEVER use `\begin{cases}` or `\begin{array}`. Write piecewise functions as standard text equations: `f(x) = 3x + 1` for `x < 1`.
+2. NEVER use `\displaystyle` inside inline `$...$`. Use standard inline math.
+3. LaTeX commands must be pure ASCII. NEVER use Arabic, Cyrillic, or non-English characters (e.g., `\لم`).
+4. Keep inline formulas short.
+---
+"""
+
 /** Builds the separate Answer variable block (never merged into prompt text). */
 fun answerVariables(
     subject: String,
@@ -148,10 +273,15 @@ fun answerVariables(
     query: String,
     imageDescription: String?,
     units: List<RankedUnit>,
+    history: List<ConversationMessage> = emptyList(),
 ): String = buildString {
     appendLine("subject: $subject")
     appendLine("chapter: ${chapter?.toString() ?: "not specified"}")
     appendLine("marks: ${marks?.toString() ?: "not specified"}")
+    // Batch 3 (#5): multi-turn context. [NO_PREVIOUS_CONVERSATION] for the
+    // first message in a session, or a compact Turn-N history block otherwise.
+    appendLine("messages:")
+    appendLine(formatAnswerHistory(history))
     if (imageDescription != null) appendLine("user_image_description: $imageDescription")
     appendLine("user_query: ${query.trim()}")
     appendLine("units:")
@@ -160,6 +290,7 @@ fun answerVariables(
     } else {
         append(units.mapIndexed { index, unit -> answerUnitBlock("S${index + 1}", unit) }.joinToString("\n\n"))
     }
+    append(RENDER_SAFETY)
 }
 
 /**
@@ -176,6 +307,7 @@ fun combinedAnswerVariables(
     questions: List<String>,
     units: List<RankedUnit>,
     allowed: List<List<String>>,
+    history: List<ConversationMessage> = emptyList(),
 ): String {
     require(questions.isNotEmpty()) { "questions must not be empty" }
     require(allowed.size == questions.size) { "allowed lists must match questions" }
@@ -187,11 +319,15 @@ fun combinedAnswerVariables(
             query = questions[0],
             imageDescription = imageDescription,
             units = units,
+            history = history,
         )
     }
     return buildString {
         appendLine("subject: $subject")
         appendLine("chapter: ${chapter?.toString() ?: "not specified"}")
+        // Batch 3 (#5): multi-turn context for multi-question batches too.
+        appendLine("messages:")
+        appendLine(formatAnswerHistory(history))
         if (imageDescription != null) appendLine("user_image_description: $imageDescription")
         appendLine("user_query:")
         questions.forEachIndexed { index, text -> appendLine("${index + 1}. ${text.trim()}") }
@@ -206,6 +342,7 @@ fun combinedAnswerVariables(
         } else {
             append(units.mapIndexed { index, unit -> answerUnitBlock("S${index + 1}", unit) }.joinToString("\n\n"))
         }
+        append(RENDER_SAFETY)
     }
 }
 
@@ -248,6 +385,7 @@ fun buddyVariables(
     } else {
         append(units.mapIndexed { index, unit -> buddyUnitBlock("B${index + 1}", unit) }.joinToString("\n\n"))
     }
+    append(RENDER_SAFETY)
 }
 
 /** Builds the separate Exercise variable block. */
@@ -264,6 +402,7 @@ fun exerciseVariables(
     } else {
         append(units.mapIndexed { index, unit -> exerciseUnitBlock("E${index + 1}", unit) }.joinToString("\n\n"))
     }
+    append(RENDER_SAFETY)
 }
 
 /** One answered question: raw response retained; no invented markers parsed. */
@@ -355,12 +494,20 @@ class AnswerMaker(
                             send(QuestionEvent.Cancelled(id, question.questionId))
                             throw CancellationException("cancelled: $id")
                         }
+                        // Batch 5A Phase B: streamAnswers is the per-question
+                        // legacy flow — no phase propagation. The combined
+                        // flow (streamCombined) is what the app uses.
+                        is GenerationEvent.Phase -> Unit
                         is GenerationEvent.Started -> Unit
                     }
                 }
             } catch (e: CancellationException) {
                 if (!sawTerminal) send(QuestionEvent.Cancelled(id, question.questionId))
                 throw e
+            } catch (e: BridgedFailure) {
+                if (!sawTerminal) send(QuestionEvent.Failed(id, question.questionId, e.failure))
+            } catch (e: Exception) {
+                if (!sawTerminal) send(QuestionEvent.Failed(id, question.questionId, NetworkFailure.Unknown("$id:${question.questionId}")))
             }
             if (!sawTerminal) {
                 send(QuestionEvent.Failed(id, question.questionId, NetworkFailure.EmptyGeneration("$id:${question.questionId}")))
@@ -385,6 +532,9 @@ class AnswerMaker(
         chapter: Int? = null,
         imageDescription: String? = null,
         parseNotes: List<ParseNote> = emptyList(),
+        // Batch 3 (#5): multi-turn context. Defaults to empty so existing
+        // callers and golden-pinned single-message behavior stay byte-identical.
+        history: List<ConversationMessage> = emptyList(),
         requestId: String? = null,
     ): Flow<CombinedEvent> = channelFlow {
         val id = requestId ?: newRequestId()
@@ -392,6 +542,27 @@ class AnswerMaker(
             ?: throw IllegalStateException("answer prompt unavailable")
         if (questions.isEmpty()) throw IllegalArgumentException("questions must not be empty")
         if (chapter != null && chapter <= 0) throw IllegalArgumentException("chapter must be positive")
+
+        /*
+         * Batch 4B (#17) fix: follow-up anchor for Answer Maker.
+         *
+         * Buddy already handles follow-ups via its persisted anchor: a weak
+         * query-only retrieval (< BUDDY_ANCHOR_THRESHOLD) triggers a second
+         * retrieval that prepends the previous topic. Answer Maker had no
+         * equivalent, so a follow-up like "make it concise" or "example do"
+         * pulled random units (the query carries no topical signal) and the
+         * rendered citation chips showed unrelated sources.
+         *
+         * Stateless equivalent: derive the anchor from the LAST USER turn in
+         * the history block that 3C already threads through. Only when a
+         * SINGLE question was parsed (N == 1). Multi-question batches are
+         * treated as mutually coherent — they never borrow context from a
+         * prior turn. Same 0.60 threshold as Buddy for consistency.
+         */
+        val anchorText: String? = if (questions.size == 1) {
+            history.lastOrNull { it.role == ConversationRole.USER }
+                ?.text?.takeIf { it.isNotBlank() }
+        } else null
 
         // 1. Per-question retrieval (sequential; duplicates share one call).
         val retrievals = arrayOfNulls<EngineRetrieval>(questions.size)
@@ -411,7 +582,30 @@ class AnswerMaker(
                 // non-blank user text wins; image-only sends use the vision
                 // description (identical string when text is present).
                 val effectiveQuery = composeRetrievalQuery(question.text, imageDescription)
-                val result = retrieval.retrieve(effectiveQuery, subject, chapter, classNumber, "$id:q$index")
+                var result = retrieval.retrieve(effectiveQuery, subject, chapter, classNumber, "$id:q$index")
+                /*
+                 * Batch 4B (#17) fix: anchor-assisted fallback for weak queries.
+                 * Fires only when (a) an anchor exists, (b) query-only looks
+                 * weak (< BUDDY_ANCHOR_THRESHOLD), and (c) the assisted result
+                 * ranks higher. Best-effort: any failure in the assisted path
+                 * keeps the working query-only result — an optional assist
+                 * must never degrade a successful retrieval.
+                 */
+                if (anchorText != null && result.topScore < BUDDY_ANCHOR_THRESHOLD) {
+                    try {
+                        val assisted = retrieval.retrieve(
+                            "$anchorText $effectiveQuery",
+                            subject, chapter, classNumber, "$id:qa$index",
+                        )
+                        if (assisted.topScore > result.topScore) {
+                            result = assisted
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Throwable) {
+                        // Swallow: query-only succeeded; assist was best-effort.
+                    }
+                }
                 retrievals[index] = result
                 cache[key] = result
                 canonicalSubject = SUBJECT_NAMES[result.subjectCode] ?: subject
@@ -470,6 +664,7 @@ class AnswerMaker(
             questions = includedTexts,
             units = kept,
             allowed = allowed.filterIndexed { index, _ -> retrievals[index] != null },
+            history = history,
         )
         val full = StringBuilder()
         var sawTerminal = false
@@ -508,12 +703,27 @@ class AnswerMaker(
                         send(CombinedEvent.Cancelled(id))
                         throw CancellationException("cancelled: $id")
                     }
+                    // Batch 5A Phase B: the phase emission itself lands in
+                    // B2 (top of this method, before the generation stream);
+                    // any Phase the generator emits lower down is a no-op
+                    // here because the tool-level phases are the authoritative
+                    // ones and are emitted directly through RealFacade.
+                    is GenerationEvent.Phase -> Unit
                     is GenerationEvent.Started -> Unit
                 }
             }
         } catch (e: CancellationException) {
             if (!sawTerminal) send(CombinedEvent.Cancelled(id))
             throw e
+        } catch (e: BridgedFailure) {
+            // Phase 29: Catch API/network errors inside the generator stream
+            // so they reliably become CombinedEvent.Failed. This matches the
+            // LearnerBuddy streamTurn pattern and ensures Answer Maker always
+            // surfaces the Retry UI on failure.
+            if (!sawTerminal) send(CombinedEvent.Failed(id, e.failure))
+        } catch (e: Exception) {
+            // Catch unexpected runtime exceptions (parsing, etc).
+            if (!sawTerminal) send(CombinedEvent.Failed(id, NetworkFailure.Unknown(id)))
         }
         if (!sawTerminal) {
             send(CombinedEvent.Failed(id, NetworkFailure.EmptyGeneration(id)))
@@ -745,6 +955,10 @@ class LearnerBuddy(
                         send(BuddyStreamEvent.Cancelled(id))
                         throw CancellationException("cancelled: $id")
                     }
+                    // Batch 5A Phase B: phase emission lands in B2, before
+                    // the generation stream. Any lower-level Phase here is
+                    // a no-op.
+                    is GenerationEvent.Phase -> Unit
                     is GenerationEvent.Started -> Unit
                 }
             }
@@ -961,4 +1175,83 @@ class ExerciseMaker(
             budget = selection.budget,
         )
     }
+
+    /**
+     * Phase 21: streaming variant for real-time UI. Emits deltas as the
+     * model produces tokens, then one Completed with the full ExerciseSet.
+     * The suspend generate() above is kept for tests and non-streaming
+     * callers. Mirrors AnswerMaker.streamCombined's shape.
+     */
+    fun streamExercise(
+        subject: String,
+        chapter: Int,
+        classNumber: Int = 11,
+        requestId: String? = null,
+    ): Flow<ExerciseStreamEvent> = channelFlow {
+        val id = requestId ?: newRequestId()
+        val system = prompts.promptText(EXERCISE_PROMPT_KEY)
+            ?: throw IllegalStateException("exercise prompt unavailable")
+        val selection = retrieval.selectChapterUnits(subject, chapter, classNumber, null, "$id:sel")
+        val citations = selection.units.mapIndexed { index, unit -> unit.toCitation("E${index + 1}") }
+        val variables = exerciseVariables(
+            subject = selection.subjectCode.let { SUBJECT_NAMES[it] ?: subject },
+            chapter = selection.chapter,
+            units = selection.units,
+        )
+        val full = StringBuilder()
+        var sawTerminal = false
+        try {
+            generator.streamText(variables, "$id:gen", system, params).collect { event ->
+                when (event) {
+                    is GenerationEvent.Delta -> {
+                        full.append(event.delta)
+                        send(ExerciseStreamEvent.Delta(id, event.delta))
+                    }
+                    is GenerationEvent.Completed -> {
+                        sawTerminal = true
+                        val text = event.result.text.ifEmpty { full.toString() }
+                        send(ExerciseStreamEvent.Completed(id, ExerciseSet(
+                            subject = selection.subjectCode,
+                            classNumber = selection.classNumber,
+                            chapter = selection.chapter,
+                            citations = citations,
+                            rawQuestions = text,
+                            eligibleCount = selection.eligibleCount,
+                            sectionCount = selection.sectionCount,
+                            budget = selection.budget,
+                        )))
+                    }
+                    is GenerationEvent.Failed -> {
+                        sawTerminal = true
+                        send(ExerciseStreamEvent.Failed(id, event.failure))
+                    }
+                    is GenerationEvent.Cancelled -> {
+                        sawTerminal = true
+                        send(ExerciseStreamEvent.Cancelled(id))
+                        throw CancellationException("cancelled: $id")
+                    }
+                    // Batch 5A Phase B: phase emission lands in B2, before
+                    // the generation stream. Any lower-level Phase here is
+                    // a no-op.
+                    is GenerationEvent.Phase -> Unit
+                    is GenerationEvent.Started -> Unit
+                }
+            }
+        } catch (e: CancellationException) {
+            if (!sawTerminal) send(ExerciseStreamEvent.Cancelled(id))
+            throw e
+        }
+        if (!sawTerminal) {
+            send(ExerciseStreamEvent.Failed(id, NetworkFailure.EmptyGeneration(id)))
+        }
+    }
+}
+
+/** Phase 21: streaming events for ExerciseMaker. */
+sealed interface ExerciseStreamEvent {
+    val requestId: String
+    data class Delta(override val requestId: String, val delta: String) : ExerciseStreamEvent
+    data class Completed(override val requestId: String, val set: ExerciseSet) : ExerciseStreamEvent
+    data class Failed(override val requestId: String, val failure: NetworkFailure) : ExerciseStreamEvent
+    data class Cancelled(override val requestId: String) : ExerciseStreamEvent
 }

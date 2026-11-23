@@ -37,9 +37,10 @@ class Phase11RRoutingTest {
     @Test
     fun tall_promotes_even_when_narrow() {
         // STR-FRAC-STACK class: stacked constructs escape inline boxes.
+        // Threshold increased to 2.5f, so we use 70f (which is > 65f).
         assertEquals(
             MathPlacement.PROMOTE,
-            decideMathPlacement(100f, 60f, 600f, 26f),
+            decideMathPlacement(100f, 70f, 600f, 26f),
         )
     }
 
@@ -63,8 +64,10 @@ class Phase11RRoutingTest {
 
     @Test
     fun unknown_width_keeps_short_inline_promotes_tall() {
+        // PROMOTE threshold is 2.5 * lineHeight (26 * 2.5 = 65f).
+        // 20f stays INLINE, 70f promotes (60f was the old threshold's cutoff).
         assertEquals(MathPlacement.INLINE, decideMathPlacement(120f, 20f, 0f, 26f))
-        assertEquals(MathPlacement.PROMOTE, decideMathPlacement(120f, 60f, 0f, 26f))
+        assertEquals(MathPlacement.PROMOTE, decideMathPlacement(120f, 70f, 0f, 26f))
         assertEquals(MathPlacement.INLINE, decideMathPlacement(120f, 20f, -1f, 26f))
     }
 

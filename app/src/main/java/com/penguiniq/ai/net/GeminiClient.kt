@@ -5,6 +5,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
@@ -40,6 +41,22 @@ import kotlin.coroutines.coroutineContext
 const val EMBED_TASK_TYPE = "RETRIEVAL_QUERY"
 const val EMBED_DIMENSIONS = 768
 const val MAX_GENERATION_CHARS = 200_000
+
+/**
+ * Batch 2 (#8): longest retry-after (seconds) we auto-retry. 429s with
+ * retry-after ≤ this value are transient bursts (auto-retry after the
+ * provider's requested delay). Larger values indicate a daily-quota
+ * situation — surface immediately with a friendly message, never retry.
+ */
+const val RATE_LIMIT_MAX_AUTO_RETRY_SECS = 5L
+
+/**
+ * Batch 4C: backoff before the single pre-delta retry when the provider
+ * reports a transient 5xx (e.g. 503 UNAVAILABLE). An immediate retry during
+ * an overload almost always fails again; 1.5 s gives the backend a chance
+ * to recover without adding a visible stall on a healthy request.
+ */
+const val TRANSIENT_5XX_RETRY_DELAY_MS = 1_500L
 
 /** Resolves the user key for one operation, or null when nothing may be sent. */
 fun interface KeyProvider {
@@ -87,10 +104,26 @@ private data class GenerateRequest(
     val systemInstruction: Content? = null,
 )
 
+/**
+ * Batch 5A: Gemma 4 thinking control. Gemma 4 runs an internal reasoning
+ * phase by default ("high"); "minimal" suppresses it, which is required for
+ * short background jobs like title generation — otherwise a 3-5 word title
+ * can take 5-10 s and burn extra tokens on hidden chain-of-thought.
+ *
+ * Nullable on [GenerationParams] so existing Gemini call sites are untouched
+ * (wireRequestJson uses explicitNulls=false, so a null config is not sent).
+ */
+@Serializable
+data class ThinkingConfig(
+    /** "minimal" disables thinking; "high" enables it. */
+    val thinkingLevel: String = "minimal",
+)
+
 @Serializable
 data class GenerationParams(
     val temperature: Double = 0.20,
     val maxOutputTokens: Int = 2048,
+    val thinkingConfig: ThinkingConfig? = null,
 )
 
 @Serializable
@@ -126,6 +159,11 @@ class GeminiClient(
     private val baseUrl: String,
     private val model: String,
     private val providerId: String = DEFAULT_PROVIDER_ID,
+    // Batch 5A: optional daily usage tracker. Incremented once per real HTTP
+    // call, INSIDE the retry loops (so retries count accurately — every
+    // retry attempt is a real Google API request that consumes quota).
+    // Null by default so existing test fakes construct without changes.
+    private val usageTracker: UsageTracker? = null,
 ) {
     private fun embedUrl(): String = "$baseUrl/v1beta/models/gemini-embedding-2:embedContent"
     private fun generateUrl(): String = "$baseUrl/v1beta/models/$model:generateContent"
@@ -147,10 +185,13 @@ class GeminiClient(
         var attempt = 0
         while (true) {
             try {
+                usageTracker?.incrementEmbedding()
                 val result = postJsonOnce(calls, embedUrl(), key, body, requestId, providerId)
                 return parseEmbedding(result.body, requestId)
             } catch (e: BridgedFailure) {
                 if (e.failure.isRetryablePreDelta() && attempt < 1) {
+                    // Batch 2 (#8): respect provider's retry-after on 429.
+                    delay(e.failure.retryDelayMs())
                     attempt++
                     continue
                 }
@@ -160,9 +201,12 @@ class GeminiClient(
             } catch (e: Exception) {
                 val failure = failureForTransport(e, requestId, providerId)
                 if (failure.isRetryablePreDelta() && attempt < 1) {
+                    delay(failure.retryDelayMs())
                     attempt++
                     continue
                 }
+                // TEMP DIAGNOSTIC: embedding failed after its retry budget.
+                DiagnosticLog.log { "[GenFail] embed gave up code=${failure.code} attempt=$attempt" }
                 throw BridgedFailure(failure)
             }
         }
@@ -198,13 +242,17 @@ class GeminiClient(
         var attempt = 0
         while (true) {
             try {
+                usageTracker?.incrementGeneration()
                 val result = postJsonOnce(calls, generateUrl(), key, body, requestId, providerId)
                 val text = parseGenerateText(result.body, requestId)
                 val finalResult = GenerationResult(requestId ?: newRequestId(), text, emptyList(), providerId, text.length.toLong())
                 requireNonEmpty(finalResult)?.let { throw BridgedFailure(it) }
                 return finalResult
             } catch (e: BridgedFailure) {
+                // TEMP DIAGNOSTIC: typed failure (HTTP status path) before retry.
+                DiagnosticLog.log { "[GenFail] generateText bridged code=${e.failure.code} stage=${e.failure.stage} attempt=$attempt" }
                 if (e.failure.isRetryablePreDelta() && attempt < 1) {
+                    delay(e.failure.retryDelayMs())
                     attempt++
                     continue
                 }
@@ -214,9 +262,12 @@ class GeminiClient(
             } catch (e: Exception) {
                 val failure = failureForTransport(e, requestId, providerId)
                 if (failure.isRetryablePreDelta() && attempt < 1) {
+                    delay(failure.retryDelayMs())
                     attempt++
                     continue
                 }
+                // TEMP DIAGNOSTIC: non-streaming generation (title job) failed.
+                DiagnosticLog.log { "[GenFail] generateText gave up code=${failure.code} attempt=$attempt" }
                 throw BridgedFailure(failure)
             }
         }
@@ -255,6 +306,9 @@ class GeminiClient(
         var attempt = 0
         while (true) {
             try {
+                // Batch 5A: vision also uses the generation model + endpoint,
+                // so it counts against the generation RPD (Google's accounting).
+                usageTracker?.incrementGeneration()
                 val result = postJsonOnce(calls, generateUrl(), key, body, requestId, providerId)
                 val text = parseGenerateText(result.body, requestId).trim()
                 if (text.isEmpty()) {
@@ -330,11 +384,14 @@ class GeminiClient(
             // Deltas stream to the collector as they arrive; a retried
             // attempt only ever happens pre-token, so nothing can duplicate.
             var sentAny = false
+            usageTracker?.incrementGeneration()
             val outcome = collectStream(id, key, body) { delta ->
                 sentAny = true
                 send(GenerationEvent.Delta(id, delta))
             }
             if (outcome is StreamOutcome.Retryable && attempt < 1 && !sentAny) {
+                // Batch 2 (#8): honor the retry-after hint on short 429s.
+                delay(outcome.failure.retryDelayMs())
                 attempt++
                 continue
             }
@@ -342,11 +399,21 @@ class GeminiClient(
                 is StreamOutcome.Completed -> {
                     val result = GenerationResult(id, outcome.text, emptyList(), providerId, outcome.text.length.toLong())
                     val empty = requireNonEmpty(result)
-                    if (empty != null) send(GenerationEvent.Failed(id, empty))
-                    else send(GenerationEvent.Completed(id, result))
+                    if (empty != null) {
+                        DiagnosticLog.log { "[GenFail] streamText empty sentAny=$sentAny" }
+                        send(GenerationEvent.Failed(id, empty))
+                    } else send(GenerationEvent.Completed(id, result))
                 }
-                is StreamOutcome.Failed -> send(GenerationEvent.Failed(id, outcome.failure))
-                is StreamOutcome.Retryable -> send(GenerationEvent.Failed(id, outcome.failure))
+                is StreamOutcome.Failed -> {
+                    // TEMP DIAGNOSTIC: every terminal failure, including the
+                    // previously silent HTTP/SSE BridgedFailure path.
+                    DiagnosticLog.log { "[GenFail] streamText failed code=${outcome.failure.code} sentAny=$sentAny attempt=$attempt" }
+                    send(GenerationEvent.Failed(id, outcome.failure))
+                }
+                is StreamOutcome.Retryable -> {
+                    DiagnosticLog.log { "[GenFail] streamText exhausted code=${outcome.failure.code} sentAny=$sentAny attempt=$attempt" }
+                    send(GenerationEvent.Failed(id, outcome.failure))
+                }
                 is StreamOutcome.Cancelled -> {
                     trySend(GenerationEvent.Cancelled(id))
                     throw CancellationException("cancelled: $id")
@@ -442,6 +509,9 @@ class GeminiClient(
             reader.cancel()
             return StreamOutcome.Cancelled
         } catch (e: BridgedFailure) {
+            // TEMP DIAGNOSTIC: HTTP status / mid-SSE provider error path.
+            // Previously silent — this is why the failure had no log.
+            DiagnosticLog.log { "[GenFail] stream bridged code=${e.failure.code} stage=${e.failure.stage} retryable=${e.failure.isRetryablePreDelta()}" }
             // HTTP errors surface before any delta within an attempt, so a
             // retryable code may still retry once; anything already streamed
             // can never reach here as retryable.
@@ -449,6 +519,9 @@ class GeminiClient(
             return StreamOutcome.Failed(e.failure)
         } catch (e: Exception) {
             val failure = failureForTransport(e, id, providerId)
+            // TEMP DIAGNOSTIC: which failure the stream ended with, and whether
+            // it will be retried or surfaced. Code only, no content.
+            DiagnosticLog.log { "[GenFail] stream outcome=${failure.code} req=$id" }
             // Caller decides retry; disconnects before any token are retryable.
             return StreamOutcome.Retryable(failure)
         } finally {
@@ -473,6 +546,8 @@ class GeminiClient(
         try {
             val apiError = wireJson.decodeFromString<ApiError>(data)
             if (apiError.error != null) {
+                // TEMP DIAGNOSTIC: upstream code/status only (never message/body).
+                DiagnosticLog.log { "[GenFail] sse error code=${apiError.error.code} status=${apiError.error.status}" }
                 throw BridgedFailure(mapApiError(apiError.error, requestId))
             }
         } catch (e: BridgedFailure) {
@@ -486,7 +561,12 @@ class GeminiClient(
             null
         }
         if (parsed != null) {
-            val delta = parsed.candidates.firstOrNull()?.content?.parts
+            val candidate = parsed.candidates.firstOrNull()
+            // TEMP DIAGNOSTIC: non-STOP finish reasons (e.g. SAFETY, MAX_TOKENS).
+            candidate?.finishReason?.takeIf { it != "STOP" }?.let {
+                DiagnosticLog.log { "[GenFail] sse finishReason=$it" }
+            }
+            val delta = candidate?.content?.parts
                 ?.mapNotNull { it.text }?.joinToString("").orEmpty()
             // Empty candidate events (e.g. finish-only) carry no text.
             return delta.ifEmpty { null }
@@ -501,7 +581,7 @@ class GeminiClient(
         404 -> NetworkFailure.MalformedResponse(requestId, providerId = providerId)
         408 -> NetworkFailure.Timeout(requestId, providerId = providerId)
         429 -> NetworkFailure.RateLimited(requestId, providerId = providerId)
-        in 500..599 -> NetworkFailure.Unknown(requestId, providerId = providerId)
+        in 500..599 -> NetworkFailure.Unknown(requestId, providerId = providerId, httpStatus = error.code)
         else -> NetworkFailure.MalformedResponse(requestId, providerId = providerId)
     }
 
@@ -561,6 +641,23 @@ class GeminiClient(
         is NetworkFailure.Unknown -> true
         is NetworkFailure.Offline -> true
         is NetworkFailure.Dns -> true
+        // Batch 2 (#8): short transient 429s retry once; long 429s (daily
+        // limit) surface immediately. retryAfterSecs == null is treated as
+        // a short burst (server omitted the hint).
+        is NetworkFailure.RateLimited -> (retryAfterSecs ?: 0L) <= RATE_LIMIT_MAX_AUTO_RETRY_SECS
         else -> false
+    }
+
+    /**
+     * Batch 2 (#8): wait time before retrying this failure. 0 ms for
+     * non-rate failures (existing behavior preserved). RateLimited waits
+     * for the provider's requested delay (default 2s when the header is
+     * absent) so we never hammer a rate-limited endpoint.
+     */
+    private fun NetworkFailure.retryDelayMs(): Long = when (this) {
+        is NetworkFailure.RateLimited -> (retryAfterSecs ?: 2L) * 1000L
+        is NetworkFailure.Unknown ->
+            if (httpStatus != null && httpStatus in 500..599) TRANSIENT_5XX_RETRY_DELAY_MS else 0L
+        else -> 0L
     }
 }

@@ -126,6 +126,30 @@ fun defaultProviders(): List<WireProvider> = listOf(
         enabled = true,
         configVersion = "v1",
     ),
+    // Batch 5A: Gemma provides a much larger free-tier RPD than Gemini
+    // flash-lite, which makes it a better fit for the background title job.
+    // Same auth + protocol + endpoint family as Gemini — the same AI Studio
+    // key serves both. Non-streaming because we only ever call :generateContent
+    // once and read a short title back. Vision off (titles are text-only).
+    //
+    // Model: gemma-4-26b-a4b-it — the MoE (26B total / 4B active) variant.
+    // 14,400 RPD free tier, ~30 RPM. Faster than gemma-4-31b-it on short
+    // outputs like titles. gemma-3-27b-it is no longer hosted on the Gemini
+    // API (only Gemma 4 models are; confirmed against Google's live docs).
+    WireProvider(
+        providerId = "gemma",
+        displayName = "Gemma",
+        keyGenerationUrl = "https://aistudio.google.com",
+        baseUrl = "https://generativelanguage.googleapis.com",
+        generationModelId = "gemma-4-26b-a4b-it",
+        protocol = "GEMINI_GENERATIVE_LANGUAGE",
+        authScheme = "API_KEY_HEADER",
+        supportsStreaming = false,
+        supportsVision = false,
+        maximumContext = 131_072,
+        enabled = true,
+        configVersion = "v1",
+    ),
 )
 
 fun defaultFlags(): WireFlags = WireFlags(
