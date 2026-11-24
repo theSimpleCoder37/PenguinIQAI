@@ -1,23 +1,25 @@
 [versions]
-agp = "9.4.0"
-coreKtx = "1.10.1"
+agp = "9.4.1"
+coreKtx = "1.19.1"
 junit = "4.13.2"
 junitVersion = "1.1.5"
 espressoCore = "3.5.1"
-lifecycleRuntimeKtx = "2.6.1"
-activityCompose = "1.8.0"
-kotlin = "2.2.10"
-composeBom = "2025.06.01"
+lifecycleRuntimeKtx = "2.11.0"
+activityCompose = "1.13.0"
+kotlin = "2.4.20"
+# Aligned with the AndroidX/Compose versions KSVG's dependency graph requires
+# (ui >= 1.11, material3 1.4.0). Verified: ui 1.11.4 / material3 1.4.0.
+composeBom = "2026.06.01"
 navigationCompose = "2.8.5"
-lifecycleViewmodelCompose = "2.8.7"
+lifecycleViewmodelCompose = "2.11.0"
 datastore = "1.1.1"
-coroutines = "1.9.0"
+coroutines = "1.11.0"
 coil = "3.0.4"
 room = "2.7.0"
 securityCrypto = "1.0.0"
 serialization = "1.9.0"
 lottie = "6.6.0"
-ksp = "2.2.10-2.0.2"
+ksp = "2.3.14"
 vectordrawableAnimated = "1.2.0"
 
 [libraries]
@@ -32,8 +34,8 @@ androidx-compose-ui = { group = "androidx.compose.ui", name = "ui" }
 androidx-compose-ui-graphics = { group = "androidx.compose.ui", name = "ui-graphics" }
 androidx-compose-ui-tooling = { group = "androidx.compose.ui", name = "ui-tooling" }
 androidx-compose-ui-tooling-preview = { group = "androidx.compose.ui", name = "ui-tooling-preview" }
-androidx-compose-ui-test-manifest = { group = "androidx.compose.ui", name = "ui-test-manifest", version = "1.7.8" }
-androidx-compose-ui-test-junit4 = { group = "androidx.compose.ui", name = "ui-test-junit4", version = "1.7.8" }
+androidx-compose-ui-test-manifest = { group = "androidx.compose.ui", name = "ui-test-manifest" }
+androidx-compose-ui-test-junit4 = { group = "androidx.compose.ui", name = "ui-test-junit4" }
 androidx-compose-material3 = { group = "androidx.compose.material3", name = "material3" }
 androidx-compose-material-icons-extended = { group = "androidx.compose.material", name = "material-icons-extended" }
 androidx-navigation-compose = { group = "androidx.navigation", name = "navigation-compose", version.ref = "navigationCompose" }
@@ -62,10 +64,17 @@ markdown-renderer-m3-android = { group = "com.mikepenz", name = "multiplatform-m
 latex-base = { group = "io.github.huarangmeng", name = "latex-base", version = "1.5.5-kt2.1.0" }
 latex-parser = { group = "io.github.huarangmeng", name = "latex-parser", version = "1.5.5-kt2.1.0" }
 latex-renderer = { group = "io.github.huarangmeng", name = "latex-renderer", version = "1.5.5-kt2.1.0" }
+# SVG rendering (M0 toolchain gate): modern AndroidSVG evolution, Kotlin 2.4 metadata,
+# minSdk 26. Pinned exactly — beta line, no dynamic versions.
+ksvg = { group = "hu.oandras.ksvg", name = "ksvg", version = "1.0.0-beta03" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
 google-services = { id = "com.google.gms.google-services", version = "4.4.2" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
+# Puts KGP 2.4.20 on the buildscript classpath for AGP 9's built-in Kotlin
+# (AGP 9.4.1 pins 2.2.10; KSVG requires 2.4 metadata). Applied only in the root
+# build with `apply false` — modules still use built-in Kotlin.
+kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
 kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
 ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }

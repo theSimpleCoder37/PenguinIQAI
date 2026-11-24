@@ -16,7 +16,7 @@ android {
 
     defaultConfig {
         applicationId = "com.penguiniq.ai"
-        minSdk = 24
+        minSdk = 26
         targetSdk = 37
         versionCode = 1
         versionName = "1.0"
@@ -108,10 +108,16 @@ dependencies {
     implementation(libs.latex.base)
     implementation(libs.latex.parser)
     implementation(libs.latex.renderer)
+    // M0: SVG diagram rendering (KSVG). Pinned beta; see .agent-memory decisions.
+    implementation(libs.ksvg)
     // Batch 5A: desugar_jdk_libs provides java.time (and other JDK APIs) on
     // API < 26. Minimal APK footprint (~500KB), standard Android practice.
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
     testImplementation(libs.junit)
+    // Compose UI-test artifacts are versioned by the BOM; the platform must be
+    // present on the androidTest configuration too (implementation platforms do
+    // not extend into androidTest).
+    androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(libs.androidx.junit)

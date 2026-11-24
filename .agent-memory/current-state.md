@@ -11,11 +11,11 @@
 
 | Field | Value |
 |---|---|
-| Development phase | Post-Phase-12 hardening (feature-complete for Class 11; polish + debt phase) |
-| Overall | **Working end-to-end on device**; three tools, RAG, citations, history, config all live |
+| Development phase | **M0 (toolchain) COMPLETE** on `svg-test`; M1–M5 = SVG diagram feature |
+| Overall | main flow working; SVG diagrams not implemented yet |
 | Class support | Class 11 only (Class 12 intentionally gated — `VERIFIED`) |
 | Release readiness | Not ready: release optimization disabled, version gate not enforced, no CI (`VERIFIED`) |
-| Working tree | Clean at `ec484a8`; memory-system files added by the documentation task |
+| Working tree | `svg-test` branch; M0 committed; M1 (pure logic) next |
 
 ---
 
@@ -35,7 +35,8 @@
 
 ## In progress
 
-- **Nothing code-related is half-done.** The tree compiles and tests pass.
+**SVG diagram feature** on branch `svg-test` (target: merge to `test-branch` after M5).
+M0 done; M1 next.
 
 ## Open decisions (owner: user)
 
@@ -52,23 +53,29 @@
 
 ## NEXT ACTION
 
-**Await the user's manual QA of build `ec484a8`** (long answers, fenced code blocks, math
-blocks, and Exercise **Stop** mid-stream). If a defect appears, ask for the recording and verify
-frame-by-frame before changing code.
+**M1 — pure SVG logic (no UI):** create `ui/markdown/SvgBlocks.kt` with `RenderBlock`,
+`extractSvgBlocks(text, streaming)`, and `SvgSanitizer`, plus JVM tests in
+`app/src/test/java/com/penguiniq/ai/SvgBlocksTest.kt`.
 
-If the user prefers code work instead, the recommended next task is decision (1):
+- Why next: it is the foundation for M2/M3 and is fully JVM-testable with zero UI risk.
+- Gate: new tests green + existing 503 still green + `assembleDebug` green.
+- Reference: `docs/project-context.md` §5.8 (streaming renderer), plan §4.2/4.3/4.4.
 
-- **Task:** enforce or remove the app-version gate.
-- **Why next:** it is the only half-wired product safety feature; it also removes the last
-  verified-unused declaration.
-- **Files:** `app/src/main/java/com/penguiniq/ai/net/RemoteConfig.kt` (`isAppSupported`),
-  `net/RemoteConfigManager.kt` (constructor + `RemoteConfigState`),
-  `ui/state/AppViewModel.kt` (~line 133 construction + boot path),
-  `app/src/test/java/com/penguiniq/ai/Phase3RemoteConfigTest.kt`.
-- **Dependencies:** none; no schema change.
-- **Verification:** `./gradlew :app:testDebugUnitTest :app:assembleDebug`, then a device check
-  that a normal build still reaches Home, and that a payload with a high `minAppVersionCode`
-  produces the intended user-facing state (a blocking screen or a toast — the user must choose).
+### M0 evidence (toolchain)
+
+| Check | Result |
+|---|---|
+| Kotlin at build time | `kotlin-gradle-plugin 2.2.10 -> 2.4.20` (`buildEnvironment`) |
+| AGP / KSP | 9.4.1 / 2.3.14 (KSP 2.3.x supports KGP 2.3.20–2.4.x per Kotlin docs) |
+| minSdk | 24 → **26** (KSVG requirement) |
+| Compose alignment | BOM 2025.06.01 → **2026.06.01** (ui 1.11.4, material3 1.4.0) |
+| AndroidX alignment | activity-compose 1.13.0, core-ktx 1.19.1, lifecycle 2.11.0, coroutines 1.11.0 |
+| Build | `:app:assembleDebug` SUCCESS |
+| Tests | **503 / 0 failures / 12 skipped** |
+| Lint | 0 errors, 0 `NewApi`, 44 warnings |
+| 16 KB pages | `.so` LOAD `p_align = 0x4000` (verified with readelf) |
+| Device | installed + launched on TB336FU (PID seen), no FATAL/NoSuchMethod in logcat |
+| Debug APK | 27.6 MB (KSVG native ~1.5 MB across 4 ABIs + Guava) |
 
 ---
 

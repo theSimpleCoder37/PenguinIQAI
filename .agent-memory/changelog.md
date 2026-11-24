@@ -114,3 +114,22 @@ smoke-tested on device `TB336FU`.
 ## 2026-09-13 — Initial commit
 
 - Android app skeleton: Gradle/Compose setup, theme, placeholder screens.
+
+---
+
+## 2026-11-24 — M0: SVG toolchain gate on `svg-test` (branch only)
+
+Toolchain migration required by KSVG (`hu.oandras.ksvg:ksvg:1.0.0-beta03`, Kotlin 2.4 metadata):
+
+- AGP 9.4.0 → **9.4.1**; KGP **2.2.10 → 2.4.20** (via `kotlin-android` alias `apply false` on the
+  buildscript classpath — AGP 9.4.x pins KGP 2.2.10); KSP **2.2.10-2.0.2 → 2.3.14** (standalone
+  KSP2 line, supports KGP 2.3.20–2.4.x).
+- `minSdk 24 → 26` (KSVG hard requirement).
+- AndroidX/Compose alignment forced by KSVG's graph: Compose BOM **2025.06.01 → 2026.06.01**
+  (ui 1.11.4, material3 1.4.0), activity-compose **1.13.0**, core-ktx **1.19.1**,
+  lifecycle **2.11.0**, coroutines **1.11.0**.
+- Added `ksvg` dependency only (no feature code yet).
+
+**Verification:** `:app:assembleDebug` green; **503 tests, 0 failures, 12 skipped**; lint 0 errors
+and 0 `NewApi`; KSVG native lib LOAD segments are 16 KB aligned (`p_align = 0x4000`);
+installed and launched on TB336FU with no FATAL/NoSuchMethod in logcat; debug APK 27.6 MB.
