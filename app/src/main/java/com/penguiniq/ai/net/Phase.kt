@@ -25,13 +25,14 @@ enum class PhaseKey {
     /** Retrieval: embed + rerank + cite. The long phase (~1-3s typical). */
     SEARCHING_TEXTBOOK,
 
-    /** Buddy anchor-assist. Only fires on weak follow-up queries. */
+    /** Buddy anchor-assist. Declared for completeness — NOT emitted today. */
     RECALLING,
 
     /** Pre-token generation window (TTFT). */
     DRAFTING,
 
-    /** Post-stream finalization: citation mapping, persistence. */
+    /** Post-stream finalization: citation mapping, persistence.
+     *  Declared for completeness — NOT emitted today. */
     FINALIZING,
 }
 

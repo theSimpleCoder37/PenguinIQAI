@@ -39,9 +39,7 @@ import com.penguiniq.ai.ui.theme.BlockButtonHeight
 import com.penguiniq.ai.ui.theme.DdButtonHeight
 import com.penguiniq.ai.ui.theme.HistoryRowMinHeight
 import com.penguiniq.ai.ui.theme.PenguinIQTheme
-import com.penguiniq.ai.ui.theme.R_FULL
 import com.penguiniq.ai.ui.theme.R_MD
-import com.penguiniq.ai.ui.theme.R_SM
 import com.penguiniq.ai.ui.theme.SegmentedMinHeight
 import com.penguiniq.ai.ui.theme.ThemePref
 import com.penguiniq.ai.ui.theme.IconSizeSm

@@ -2,6 +2,8 @@ package com.penguiniq.ai
 
 import com.penguiniq.ai.ui.markdown.STREAM_CARET
 import com.penguiniq.ai.ui.markdown.hideUnmatchedEmphasis
+import com.penguiniq.ai.ui.markdown.orderedListMarker
+import com.penguiniq.ai.ui.markdown.settledRenderBlocks
 import com.penguiniq.ai.ui.markdown.splitForStreaming
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -42,6 +44,38 @@ class StreamingRenderPolishTest {
     }
 
     @Test
+    fun dangling_markers_are_all_removed_not_just_one() {
+        // Device frame showed a literal `**Chapter` while the stream was cut
+        // mid-heading. Every unmatched marker must go, and the loop must stop
+        // at a balanced document.
+        assertEquals("Chapter one", hideUnmatchedEmphasis("**Chapter one"))
+        assertEquals("a **b** c bold", hideUnmatchedEmphasis("**a **b** c bold"))
+        assertEquals("**a** **b**", hideUnmatchedEmphasis("**a** **b**"))
+    }
+
+    @Test
+    fun underscores_and_single_asterisks_are_never_touched() {
+        // Source IDs (CLS11_PHY_CH03_...) and bullet asterisks must survive.
+        assertEquals("CLS11_PHY_CH03_UNIT_02", hideUnmatchedEmphasis("CLS11_PHY_CH03_UNIT_02"))
+        assertEquals("* bullet", hideUnmatchedEmphasis("* bullet"))
+    }
+
+    @Test
+    fun ordered_markers_survive_a_segment_split() {
+        // A long question set is split at blank lines, so the second half is
+        // rendered as its own document. Numbering must continue, not restart.
+        assertEquals("12. ", orderedListMarker("12.", index = 0, listNumber = 1))
+        assertEquals("13. ", orderedListMarker("13.", index = 1, listNumber = 1))
+        // Auto-numbered list (every marker is "1."): library rule.
+        assertEquals("1. ", orderedListMarker("1.", index = 0, listNumber = 1))
+        assertEquals("2. ", orderedListMarker("1.", index = 1, listNumber = 1))
+        // Section that legitimately starts at 1 -> library rule agrees.
+        assertEquals("1. ", orderedListMarker("1.", index = 0, listNumber = 1))
+        // Unknown marker -> library rule, never a blank marker.
+        assertEquals("5. ", orderedListMarker(null, index = 4, listNumber = 1))
+    }
+
+    @Test
     fun caret_survives_the_bold_fix() {
         assertEquals(
             "Question$STREAM_CARET",
@@ -56,5 +90,40 @@ class StreamingRenderPolishTest {
         val (settled, active) = splitForStreaming("**Question:$STREAM_CARET")
         assertTrue(settled.isEmpty())
         assertTrue(active.endsWith(STREAM_CARET))
+    }
+
+    @Test
+    fun settled_blocks_keep_a_fenced_code_block_with_blank_lines_intact() {
+        val text = """
+            Intro paragraph.
+
+            ```kotlin
+            fun a() {}
+
+            fun b() {}
+            ```
+
+            Closing paragraph.
+        """.trimIndent()
+        val blocks = settledRenderBlocks(text)
+        // One block per markdown block, and the fence must survive whole.
+        assertEquals(3, blocks.size)
+        assertTrue(blocks[1].startsWith("```kotlin"))
+        assertTrue(blocks[1].endsWith("```"))
+        assertTrue(blocks[1].contains("fun a() {}"))
+        assertTrue(blocks[1].contains("fun b() {}"))
+    }
+
+    @Test
+    fun settled_blocks_split_plain_paragraphs_and_strip_the_caret() {
+        val blocks = settledRenderBlocks("One.\n\nTwo.$STREAM_CARET")
+        assertEquals(listOf("One.", "Two."), blocks)
+        assertEquals(emptyList<String>(), settledRenderBlocks(""))
+    }
+
+    @Test
+    fun settled_blocks_never_return_blank_entries() {
+        val blocks = settledRenderBlocks("\n\n  \n\nAlpha\n\n   \n\nBeta")
+        assertEquals(listOf("Alpha", "Beta"), blocks)
     }
 }

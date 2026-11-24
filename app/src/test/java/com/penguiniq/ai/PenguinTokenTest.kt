@@ -23,10 +23,8 @@ import com.penguiniq.ai.ui.theme.GlacierDeep
 import com.penguiniq.ai.ui.theme.GlacierIce
 import com.penguiniq.ai.ui.theme.IceFloe
 import com.penguiniq.ai.ui.theme.IceMist
-import com.penguiniq.ai.ui.theme.ManropeFamily
 import com.penguiniq.ai.ui.theme.MistGrey
 import com.penguiniq.ai.ui.theme.PenguinBack
-import com.penguiniq.ai.ui.theme.PenguinIQTheme
 import com.penguiniq.ai.ui.theme.PenguinShapes
 import com.penguiniq.ai.ui.theme.PolarNight
 import com.penguiniq.ai.ui.theme.R_FULL
@@ -50,7 +48,6 @@ import com.penguiniq.ai.ui.theme.ThemePref
 import com.penguiniq.ai.ui.theme.Typography
 import com.penguiniq.ai.ui.theme.BodyLargeMedium
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /*

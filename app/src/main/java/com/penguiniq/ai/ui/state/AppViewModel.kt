@@ -31,7 +31,6 @@ import com.penguiniq.ai.net.SupabaseClient
 import com.penguiniq.ai.net.appVersionCodeOf
 import com.penguiniq.ai.net.classNumberOf
 import com.penguiniq.ai.net.friendlyMessage
-import com.penguiniq.ai.net.geminiKeyProvider
 import com.penguiniq.ai.net.isValidApiKeyFormat
 import com.penguiniq.ai.net.keyForRequest
 import com.penguiniq.ai.net.migrateLegacyKey
@@ -123,9 +122,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      * Phase 3: typed Remote Config (prompts, catalog, flags). Ready
      * synchronously at boot from bundled exact defaults or the cached
      * snapshot — first render never waits for it. A background refresh runs
-     * after boot; until the Firebase phase lands there is no remote
-     * transport, so refresh resolves to bundled/cached. Not exposed to
-     * screens yet (no UI change); consumed by later network phases.
+     * after boot through the Firebase transport (`FirebaseRemoteFetcher`,
+     * wired in init) and keeps the last known-good payload when offline.
+     * Not exposed to screens yet (no UI change); consumed by the network
+     * layer.
      */
     val remoteConfig: RemoteConfigManager = RemoteConfigManager(
         disk = FileConfigDisk(app),
@@ -636,6 +636,62 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      */
     private val PATCH_MIN_INTERVAL_MS: Long = 33L
 
+    /**
+     * Queues one phase label for display (never suspends, never blocks the
+     * delta collector). The pump applies [PhaseQueue]'s ordering + dwell.
+     */
+    private fun postPhase(context: com.penguiniq.ai.net.PhaseContext) {
+        phaseInbox.trySend(context)
+        if (phasePump?.isActive == true) return
+        phasePump = viewModelScope.launch {
+            while (isActive) {
+                // Wake at the dwell boundary (bounded so a cleared queue
+                // never spins). 100 ms idle ceiling costs nothing.
+                val now = System.currentTimeMillis()
+                val wait = phaseQueue.dueDelayMs(now).let { if (it <= 0L) 100L else it.coerceAtMost(100L) }
+                val incoming = kotlinx.coroutines.withTimeoutOrNull(wait) { phaseInbox.receive() }
+                if (incoming != null) phaseQueue.enqueue(incoming, System.currentTimeMillis())
+                // Invariant: a phase label may only exist while a generation
+                // is live. Terminal / cancel / tool-switch paths clear
+                // streaming without touching this pump, so this gate is what
+                // guarantees no queued label can surface after content.
+                if (!_uiState.value.streaming) {
+                    phaseQueue.clear()
+                    // Park the pump: no live generation left, so nothing may
+                    // publish. The next postPhase() restarts it.
+                    break
+                }
+                phaseQueue.publishDue(System.currentTimeMillis())?.let { due ->
+                    _uiState.update { st -> if (st.activePhase == due) st else st.copy(activePhase = due) }
+                }
+            }
+        }
+    }
+
+    /**
+     * Total phase teardown: first token, terminal event, cancel, tool
+     * switch. Clears the queue first so a queued label can never appear
+     * after real content is on screen, then drops the visible label.
+     */
+    private fun endPhaseDisplay() {
+        phaseQueue.clear()
+        _uiState.update { st -> if (st.activePhase == null) st else st.copy(activePhase = null) }
+    }
+
+    // ---- Phase label presenter (Batch 5A B2, reworked) --------------------
+    // Phase events arrive in order from the facade, but phases that are
+    // emitted back-to-back (Exercise: UNDERSTANDING then
+    // SEARCHING_TEXTBOOK with no suspension between) land in the same
+    // Compose frame and coalesce, so only the last one is ever rasterised.
+    // A dedicated pump drains them through PhaseQueue with a minimum dwell.
+    // The pump never sits in the delta path: posting is non-blocking, so
+    // stream latency is untouched.
+    private val phaseInbox = kotlinx.coroutines.channels.Channel<com.penguiniq.ai.net.PhaseContext>(
+        kotlinx.coroutines.channels.Channel.UNLIMITED,
+    )
+    private val phaseQueue = PhaseQueue()
+    private var phasePump: Job? = null
+
     /** Phase 7 Test Connection: single flight + 3 s cooldown; a failure never deletes the key. */
     private var connectionTestJob: Job? = null
     private val connectionTestGate = com.penguiniq.ai.net.ConnectionTestGate()
@@ -742,7 +798,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
 
         // Phase 11R: delta coalescing — internal `full` accumulates every
-        // token, but UI patches emit at most every 100 ms (10 Hz,
+        // token, but UI patches emit at most every 33 ms (~30 Hz,
         // latest-wins). Every emitted patch carries ALL text so far, so
         // nothing is ever lost; the final patch is immediate + unconditional.
         var lastEmitMs = 0L
@@ -870,11 +926,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                         sawDelta = true
                         full += event.delta
                         // B2: first real token ends the phase display. Cleared
-                        // unconditionally (cheap no-op once null) so a late Phase
-                        // can never resurrect the status mid-stream.
-                        _uiState.update { st ->
-                            if (st.activePhase == null) st else st.copy(activePhase = null)
-                        }
+                        // unconditionally (queue first, so nothing queued can
+                        // surface after content is visible).
+                        endPhaseDisplay()
                         patch(full + "▎", caret = true)
                     }
                     is GenerationEvent.Completed -> {
@@ -883,16 +937,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                         // Batch 4B (#17): capture the retrieved-unit citations.
                         lastCitations = event.result.citations.takeIf { it.isNotEmpty() }
                         // B2: terminal — no phase may survive into the settled reply.
-                        _uiState.update { st ->
-                            if (st.activePhase == null) st else st.copy(activePhase = null)
-                        }
+                        endPhaseDisplay()
                     }
                     is GenerationEvent.Failed -> {
                         failed = event.failure
                         // B2: clear before markError stamps the failure bubble.
-                        _uiState.update { st ->
-                            if (st.activePhase == null) st else st.copy(activePhase = null)
-                        }
+                        endPhaseDisplay()
                     }
                     is GenerationEvent.Cancelled ->
                         throw CancellationException("cancelled: ${event.requestId}")
@@ -902,7 +952,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     // into a newly started request.
                     is GenerationEvent.Phase -> {
                         if (!sawDelta && event.requestId == snapshot.requestId) {
-                            _uiState.update { it.copy(activePhase = event.context) }
+                            postPhase(event.context)
                         }
                     }
                 }
@@ -982,13 +1032,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             _uiState.update { it.copy(draft = rawText, attached = image) }
             markError(tool, friendlyMessage(NetworkFailure.Unknown(null)) ?: "Something went wrong. Please try again.")
         }
-    }
-
-    /** True for failures born in the image branch (vision gate/analysis). */
-    private fun isImageBranchFailure(f: NetworkFailure): Boolean = when (f) {
-        is NetworkFailure.UnsupportedImage -> true
-        is NetworkFailure.UnsupportedProviderCapability -> f.capability == com.penguiniq.ai.net.VISION_CAPABILITY
-        else -> false
     }
 
     /**
@@ -1159,28 +1202,30 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 )
                 var failed: NetworkFailure? = null
                 var sawDelta = false
+                // Authoritative streamed text. UI patches are throttled copies.
+                val exerciseFull = StringBuilder()
                 realFacade.streamExercise(snapshot).collect { event ->
                     when (event) {
                         is GenerationEvent.Started -> Unit
                         is GenerationEvent.Delta -> {
                             sawDelta = true
-                            // B2: first token ends the exercise phase display.
-                            _uiState.update { st ->
-                                if (st.activePhase == null) st else st.copy(activePhase = null)
-                            }
-                            val delta = event.delta
-                            // Phase 11R: coalesce exercise patches like chat
-                            // (10 Hz latest-wins; accumulation never drops text).
-                            // NOTE: RealFacade currently emits Completed
-                            // one-shot (ExerciseMaker.generate is non-streaming),
-                            // so this branch is future-proofing; the UI below
-                            // renders partial text live whenever it exists.
+                            // B2: first token ends the exercise phase display
+                            // (queue cleared first — see endPhaseDisplay).
+                            endPhaseDisplay()
+                            // Phase 34: accumulate EVERY delta, patch at most
+                            // every 33 ms. The previous version returned early
+                            // before appending, so any delta that arrived inside
+                            // the throttle window was dropped for good — a
+                            // stopped/interrupted exercise kept the gap, and the
+                            // live text disagreed with the final payload.
+                            exerciseFull.append(event.delta)
                             val now = System.currentTimeMillis()
                             if (now - lastExercisePatchMs < PATCH_MIN_INTERVAL_MS) return@collect
                             lastExercisePatchMs = now
+                            val snapshotText = exerciseFull.toString()
                             _uiState.update {
                                 val list = (it.sessions[Tool.EXERCISE] ?: emptyList()).map { sess ->
-                                    if (sess.id == session.id) sess.copy(exercise = (sess.exercise + delta)) else sess
+                                    if (sess.id == session.id) sess.copy(exercise = snapshotText) else sess
                                 }
                                 it.copy(sessions = it.sessions + (Tool.EXERCISE to list))
                             }
@@ -1189,7 +1234,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                             _uiState.update {
                                 val list = (it.sessions[Tool.EXERCISE] ?: emptyList()).map { sess ->
                                     if (sess.id == session.id) sess.copy(
-                                        exercise = event.result.text,
+                                        exercise = event.result.text.ifEmpty { exerciseFull.toString() },
                                         exerciseStatus = MessageStatus.COMPLETE,
                                     ) else sess
                                 }
@@ -1203,9 +1248,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                         is GenerationEvent.Failed -> {
                             failed = event.failure
                             // B2: clear before the inline error renders.
-                            _uiState.update { st ->
-                                if (st.activePhase == null) st else st.copy(activePhase = null)
-                            }
+                            endPhaseDisplay()
                         }
                         is GenerationEvent.Cancelled ->
                             throw CancellationException("cancelled: ${event.requestId}")
@@ -1213,7 +1256,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                         // Same requestId guard as the chat path.
                         is GenerationEvent.Phase -> {
                             if (!sawDelta && event.requestId == snapshot.requestId) {
-                                _uiState.update { it.copy(activePhase = event.context) }
+                                postPhase(event.context)
                             }
                         }
                     }

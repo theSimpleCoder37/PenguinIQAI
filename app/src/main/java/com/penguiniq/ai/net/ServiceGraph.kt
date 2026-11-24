@@ -22,7 +22,8 @@ import com.penguiniq.ai.data.MockAiService
 object AiServiceGraph {
     /**
      * @param real the network-backed facade, or null when no provider is
-     * wired yet (current state until Phase 5).
+     * wired. The production ViewModel injects a real facade directly, so this
+     * parameter exists for tests and future debug entry points.
      * @param enableMock explicit opt-in for the fake. Must be false in the
      * production path; a real failure never falls back to it.
      */

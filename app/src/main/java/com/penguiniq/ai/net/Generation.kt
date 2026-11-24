@@ -4,23 +4,11 @@ package com.penguiniq.ai.net
  * Phase 1 — Generation contracts (provider-neutral, UI-free).
  *
  * Streaming semantics preserved from the AiService seam: Answer/Buddy emit
- * incremental non-cumulative deltas; Exercise emits one complete result.
+ * incremental non-cumulative deltas; Exercise also streams deltas (Phase 21)
+ * and terminates with one complete result.
  * Prompt TEXT never lives here — only a prompt ID referencing the immutable
  * bundled prompt files.
  */
-
-/** Generation input assembled from a request snapshot plus retrieved context. */
-data class GenerationRequest(
-    val snapshot: RequestSnapshot,
-    /** Ranked context units (may be empty for Exercise Maker: SQL, no search). */
-    val contextUnits: List<RetrievedUnit>,
-    /** Immutable prompt reference, e.g. "answer-maker". Never the prompt text. */
-    val promptId: String,
-    /** Recent conversation turns for Buddy continuity (empty for Answer/Exercise). */
-    val conversation: List<ConversationMessage> = emptyList(),
-    /** Optional image analysis backing a multimodal turn. */
-    val image: ImageAnalysisResult? = null,
-)
 
 /**
  * Stream lifecycle. Terminal states (Completed / Failed / Cancelled) are

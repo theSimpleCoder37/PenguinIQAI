@@ -23,12 +23,10 @@ import androidx.compose.ui.unit.dp
 import com.penguiniq.ai.data.Tool
 import com.penguiniq.ai.data.toolLabel
 import com.penguiniq.ai.ui.theme.PenguinIQTheme
-import com.penguiniq.ai.ui.theme.S1
 import com.penguiniq.ai.ui.theme.S2
 import com.penguiniq.ai.ui.theme.S3
 import com.penguiniq.ai.ui.theme.E1
 import com.penguiniq.ai.ui.theme.R_LG
-import com.penguiniq.ai.ui.theme.R_MD
 import com.penguiniq.ai.ui.theme.IconSize
 
 /*

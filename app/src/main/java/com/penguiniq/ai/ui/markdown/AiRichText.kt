@@ -1,14 +1,12 @@
 package com.penguiniq.ai.ui.markdown
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -21,7 +19,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.TextUnit
@@ -56,11 +53,11 @@ import org.intellij.markdown.flavours.gfm.GFMElementTypes
  *
  * - Settled-prefix / active-tail segmentation (StreamRender.kt): settled
  *   segments parse ONCE (keyed, frozen); only the active tail reparses per
- *   coalesced patch (<=10 Hz from the ViewModel). Whole-document reparse
+ *   coalesced patch (~30 Hz from the ViewModel). Whole-document reparse
  *   during streaming is gone by construction.
  * - Measurement-driven routing: each math node is measured with the SAME
  *   LatexConfig used for rendering; fits -> InlineTextContent, too
- *   wide/tall -> promoted to a full-width LatexAutoWrap line directly under
+ *   wide/tall -> promoted to a full-width display line directly under
  *   its paragraph (render time only; the source string is never rewritten),
  *   unmeasurable -> styled raw literal. Blank/clipped/overlapped output is
  *   impossible by construction: every branch has a visible fallback.
@@ -92,9 +89,9 @@ fun AiRichText(
     streaming: Boolean = false,
     selectable: Boolean = false,
 ) {
-    // Render debounce (Phase 31): sample the LATEST text every 60 ms while
+    // Render debounce (Phase 31): sample the LATEST text every 45 ms while
     // streaming. The previous implementation keyed the effect on `text`, so
-    // every delta cancelled and restarted the 60 ms delay — at Gemini's
+    // every delta cancelled and restarted the delay — at Gemini's
     // delta rate the body never repainted until the stream ended (verified
     // on device: 1.68 s frozen then a one-frame jump). Keying only on
     // `streaming` and reading the latest value via rememberUpdatedState
@@ -107,7 +104,7 @@ fun AiRichText(
             return@LaunchedEffect
         }
         while (true) {
-            delay(60L)
+            delay(45L)
             renderText = latestText
         }
     }
@@ -138,19 +135,20 @@ fun AiRichText(
                 // a half-written leading/trailing `**` so the tail never
                 // flashes literal asterisks.
                 val (s, a) = splitForStreaming(renderText)
-                Pair(s.map(::normalizeMathDelimiters), hideUnmatchedEmphasis(a))
+                // Settled segments get the same dangling-marker repair: a
+                // model can emit `**Heading` and a blank line before the
+                // closing marker, which would otherwise freeze a literal
+                // `**` into a frozen segment for the rest of the stream.
+                Pair(
+                    s.map { hideUnmatchedEmphasis(normalizeMathDelimiters(it)) },
+                    hideUnmatchedEmphasis(a),
+                )
             } else {
-                val (s, a) = splitForStreaming(stripCaretForCopy(renderText))
-                // Settle: the tail becomes settled segments (one final parse
-                // each); the message is never reparsed again.
-                val whole = s + a
-                val blocks = if (whole.isEmpty()) {
-                    emptyList()
-                } else {
-                    whole.joinToString("\n\n").split(Regex("\n\\s*\n"))
-                        .map { it.trim() }.filter { it.isNotEmpty() }
-                }
-                Pair(blocks.map(::normalizeMathDelimiters), "")
+                // Settle: segmenter output IS the block list. Never re-split on
+                // a blank-line regex here — that would undo the fence
+                // protection above and break a code block containing a blank
+                // line into two half-fences.
+                Pair(settledRenderBlocks(renderText).map(::normalizeMathDelimiters), "")
             }
         }
         val settled: List<String> = split.first
@@ -159,14 +157,16 @@ fun AiRichText(
         val content: @Composable () -> Unit = {
             Column(Modifier.fillMaxWidth()) {
                 settled.forEachIndexed { i, seg ->
-                    // Stable while the prefix is stable: no recompute when
-                    // `active` changes. Fade runs once for newly-settled
-                    // segments during streaming; history renders instantly.
-                    key("settled-$i-${seg.hashCode()}") {
+                    // Stable index key: the segment's identity is its ordinal,
+                    // not its content. Keying on seg.hashCode() remounted the
+                    // whole subtree every time the tail re-split, which
+                    // re-measured, re-laid-out and (with the old alpha fade)
+                    // left the answer invisible for a frame. Device recording
+                    // showed exactly that: one frame with only the copy icon.
+                    key("settled-$i") {
                         SegmentBlock(
                             segment = seg,
                             streaming = false,
-                            animateSettle = streaming,
                             measurer = measurer,
                             availableWidthPx = availableWidthPx,
                             lineHeightPx = lineHeightPx,
@@ -178,7 +178,6 @@ fun AiRichText(
                         SegmentBlock(
                             segment = active,
                             streaming = true,
-                            animateSettle = false,
                             measurer = measurer,
                             availableWidthPx = availableWidthPx,
                             lineHeightPx = lineHeightPx,
@@ -199,21 +198,15 @@ fun AiRichText(
 private fun SegmentBlock(
     segment: String,
     streaming: Boolean,
-    animateSettle: Boolean,
     measurer: LatexMeasurerState,
     availableWidthPx: Float,
     lineHeightPx: Float,
     modifier: Modifier = Modifier,
 ) {
-    var entered by remember(segment) { mutableStateOf(!animateSettle) }
-    val alpha by animateFloatAsState(
-        targetValue = if (entered) 1f else 0f,
-        animationSpec = tween(durationMillis = 220),
-        label = "settle-fade",
-    )
-    if (animateSettle) {
-        LaunchedEffect(segment) { entered = true }
-    }
+    // No alpha animation here, deliberately. A per-segment fade-in during
+    // streaming meant adjacent segments were briefly semi-transparent while a
+    // re-split swapped their content — read as ghost text / jumbled lines.
+    // Content must appear at full opacity the moment it is laid out.
     // Retained across tail updates: no loading flicker while streaming.
     val state = rememberMarkdownState(segment, retainState = true)
     val ambientAnnotator = LocalMarkdownAnnotator.current
@@ -298,32 +291,45 @@ private fun SegmentBlock(
             },
         ).also { componentsRef = it }
     }
-    Markdown(
-        state,
-        colors = markdownColor(
-            text = MaterialTheme.colorScheme.onSurface,
-            codeBackground = MaterialTheme.colorScheme.surfaceVariant,
-            dividerColor = MaterialTheme.colorScheme.outlineVariant,
-        ),
-        typography = markdownTypography(
-            text = MaterialTheme.typography.bodyLarge,
-            h1 = MaterialTheme.typography.titleLarge,
-            h2 = MaterialTheme.typography.titleMedium,
-            h3 = MaterialTheme.typography.titleSmall,
-            paragraph = MaterialTheme.typography.bodyLarge,
-            ordered = MaterialTheme.typography.bodyLarge,
-            bullet = MaterialTheme.typography.bodyLarge,
-            list = MaterialTheme.typography.bodyLarge,
-            quote = MaterialTheme.typography.bodyLarge,
-            code = MaterialTheme.typography.bodyLarge,
-            table = MaterialTheme.typography.bodyLarge,
-        ),
-        components = components,
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(bottom = 4.dp)
-            .graphicsLayer { this.alpha = alpha },
-    )
+    // Ordered-list numbering comes from the SOURCE item marker, not from
+    // (start + index). Streaming splits a long question set into segments at
+    // blank lines, so one loose list can be rendered as several documents;
+    // the library's `listNumber + index` would then restart at 1 for the
+    // second half. Reading the marker the model actually printed keeps the
+    // numbering stable across splits. Falls back to the library rule when a
+    // list is auto-numbered (marker "1." repeated) — see orderedMarker().
+    androidx.compose.runtime.CompositionLocalProvider(
+        com.mikepenz.markdown.compose.LocalOrderedListHandler provides
+            com.mikepenz.markdown.model.BulletHandler { _, bullet, index, listNumber, _ ->
+                orderedListMarker(bullet, index, listNumber)
+            },
+    ) {
+        Markdown(
+            state,
+            colors = markdownColor(
+                text = MaterialTheme.colorScheme.onSurface,
+                codeBackground = MaterialTheme.colorScheme.surfaceVariant,
+                dividerColor = MaterialTheme.colorScheme.outlineVariant,
+            ),
+            typography = markdownTypography(
+                text = MaterialTheme.typography.bodyLarge,
+                h1 = MaterialTheme.typography.titleLarge,
+                h2 = MaterialTheme.typography.titleMedium,
+                h3 = MaterialTheme.typography.titleSmall,
+                paragraph = MaterialTheme.typography.bodyLarge,
+                ordered = MaterialTheme.typography.bodyLarge,
+                bullet = MaterialTheme.typography.bodyLarge,
+                list = MaterialTheme.typography.bodyLarge,
+                quote = MaterialTheme.typography.bodyLarge,
+                code = MaterialTheme.typography.bodyLarge,
+                table = MaterialTheme.typography.bodyLarge,
+            ),
+            components = components,
+            modifier = modifier
+                .fillMaxWidth()
+                .padding(bottom = 4.dp),
+        )
+    }
 }
 
 /**
@@ -510,7 +516,7 @@ private fun MathInlineRun(
                 }
                 // Phase 5c: when measurement fails, PROMOTE to the display
                 // renderer instead of falling straight to RAW. The display
-                // path (LatexAutoWrap) handles `\displaystyle \lim` and
+                // path (measured `Latex`) handles `\displaystyle \lim` and
                 // similar constructs that the inline measurer rejects; if
                 // the display path also fails, PromotedMathLine falls back
                 // to visible raw text — never blank.
@@ -543,16 +549,29 @@ private fun MathInlineRun(
                 if (isMathNode(child)) {
                     val raw = fullText.substring(child.startOffset, child.endOffset)
                     val latex = cleanMathLatex(raw)
-                    val job = jobs.getOrNull(cursor++)
-                    if (latex != null && job != null && job.latex == latex &&
-                        job.placement == MathPlacement.INLINE
-                    ) {
-                        appendInlineContent("math${cursor - 1}", raw)
-                    } else if (job != null && job.placement == MathPlacement.PROMOTE) {
-                        // Consumed: typeset below the paragraph (never blank,
-                        // never duplicated — the display line always renders).
-                    } else {
+                    if (latex == null) {
+                        // Not in `jobs` at all: collectInlineLatex skips
+                        // uncleanable nodes (currency-shaped `$5 and $10`,
+                        // blank spans). Advancing the cursor here would make
+                        // every LATER formula read its predecessor's job —
+                        // wrong placement, duplicated or missing inline
+                        // content. Append raw and never touch the cursor.
                         append(raw)
+                    } else {
+                        val jobIndex = cursor
+                        cursor++
+                        val job = jobs.getOrNull(jobIndex)
+                        if (job != null && job.latex == latex &&
+                            job.placement == MathPlacement.INLINE
+                        ) {
+                            appendInlineContent("math$jobIndex", raw)
+                        } else if (job != null && job.placement == MathPlacement.PROMOTE) {
+                            // Consumed: typeset below the paragraph (never
+                            // blank, never duplicated — the display line
+                            // always renders).
+                        } else {
+                            append(raw)
+                        }
                     }
                     true
                 } else {
@@ -610,7 +629,10 @@ private fun MathInlineRun(
     }
 }
 
-/** Promoted inline math: own LatexAutoWrap line (wraps long chains). */
+/**
+ * Promoted inline math: own full-width display line. Wide formulas are
+ * horizontally scrollable (the base Latex renderer never wraps text).
+ */
 @Composable
 private fun PromotedMathLine(latex: String, measurer: LatexMeasurerState) {
     val theme = LatexTheme.material3()
@@ -639,9 +661,9 @@ private fun PromotedMathLine(latex: String, measurer: LatexMeasurerState) {
         rawFallback()
         return
     }
-    // Phase 5e — never blank. LatexAutoWrap can produce zero-height output
-    // for formulas it parses but cannot measure (verified on device with
-    // `\lim` in `$$` blocks). Measurement gate + retries mirror
+    // Phase 5e — never blank. The display renderer can produce zero-height
+    // output for formulas it parses but cannot measure (verified on device
+    // with `\lim` in `$$` blocks). Measurement gate + retries mirror
     // DisplayMathBlock; any failure falls back to visible raw source.
     var tick by remember(latex) { mutableIntStateOf(0) }
     val measurable = remember(latex, tick) {
@@ -743,9 +765,10 @@ private fun DisplayMathBlock(
     }
     // Pre-measure with the SAME config as render: null/zero-area/throw ->
     // styled raw fallback (never an allocated-but-blank block). Phase 3:
-    // display measurement is width-independent (LatexAutoWrap owns wrapping),
-    // so width is deliberately not part of the key. Terminal outcomes are
-    // cached; a settled display block never re-measures on recomposition.
+    // display measurement is width-independent (the display line scrolls
+    // horizontally rather than wrapping), so width is deliberately not part
+    // of the key. Terminal outcomes are cached; a settled display block never
+    // re-measures on recomposition.
     val fontScale = LocalDensity.current.fontScale
     val retriesExhausted = tick >= MAX_MATH_RETRY
     val measureState = remember(rawSpan, tick, fontScale, retriesExhausted) {
@@ -772,10 +795,10 @@ private fun DisplayMathBlock(
         return
     }
     key(tick) {
-        // LatexAutoWrap can parse a formula yet draw zero ink (known library
-        // behavior: measured space, nothing visible). Use the base Latex
-        // renderer, which always draws, and give wide formulas horizontal
-        // scroll instead of silent clipping.
+        // The display renderer can parse a formula yet draw zero ink (known
+        // library behavior: measured space, nothing visible). Use the base
+        // Latex renderer, which always draws, and give wide formulas
+        // horizontal scroll instead of silent clipping.
         Box(
             modifier = Modifier
                 .fillMaxWidth()

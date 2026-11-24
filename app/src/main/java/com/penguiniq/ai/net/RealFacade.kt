@@ -589,25 +589,22 @@ class RealStreamingFacade(
             // B2: setup window, then deterministic chapter-source selection.
             emit(phaseEvent(id, Tool.EXERCISE, PhaseKey.UNDERSTANDING, chapterNo = chapterNum))
             emit(phaseEvent(id, Tool.EXERCISE, PhaseKey.SEARCHING_TEXTBOOK, chapterNo = chapterNum))
+            // B2: DRAFTING is the real pre-token (TTFT) window: chapter-unit
+            // selection finishes inside streamExercise() and the model then
+            // thinks before the first delta. Emitting it lazily on the first
+            // delta (the previous behaviour) meant the label and the token
+            // arrived in the same frame, so "Structuring your questions…"
+            // was never actually readable.
+            emit(phaseEvent(id, Tool.EXERCISE, PhaseKey.DRAFTING, chapterNo = chapterNum))
             val maker = ExerciseMaker(retrieval, gemini, prompts())
             try {
                 // Phase 21: forward streaming deltas to the UI so the
                 // exercise text grows in place instead of appearing all
                 // at once after a "Generating..." wait.
                 var sawTerminal = false
-                // B2: ExerciseStreamEvent has no Started, so DRAFTING is emitted
-                // lazily on the first Delta (selection is finished by then).
-                var draftingSent = false
                 maker.streamExercise(snapshot.subject, chapterNum, classNumber = 11, requestId = id).collect { event ->
                     when (event) {
-                        // Phase 21b: ExerciseStreamEvent is declared top-level
-                        // in ToolsEngine.kt (same package), so no `ExerciseMaker.`
-                        // prefix is needed. Compiler error fix.
                         is ExerciseStreamEvent.Delta -> {
-                            if (!draftingSent) {
-                                draftingSent = true
-                                emit(phaseEvent(id, Tool.EXERCISE, PhaseKey.DRAFTING, chapterNo = chapterNum))
-                            }
                             emit(GenerationEvent.Delta(id, event.delta))
                         }
                         is ExerciseStreamEvent.Completed -> {

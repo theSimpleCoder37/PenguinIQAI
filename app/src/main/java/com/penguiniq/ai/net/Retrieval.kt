@@ -86,23 +86,6 @@ data class RankMetadata(
     val finalScore: Double,
 )
 
-/** Provider-neutral retrieval input. Chapter is optional (boost, not filter). */
-data class RetrievalRequest(
-    val requestId: String,
-    val subject: String,
-    val chapter: String?,
-    val queryText: String,
-    val topK: Int = 6,
-    val klass: String? = null,
-)
-
-/** Ranked candidates plus their citations. */
-data class RetrievalResult(
-    val requestId: String,
-    val units: List<RetrievedUnit>,
-    val citations: List<Citation>,
-)
-
 /**
  * Validates subject/chapter scope. Returns null when valid.
  * An unknown subject is rejected; an unknown chapter is rejected;

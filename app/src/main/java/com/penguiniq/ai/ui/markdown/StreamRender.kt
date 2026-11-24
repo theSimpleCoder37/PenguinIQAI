@@ -16,7 +16,7 @@ enum class MathPlacement {
     /** Fits the line: Compose Text + InlineTextContent. */
     INLINE,
 
-    /** Too wide/tall for a text line: own full-width LatexAutoWrap line. */
+    /** Too wide/tall for a text line: own full-width display line. */
     PROMOTE,
 
     /** Unmeasurable or ambiguous: styled raw literal (never blank). */
@@ -114,9 +114,26 @@ fun splitForStreaming(full: String): Pair<List<String>, String> {
     val settledRaw = lines.subList(0, splitAt).joinToString("\n").trimEnd()
     val active = lines.subList(splitAt + 1, lines.size).joinToString("\n").trimStart()
     if (settledRaw.isEmpty()) return Pair(emptyList(), text)
-    // A settled part may itself hold several blank-line-separated blocks;
-    // keep them as one prefix chunk list split on blank lines for keyed render.
-    val settled = settledRaw.split(Regex("\n\\s*\n")).map { it.trim() }.filter { it.isNotEmpty() }
+    // A settled part may itself hold several blank-line-separated blocks; keep
+    // them as a keyed chunk list for rendering. Cut ONLY on blank lines that
+    // are outside a fence: a fenced code block containing a blank line is one
+    // block, and a naive blank-line split used to cut it into two half-fences
+    // that rendered as literal text with stray ``` markers.
+    val settled = mutableListOf<String>()
+    val current = StringBuilder()
+    for (i in 0 until splitAt) {
+        val line = lines[i]
+        val boundary = line.isBlank() && !insideFence[i]
+        if (boundary) {
+            val block = current.toString().trim()
+            if (block.isNotEmpty()) settled.add(block)
+            current.setLength(0)
+        } else {
+            if (current.isNotEmpty()) current.append('\n')
+            current.append(line)
+        }
+    }
+    current.toString().trim().takeIf { it.isNotEmpty() }?.let(settled::add)
     return Pair(settled, active)
 }
 
@@ -397,13 +414,26 @@ private fun normalizeUndelimitedLine(line: String): String {
  * `_` legitimately appears in source IDs (CLS11_PHY_CH03_...).
  */
 fun hideUnmatchedEmphasis(text: String): String {
-    if (countToken(text, "**") % 2 == 0) return text
-    return if (text.trimStart().startsWith("**")) {
-        text.replaceFirst("**", "")
-    } else {
-        val idx = text.lastIndexOf("**")
-        if (idx >= 0) text.removeRange(idx, idx + 2) else text
+    var out = text
+    // Only `**` is handled. Single `*` is often a list bullet, and `_`
+    // legitimately appears in source IDs (CLS11_PHY_CH03_...), so touching
+    // either would corrupt real content.
+    // Repeatedly removing ONE dangling marker is the only safe repair: a
+    // balanced pair must survive (real bold); an unmatched marker must go,
+    // otherwise the tail prints literal asterisks until the closer arrives —
+    // a device frame showed a literal `**Chapter` mid-stream.
+    var guard = 0
+    while (countToken(out, "**") % 2 == 1 && guard++ < 4) {
+        if (out.trimStart().startsWith("**")) {
+            val at = out.indexOf("**")
+            out = out.removeRange(at, at + 2)
+        } else {
+            val at = out.lastIndexOf("**")
+            if (at < 0) break
+            out = out.removeRange(at, at + 2)
+        }
     }
+    return out
 }
 
 /** Non-overlapping occurrence count (used only for the `**` marker above). */
@@ -419,6 +449,44 @@ private fun countToken(text: String, token: String): Int {
         }
     }
     return count
+}
+
+/**
+ * Final-render blocks for a settled (non-streaming) message. Pure +
+ * JVM-testable.
+ *
+ * Reuses the streaming segmenter instead of a naive blank-line split. A raw
+ * `Regex("\n\\s*\n")` split ignored the segmenter's fence protection, so a
+ * fenced code block that contains a blank line was cut into two half-fences
+ * and rendered as literal text with stray ``` markers.
+ */
+fun settledRenderBlocks(text: String): List<String> {
+    val (settled, tail) = splitForStreaming(stripCaretForCopy(text))
+    val blocks = ArrayList<String>(settled.size + 1)
+    blocks.addAll(settled)
+    if (tail.isNotEmpty()) blocks.add(tail)
+    return blocks.filter { it.isNotBlank() }
+}
+
+/**
+ * Ordered-list marker text for one item. Pure + JVM-testable.
+ *
+ * Streaming splits a long question set into segments at blank lines, so one
+ * loose list can be rendered as several documents. The library numbers items
+ * as `listNumber + index`, which restarts at 1 for every later segment. The
+ * model prints explicit numbers, so honour the source marker; fall back to
+ * the library rule only for auto-numbered lists (every marker is "1.").
+ *
+ * @param sourceMarker the item's own marker text from the document (e.g. "12.")
+ */
+fun orderedListMarker(sourceMarker: CharSequence?, index: Int, listNumber: Int): String {
+    val explicit = sourceMarker?.toString()?.trim()?.takeWhile(Char::isDigit)?.toIntOrNull()
+    val start = listNumber + index
+    // "1." is the canonical auto-number marker: if the source says 1 and the
+    // library would also say 1, both agree. Disagreement means the model
+    // numbered explicitly and the source wins.
+    val number = if (explicit != null && explicit != 1) explicit else start
+    return "$number. "
 }
 
 /** Streaming caret character appended to emitted (never persisted) patches. */

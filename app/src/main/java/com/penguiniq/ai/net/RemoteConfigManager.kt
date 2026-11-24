@@ -18,8 +18,9 @@ import kotlinx.serialization.json.Json
  * at construction, [refresh] runs in the background.
  *
  * Transport is pluggable via [RemoteFetcher]. No Firebase handle is
- * published or required here; the Firebase fetcher + setup lands in its own
- * phase, and until then refresh resolves to bundled/cached values.
+ * published or required here: the production ViewModel injects
+ * `FirebaseRemoteFetcher`, and a null/absent fetch keeps the bundled or
+ * cached payload.
  */
 
 /** Where the active snapshot came from. */
@@ -68,11 +69,6 @@ fun interface AssetTextReader {
 /** Pluggable fetch transport. Returns raw payload JSON, or null when offline. */
 fun interface RemoteFetcher {
     suspend fun fetchJson(): String?
-}
-
-/** Until the Firebase phase lands, refresh resolves to bundled/cached. */
-object NoRemoteFetcher : RemoteFetcher {
-    override suspend fun fetchJson(): String? = null
 }
 
 class FileConfigDisk(context: Context) : ConfigDisk {

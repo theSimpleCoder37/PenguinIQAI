@@ -30,8 +30,5 @@ val BubbleShape = RoundedCornerShape(R_LG)
 /** Bottom-sheet top corners: 24 (spec 28 snapped to R_XL token — §18.6). */
 val SheetTopShape = RoundedCornerShape(topStart = R_XL, topEnd = R_XL)
 
-/** Input-bar capsule: 24. */
-val InputBarShape = RoundedCornerShape(R_XL)
-
 /** Pills, icon buttons, segmented group, sheet handle: fully rounded (999). */
 val PillShape = RoundedCornerShape(R_FULL)

@@ -25,10 +25,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
@@ -41,7 +38,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -60,7 +57,6 @@ import com.penguiniq.ai.R
 import com.penguiniq.ai.data.ImageStore
 import com.penguiniq.ai.data.Tool
 import com.penguiniq.ai.data.toolLabel
-import com.penguiniq.ai.data.fmtDate
 import com.penguiniq.ai.ui.components.AttachChip
 import com.penguiniq.ai.ui.components.AiError
 import com.penguiniq.ai.ui.components.AiMessageMetaRow
@@ -84,13 +80,10 @@ import com.penguiniq.ai.ui.components.WaitingWords
 import com.penguiniq.ai.ui.theme.CaveatTitle
 import com.penguiniq.ai.ui.theme.PenguinIQTheme
 import com.penguiniq.ai.ui.theme.ThemePref
-import com.penguiniq.ai.ui.theme.S2
 import com.penguiniq.ai.ui.theme.S3
 import com.penguiniq.ai.ui.theme.E1
 import com.penguiniq.ai.ui.theme.GateTextMaxWidth
 import com.penguiniq.ai.ui.theme.R_XL
-import com.penguiniq.ai.ui.theme.S4
-import com.penguiniq.ai.ui.theme.S5
 import kotlinx.coroutines.delay
 
 @Composable
@@ -394,13 +387,17 @@ fun ChatScreen(
 
         // A: New message always scrolls (user sent / AI finished / resume)
         LaunchedEffect(messages.size) {
-            if (messages.isNotEmpty()) listState.animateScrollToItem(messages.lastIndex)
+            if (messages.isNotEmpty()) listState.scrollToItem(messages.lastIndex)
         }
 
-        // B: Streaming follows only if user is pinned near bottom
+        // B: Streaming follows only if user is pinned near bottom.
+        // `scrollToItem` (instant), NOT animateScrollToItem: a 30 Hz stream
+        // re-targets an in-flight scroll animation every frame, which is the
+        // single biggest source of visible scroll judder. Instant jumps land
+        // on the next frame and look like a steady paste, not a fight.
         LaunchedEffect(messages.lastOrNull()?.text?.length) {
             if (messages.isNotEmpty() && atBottom) {
-                listState.animateScrollToItem(messages.lastIndex)
+                listState.scrollToItem(messages.lastIndex)
             }
         }
         if (messages.isEmpty()) {
@@ -553,6 +550,7 @@ private fun PendingWaitingWords(
         WaitingWords(
             listOf(com.penguiniq.ai.net.phaseMessage(phase)),
             modifier = Modifier.padding(vertical = 4.dp),
+            announce = true,
         )
         return
     }
@@ -636,11 +634,25 @@ fun ExerciseScreen(
             onOpenSubjectPicker = { onOpenPicker(com.penguiniq.ai.ui.state.PickerKind.SUBJECT) },
             onOpenChapterPicker = { onOpenPicker(com.penguiniq.ai.ui.state.PickerKind.CHAPTER) },
         )
+        // Exercise body: a plain scrolling Column (not a LazyColumn — the
+        // markdown segment tree must keep its state). Streaming follow is
+        // instant and only when the reader is already near the bottom, so a
+        // manual drag upward is never yanked back to the tail.
+        val exerciseScroll = rememberScrollState()
+        val followThresholdPx = with(LocalDensity.current) { 64.dp.roundToPx() }
+        LaunchedEffect(exercise.length, streaming) {
+            // New content lays out after this composition pass.
+            withFrameNanos { }
+            val max = exerciseScroll.maxValue
+            if (max - exerciseScroll.value <= followThresholdPx) {
+                exerciseScroll.scrollTo(max)
+            }
+        }
         Column(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(exerciseScroll)
                 .padding(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 16.dp),
         ) {
             when {

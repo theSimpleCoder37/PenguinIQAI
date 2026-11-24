@@ -1,6 +1,5 @@
 package com.penguiniq.ai.net
 
-import com.google.firebase.FirebaseApp
 import com.google.firebase.remoteconfig.FirebaseRemoteConfig
 import com.google.firebase.remoteconfig.FirebaseRemoteConfigSettings
 import kotlinx.coroutines.CancellationException
@@ -15,15 +14,6 @@ import kotlinx.coroutines.suspendCancellableCoroutine
  * required for that in a later phase), and refresh keeps resolving to
  * bundled/cached until a parameter name is approved from the console.
  */
-
-/** Project identity check for the gate report (no secrets involved). */
-fun firebaseProjectIdOrNull(): String? = try {
-    FirebaseApp.getInstance().options.projectId
-} catch (e: Exception) {
-    null
-} catch (e: NoClassDefFoundError) {
-    null
-}
 
 /**
  * Fetches one approved Remote Config string parameter and returns its raw

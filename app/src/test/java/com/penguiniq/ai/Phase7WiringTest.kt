@@ -2,10 +2,8 @@ package com.penguiniq.ai
 
 import com.penguiniq.ai.data.BuddyMode
 import com.penguiniq.ai.data.Tool
-import com.penguiniq.ai.net.AndroidAssetReader
 import com.penguiniq.ai.net.AnswerMaker
 import com.penguiniq.ai.net.AssetTextReader
-import com.penguiniq.ai.net.BuddyState
 import com.penguiniq.ai.net.ConfigDisk
 import com.penguiniq.ai.net.ConfigSource
 import com.penguiniq.ai.net.ConnectionTestGate

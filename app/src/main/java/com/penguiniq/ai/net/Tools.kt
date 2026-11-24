@@ -52,11 +52,6 @@ data class RequestSnapshot(
     val createdAtMs: Long,
 )
 
-/** Per-tool request carrying its snapshot. */
-data class ToolRequest(
-    val snapshot: RequestSnapshot,
-)
-
 /** Creates a unique immutable snapshot for one send operation. */
 fun newRequestSnapshot(
     tool: Tool,

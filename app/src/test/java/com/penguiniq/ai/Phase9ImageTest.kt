@@ -9,7 +9,6 @@ import com.penguiniq.ai.net.ConfigDisk
 import com.penguiniq.ai.net.CredentialStore
 import com.penguiniq.ai.net.GeminiClient
 import com.penguiniq.ai.net.GenerationEvent
-import com.penguiniq.ai.net.GenerationParams
 import com.penguiniq.ai.net.KeyProvider
 import com.penguiniq.ai.net.LearnerBuddy
 import com.penguiniq.ai.net.NetworkFailure

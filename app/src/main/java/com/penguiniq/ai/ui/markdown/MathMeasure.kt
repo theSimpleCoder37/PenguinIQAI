@@ -176,9 +176,9 @@ const val MATH_CONFIG_VERSION = 1
  * The inline measurer rejects some valid formulas (notably `\displaystyle
  * \lim` constructs) with null dims. Falling straight to RAW hides them.
  * Instead, when the formula is structurally renderable, route to PROMOTE —
- * the display renderer (LatexAutoWrap) handles more constructs than the
- * inline measurer, and PromotedMathLine itself falls back to visible raw
- * text if the display renderer also can't parse it.
+ * the display renderer handles more constructs than the inline measurer,
+ * and PromotedMathLine itself falls back to visible raw text if the display
+ * renderer also can't parse it.
  *
  * Retryable states (Pending/Timeout) only promote after retries are
  * exhausted, so a transient font-load failure isn't permanently baked into

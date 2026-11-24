@@ -44,14 +44,10 @@ val ToolPillHeight = 40.dp
 val DdButtonHeight = 44.dp
 val BlockButtonHeight = 52.dp
 val SegmentedMinHeight = 36.dp
-val MenuRowMinHeight = 48.dp
-val PickerRowMinHeight = 52.dp
 val HistoryRowMinHeight = 64.dp
 
 val InputBarMinHeight = 56.dp
-val FieldBoxMinHeight = 56.dp
 
-val ToastBottomOffset = 88.dp
 val SheetMaxHeightFraction = 0.78f
 
 /**
@@ -119,9 +115,7 @@ val AttachedImageSize = 180.dp
 val AttachThumbSize = 32.dp
 val AttachChipNameMaxWidth = 132.dp
 
-val MascotSize = 160.dp
 val GateTextMaxWidth = 260.dp
-val ChatEmptyMaxWidth = 240.dp
 // Phase 11-Step 2 post-audit tightening (was 168, the frontend.md value):
 // menus now hug content (~120–172 dp depending on the longest item).
 val DropdownMinWidth = 120.dp

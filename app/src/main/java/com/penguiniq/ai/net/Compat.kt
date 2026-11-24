@@ -16,8 +16,9 @@ import kotlinx.coroutines.flow.flow
  * into UI state:
  *
  * - [StreamingFacade.asAiService] lets a new implementation serve the
- *   CURRENT ViewModel with identical semantics (delta chunks, one-chunk
- *   exercise, cancellation propagation, typed errors, empty-output guard).
+ *   CURRENT ViewModel with identical semantics (delta chunks, streamed
+ *   exercise deltas, cancellation propagation, typed errors, empty-output
+ *   guard).
  * - [LegacyAiServiceBridge] lets the current MockAiService serve NEW
  *   snapshot-based callers during the transition.
  */

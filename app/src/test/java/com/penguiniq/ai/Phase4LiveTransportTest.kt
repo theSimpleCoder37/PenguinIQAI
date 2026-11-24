@@ -5,7 +5,6 @@ import com.penguiniq.ai.net.GenerationEvent
 import com.penguiniq.ai.net.KeyProvider
 import com.penguiniq.ai.net.MAX_GENERATION_CHARS
 import com.penguiniq.ai.net.PenguinHttp
-import com.penguiniq.ai.net.terminalOutcome
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals

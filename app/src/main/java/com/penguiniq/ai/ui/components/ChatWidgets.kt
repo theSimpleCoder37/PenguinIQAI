@@ -34,7 +34,6 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.activity.compose.BackHandler
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -55,6 +54,8 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -63,7 +64,6 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -74,14 +74,11 @@ import com.penguiniq.ai.ui.theme.AttachThumbSize
 import com.penguiniq.ai.ui.theme.BubbleShape
 import com.penguiniq.ai.ui.theme.CaveatTitle
 import com.penguiniq.ai.ui.theme.E1
-import com.penguiniq.ai.ui.theme.IconSizeSm
 import com.penguiniq.ai.ui.theme.InputBarMinHeight
 import com.penguiniq.ai.ui.theme.PenguinIQTheme
 import com.penguiniq.ai.ui.theme.R_MD
 import com.penguiniq.ai.ui.theme.R_SM
-import com.penguiniq.ai.ui.theme.S2
 import com.penguiniq.ai.ui.theme.ThemePref
-import com.penguiniq.ai.ui.theme.UserBubbleMaxWidthFraction
 import com.penguiniq.ai.ui.theme.AttachedImageSize
 
 /*
@@ -90,7 +87,14 @@ import com.penguiniq.ai.ui.theme.AttachedImageSize
 
 /** §6.9 WaitingWords — Caveat line, AnimatedContent swap + a slow alpha breath. */
 @Composable
-fun WaitingWords(words: List<String>, modifier: Modifier = Modifier) {
+fun WaitingWords(
+    words: List<String>,
+    modifier: Modifier = Modifier,
+    // Phase labels carry real progress, so TalkBack should announce them.
+    // The rotating generic words must NOT be announced (they change every
+    // 480 ms and would flood the screen reader).
+    announce: Boolean = false,
+) {
     // Caller (Phase 11 screen) drives rotation with LaunchedEffect(480 ms);
     // this composable just crossfades between successive single words.
     if (words.isEmpty()) return
@@ -126,7 +130,15 @@ fun WaitingWords(words: List<String>, modifier: Modifier = Modifier) {
             text = w.last(),
             style = CaveatTitle,
             color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.graphicsLayer { alpha = pulseAlpha },
+            modifier = Modifier
+                .graphicsLayer { alpha = pulseAlpha }
+                .then(
+                    if (announce) {
+                        Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                    } else {
+                        Modifier
+                    }
+                ),
         )
     }
 }
