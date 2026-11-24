@@ -425,10 +425,9 @@ class AnswerMaker(
     private val prompts: PromptProvider,
     // Diagrams add SVG markup on top of prose, so the 2048 default truncated
     // long answers mid-<svg>. gemini-3.5-flash-lite allows 65,536 output
-    // tokens; 8,192 leaves room for two diagrams plus a full exam answer
-    // without letting a runaway response block the UI. Keep Answer and
-    // Exercise aligned; Buddy stays lower because tutoring answers are shorter.
-    private val params: GenerationParams = GenerationParams(maxOutputTokens = 8192),
+    // tokens; 12,288 covers a full exam answer plus up to three diagrams
+    // (~2,500 tokens each) without letting a runaway response block the UI.
+    private val params: GenerationParams = GenerationParams(maxOutputTokens = 12288),
 ) {
     fun normalizeQuestion(text: String, index: Int, marks: Int? = null, chapter: Int? = null): AnswerQuestion {
         val clean = text.trim().takeIf { it.isNotEmpty() }
@@ -882,7 +881,7 @@ class LearnerBuddy(
     private val retrieval: RetrievalEngine,
     private val generator: GeminiClient,
     private val prompts: PromptProvider,
-    private val params: GenerationParams = GenerationParams(maxOutputTokens = 6144),
+    private val params: GenerationParams = GenerationParams(maxOutputTokens = 8192),
     private val anchorThreshold: Double = BUDDY_ANCHOR_THRESHOLD,
 ) {
     /**
@@ -1145,7 +1144,7 @@ class ExerciseMaker(
     private val retrieval: RetrievalEngine,
     private val generator: GeminiClient,
     private val prompts: PromptProvider,
-    private val params: GenerationParams = GenerationParams(maxOutputTokens = 8192),
+    private val params: GenerationParams = GenerationParams(maxOutputTokens = 12288),
 ) {
     /**
      * Deterministic source selection (Phase 5) + exact-asset generation.

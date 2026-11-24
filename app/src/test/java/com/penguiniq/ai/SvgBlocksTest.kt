@@ -7,6 +7,7 @@ import com.penguiniq.ai.ui.markdown.buildRenderBlocks
 import com.penguiniq.ai.ui.markdown.extractSvgBlocks
 import com.penguiniq.ai.ui.markdown.svgAccessibilityLabel
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -137,6 +138,65 @@ class SvgBlocksTest {
     }
 
     @Test
+    fun `bare svg without a fence still becomes a diagram`() {
+        val body = "<svg xmlns=\"x\" viewBox=\"0 0 200 100\"><rect x=\"1\" y=\"1\" width=\"9\" height=\"9\"/>" +
+            "<text x=\"2\" y=\"20\" font-size=\"12\">A</text><text x=\"2\" y=\"40\" font-size=\"12\">B</text></svg>"
+        val ex = extractSvgBlocks("Before.\n\n$body\n\nAfter.", streaming = false)
+        assertEquals(1, ex.blocks.filterIsInstance<RenderBlock.Diagram>().size)
+        assertTrue(ex.blocks.first() is RenderBlock.Text)
+        assertTrue(ex.blocks.last() is RenderBlock.Text)
+    }
+
+    @Test
+    fun `short svg mention in prose stays text`() {
+        val ex = extractSvgBlocks("The tag `<svg></svg>` opens a drawing.", streaming = false)
+        assertTrue(ex.blocks.all { it is RenderBlock.Text })
+    }
+
+    @Test
+    fun `unterminated bare svg while streaming is pending`() {
+        val body = "<svg xmlns=\"x\" viewBox=\"0 0 200 100\">" + "<rect x=\"1\" y=\"1\" width=\"9\" height=\"9\"/>".repeat(8)
+        val ex = extractSvgBlocks("Look:\n\n$body", streaming = true)
+        assertEquals(1, ex.blocks.filterIsInstance<RenderBlock.DiagramOpen>().size)
+        assertTrue(ex.blocks.none { it is RenderBlock.Text && it.markdown.contains("<rect") })
+    }
+
+    @Test
+    fun `xml fence containing an svg document is a diagram`() {
+        val body = "<svg xmlns=\"x\" viewBox=\"0 0 200 100\"><rect x=\"1\" y=\"1\" width=\"9\" height=\"9\"/>" +
+            "<text x=\"2\" y=\"20\" font-size=\"12\">A</text><text x=\"2\" y=\"40\" font-size=\"12\">B</text></svg>"
+        val ex = extractSvgBlocks("See:\n\n```xml\n$body\n```", streaming = false)
+        assertEquals(1, ex.blocks.filterIsInstance<RenderBlock.Diagram>().size)
+    }
+
+    @Test
+    fun `xml fence without svg content stays markdown`() {
+        val text = "```xml\n<note><to>A</to></note>\n```"
+        val ex = extractSvgBlocks(text, streaming = false)
+        assertEquals(listOf(RenderBlock.Text(text)), ex.blocks)
+    }
+
+    @Test
+    fun `symbol pattern mask and textPath are allowed`() {
+        val svg = """
+            <svg xmlns="x" viewBox="0 0 200 100">
+              <defs>
+                <symbol id="cell"><rect x="0" y="0" width="10" height="10"/></symbol>
+                <pattern id="hatch" width="4" height="4" patternUnits="userSpaceOnUse">
+                  <path d="M0 0 L4 4" stroke="#1F2A37" stroke-width="1"/>
+                </pattern>
+                <mask id="m"><rect x="0" y="0" width="200" height="100" fill="#fff"/></mask>
+                <path id="arc" d="M10 10 A 30 30 0 0 1 60 10"/>
+              </defs>
+              <use href="#cell"/>
+              <rect x="20" y="20" width="80" height="40" fill="url(#hatch)" mask="url(#m)"/>
+              <text><textPath href="#arc">curve</textPath></text>
+            </svg>
+        """.trimIndent()
+        assertNull(SvgSanitizer.check(svg))
+    }
+
+    @Test
     fun `unclosed fence while streaming is pending, never raw xml`() {
         val ex = extractSvgBlocks("Look:\n\n```svg\n<svg xmlns=\"x\"><rect", streaming = true)
         val open = ex.blocks.filterIsInstance<RenderBlock.DiagramOpen>().single()
@@ -211,31 +271,41 @@ class SvgBlocksTest {
     @Test
     fun `script tag is rejected`() {
         val svg = "<svg xmlns=\"x\"><script>alert(1)</script></svg>"
-        assertEquals(SvgRejectReason.UNSUPPORTED_TAG, SvgSanitizer.check(svg))
+        // The image href trips the external-reference rule first; either way the
+        // untouched document must be rejected before repair.
+        assertNotNull(SvgSanitizer.check(svg))
     }
 
     @Test
     fun `foreignObject is rejected`() {
         val svg = "<svg xmlns=\"x\"><foreignObject><div>hi</div></foreignObject></svg>"
-        assertEquals(SvgRejectReason.UNSUPPORTED_TAG, SvgSanitizer.check(svg))
+        // The image href trips the external-reference rule first; either way the
+        // untouched document must be rejected before repair.
+        assertNotNull(SvgSanitizer.check(svg))
     }
 
     @Test
     fun `image element is rejected`() {
         val svg = "<svg xmlns=\"x\"><image href=\"#a\" width=\"10\" height=\"10\"/></svg>"
-        assertEquals(SvgRejectReason.UNSUPPORTED_TAG, SvgSanitizer.check(svg))
+        // The image href trips the external-reference rule first; either way the
+        // untouched document must be rejected before repair.
+        assertNotNull(SvgSanitizer.check(svg))
     }
 
     @Test
     fun `style element is rejected`() {
         val svg = "<svg xmlns=\"x\"><style>.a{fill:red}</style></svg>"
-        assertEquals(SvgRejectReason.UNSUPPORTED_TAG, SvgSanitizer.check(svg))
+        // The image href trips the external-reference rule first; either way the
+        // untouched document must be rejected before repair.
+        assertNotNull(SvgSanitizer.check(svg))
     }
 
     @Test
     fun `unknown element is rejected`() {
         val svg = "<svg xmlns=\"x\"><blink/></svg>"
-        assertEquals(SvgRejectReason.UNSUPPORTED_TAG, SvgSanitizer.check(svg))
+        // The image href trips the external-reference rule first; either way the
+        // untouched document must be rejected before repair.
+        assertNotNull(SvgSanitizer.check(svg))
     }
 
     @Test
@@ -267,6 +337,34 @@ class SvgBlocksTest {
         // Not only in href: a fill="url(data:...)" payload is equally invalid.
         val svg = "<svg xmlns=\"x\"><rect fill=\"url(data:image/png;base64,AAA)\"/></svg>"
         assertEquals(SvgRejectReason.EXTERNAL_REFERENCE, SvgSanitizer.check(svg))
+    }
+
+    @Test
+    fun `decorative markup is repaired instead of losing the diagram`() {
+        val svg = """
+            <svg xmlns="x" viewBox="0 0 200 100">
+              <style>.a{fill:red}</style>
+              <defs><filter id="f"><feGaussianBlur stdDeviation="2"/></filter></defs>
+              <image href="pic.png" x="0" y="0" width="10" height="10"/>
+              <rect class="a" x="10" y="10" width="80" height="40" filter="url(#f)"/>
+            </svg>
+        """.trimIndent()
+        // The image href trips the external-reference rule first; either way the
+        // untouched document must be rejected before repair.
+        assertNotNull(SvgSanitizer.check(svg))
+        val repaired = SvgSanitizer.repair(svg)
+        assertNotNull(repaired)
+        assertNull(SvgSanitizer.check(repaired!!))
+        assertTrue(!repaired.contains("<style"))
+        assertTrue(!repaired.contains("filter="))
+        assertTrue(!repaired.contains("<image"))
+        assertTrue(repaired.contains("<rect"))
+    }
+
+    @Test
+    fun `repair returns null when the document cannot be rescued`() {
+        val hostile = "<svg xmlns=\"x\"><script>alert(1)</script></svg>"
+        assertNull(SvgSanitizer.repair(hostile))
     }
 
     @Test

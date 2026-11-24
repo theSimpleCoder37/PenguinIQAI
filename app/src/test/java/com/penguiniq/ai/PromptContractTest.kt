@@ -116,8 +116,9 @@ class PromptContractTest {
             "`font-size` between 12 and 16",
             "Every `<text>` needs `x`, `y`, and `font-family=\"sans-serif\"`",
             "marker-end=\"url(#a)\"",
+            "Plan the layout before drawing",
             "Every SVG starts with `<title>` (at most 60 characters)",
-            "At most 40 drawn elements",
+            "At most 90 drawn elements and at most 14000 characters",
             "NEVER use ASCII art",
             "refer to the textbook diagram instead",
         )

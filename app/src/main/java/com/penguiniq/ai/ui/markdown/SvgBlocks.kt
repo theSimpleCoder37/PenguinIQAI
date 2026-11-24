@@ -87,12 +87,63 @@ fun extractSvgBlocks(
     var cursorLine = 0
     var textStart = 0
 
-    fun flushText(untilOffset: Int) {
-        if (untilOffset <= textStart) return
-        val slice = text.substring(textStart, untilOffset)
+    fun addText(raw: String) {
         // Whitespace-only slices between blocks would only add vertical gap;
         // the diagram card owns its own spacing. Real paragraph breaks stay.
-        if (slice.isNotBlank()) blocks += RenderBlock.Text(slice.trim { it == '\n' || it == '\r' }, streaming)
+        val trimmed = raw.trim { it == '\n' || it == '\r' }
+        if (trimmed.isNotBlank()) blocks += RenderBlock.Text(trimmed, streaming)
+    }
+
+    /**
+     * Emits one text slice, pulling out any *unfenced* `<svg>…</svg>` document.
+     * Models sometimes skip the fence entirely; without this the whole answer
+     * would show raw XML. A short or non-svg candidate stays plain text so a
+     * prose mention of `<svg>` never becomes a broken card.
+     */
+    fun emitSlice(slice: String) {
+        if (containsCodeRegion(slice)) {
+            addText(slice)
+            return
+        }
+        var rest = slice
+        while (true) {
+            val open = findSvgOpen(rest, 0)
+            if (open < 0) break
+            val end = INLINE_SVG_END.find(rest, open)
+            val head = rest.substring(0, open)
+            if (end == null) {
+                val candidate = rest.substring(open)
+                if (!streaming && candidate.length <= INLINE_MIN_CHARS) break
+                addText(head)
+                blocks += if (streaming) {
+                    RenderBlock.DiagramOpen(ordinal, candidate.length)
+                } else {
+                    RenderBlock.DiagramInvalid(ordinal, SvgRejectReason.INCOMPLETE)
+                }
+                ordinal++
+                rest = ""
+                break
+            }
+            val doc = rest.substring(open, end.range.last + 1)
+            // Too short to be a real figure: keep the mention as text.
+            if (doc.length < INLINE_MIN_CHARS) break
+            val reason = SvgSanitizer.check(doc)
+            addText(head)
+            val repaired = if (reason == null) doc else SvgSanitizer.repair(doc)
+            blocks += when {
+                reason == null -> RenderBlock.Diagram(doc, ordinal)
+                repaired != null -> RenderBlock.Diagram(repaired, ordinal)
+                else -> RenderBlock.DiagramInvalid(ordinal, reason)
+            }
+            ordinal++
+            rest = rest.substring(end.range.last + 1)
+        }
+        addText(rest)
+    }
+
+    fun flushText(untilOffset: Int) {
+        if (untilOffset <= textStart) return
+        emitSlice(text.substring(textStart, untilOffset))
     }
 
     while (cursorLine < lines.size) {
@@ -105,12 +156,27 @@ fun extractSvgBlocks(
         }
 
         val close = findFenceClose(text, lines, cursorLine + 1, fence)
-        val isDiagram = fence.info.split(WHITESPACE).firstOrNull()?.lowercase() == "svg"
+        val diagramFence = isDiagramInfo(fence.info)
 
-        if (!isDiagram) {
+        if (!diagramFence) {
             if (close == null) break // unclosed ordinary fence: markdown owns it
             cursorLine = close + 1
             continue
+        }
+
+        // `xml`/`html` fences are only consumed when the body really is an SVG;
+        // otherwise the fence belongs to the markdown renderer as code.
+        val fencedSvg = if (close != null) contentOf(text, lines, cursorLine + 1, close) else null
+        val strictInfo = fence.info.split(WHITESPACE).firstOrNull()?.lowercase() == "svg"
+        // An unclosed `xml`/`html` fence has no body to inspect: it is the
+        // markdown renderer's problem, not a diagram that is still streaming.
+        if (!strictInfo && close == null) break
+        if (close != null && !strictInfo && fencedSvg != null) {
+            val notSvg = SvgSanitizer.check(fencedSvg) != null && SvgSanitizer.repair(fencedSvg) == null
+            if (notSvg) {
+                cursorLine = close + 1
+                continue
+            }
         }
 
         flushText(line.start)
@@ -128,12 +194,15 @@ fun extractSvgBlocks(
             break
         }
 
-        val svg = contentOf(text, lines, cursorLine + 1, close)
-        val reason = SvgSanitizer.check(svg)
-        blocks += if (reason == null) {
-            RenderBlock.Diagram(svg, ordinal)
-        } else {
-            RenderBlock.DiagramInvalid(ordinal, reason)
+        val body = contentOf(text, lines, cursorLine + 1, close)
+        val reason = SvgSanitizer.check(body)
+        // Recover a valid figure when the model only added decorative markup
+        // (a <style> block, a filter def, an <image>); see SvgSanitizer.repair.
+        val repaired = if (reason == null) body else SvgSanitizer.repair(body)
+        blocks += when {
+            reason == null -> RenderBlock.Diagram(body, ordinal)
+            repaired != null -> RenderBlock.Diagram(repaired, ordinal)
+            else -> RenderBlock.DiagramInvalid(ordinal, reason)
         }
         ordinal++
         cursorLine = close + 1
@@ -187,9 +256,9 @@ object SvgSanitizer {
     val ALLOWED_TAGS: Set<String> = setOf(
         "svg", "g", "defs", "title", "desc",
         "rect", "circle", "ellipse", "line", "polyline", "polygon", "path",
-        "text", "tspan", "marker", "use",
+        "text", "tspan", "textpath", "marker", "use", "symbol",
         "lineargradient", "radialgradient", "stop",
-        "clippath",
+        "clippath", "mask", "pattern",
     )
 
     private val CLOSE_ROOT_RE = Regex("""</svg\s*>\s*$""", RegexOption.IGNORE_CASE)
@@ -249,6 +318,46 @@ object SvgSanitizer {
         if (elements == 0) return SvgRejectReason.NOT_SVG
         return null
     }
+
+    private val BANNED_ELEMENT_RE = Regex(
+        """<\s*(style|filter|foreignObject|script|animate|animatetransform|animatemotion|animatecolor)\b[^>]*>.*?<\s*/\s*\1\s*>""",
+        setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL),
+    )
+    private val BANNED_LEAF_RE = Regex(
+        """<\s*(image|iframe)\b[^>]*?/?>""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val FILTER_ATTR_RE = Regex("""\s+filter\s*=\s*("[^"]*"|'[^']*')""", RegexOption.IGNORE_CASE)
+
+    /**
+     * Best-effort recovery for a document the model over-decorated.
+     *
+     * Real output sometimes carries `<style>`, `<filter>` defs, `<image>` or an
+     * animation attribute. Rejecting the whole figure loses a correct diagram, so
+     * unsupported *markup* is dropped and the result is re-validated with the same
+     * allow-list. Nothing is ever executed: script/style/filter bodies are removed
+     * entirely (not sanitised), and the repaired document must pass [check].
+     *
+     * Returns null when repair cannot produce a valid document (caller shows the
+     * friendly card instead).
+     */
+    fun repair(svg: String): String? {
+        var out = svg
+        repeat(3) {
+            val next = FILTER_ATTR_RE.replace(BANNED_LEAF_RE.replace(BANNED_ELEMENT_RE.replace(out, ""), ""), "")
+            if (next == out) return@repeat
+            out = next
+        }
+        out = out.trim()
+        if (out == svg.trim()) return null
+        if (check(out) != null) return null
+        // A repair that deletes the whole figure is not a rescue.
+        val drawable = Regex(
+            """<(rect|circle|ellipse|line|polyline|polygon|path|text|tspan|use)\b""",
+            RegexOption.IGNORE_CASE,
+        )
+        return if (drawable.containsMatchIn(out)) out else null
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -281,6 +390,54 @@ private fun lineRanges(text: String): List<LineRange> {
 }
 
 private fun stripCr(line: String): String = line.trimEnd('\r')
+
+/**
+ * Info strings that models actually put on an SVG fence. The strict contract
+ * asks for `svg`, but real output also uses `xml`, `html` or a MIME type; those
+ * bodies are only accepted when the sanitiser passes, otherwise the fence stays
+ * an ordinary code block (never a broken diagram card).
+ */
+private val DIAGRAM_INFO = setOf(
+    "svg", "svgxml", "svg+xml", "image/svg+xml", "xml", "html", "xhtml",
+)
+
+private fun isDiagramInfo(info: String): Boolean {
+    val first = info.split(WHITESPACE).firstOrNull()?.lowercase() ?: return false
+    return first in DIAGRAM_INFO
+}
+
+private val INLINE_SVG_END = Regex("""</svg\s*>""", RegexOption.IGNORE_CASE)
+
+/**
+ * Shorter than this, a stray `<svg>` mention is treated as prose/code rather
+ * than a broken diagram (a real document is always longer than this).
+ */
+private const val INLINE_MIN_CHARS = 160
+
+/** A line that opens an indented code block and mentions markup or a fence. */
+private val INDENTED_CODE_RE = Regex("""^(?: {4,}|\t).*(?:<svg|```|~~~)""", RegexOption.IGNORE_CASE)
+
+/**
+ * True when the slice contains a code region. Inline (unfenced) SVG detection
+ * must not fire inside one: a documentation example such as
+ * "````md\n```svg\n<svg></svg>\n```\n````" has to stay code, not become a card.
+ */
+private fun containsCodeRegion(slice: String): Boolean =
+    slice.lineSequence().any { line ->
+        val l = stripCr(line)
+        FENCE_OPEN_RE.matchEntire(l) != null || INDENTED_CODE_RE.containsMatchIn(l)
+    }
+
+/** First `<svg` start tag at or after [from], or -1. */
+private fun findSvgOpen(text: String, from: Int): Int {
+    var i = text.indexOf("<svg", from)
+    while (i >= 0) {
+        val after = text.getOrNull(i + 4)
+        if (after == null || after == '>' || after == '/' || after == ' ' || after == '\t' || after == '\n' || after == '\r') return i
+        i = text.indexOf("<svg", i + 4)
+    }
+    return -1
+}
 
 private fun matchFenceOpen(rawLine: String): FenceOpen? {
     val line = stripCr(rawLine)

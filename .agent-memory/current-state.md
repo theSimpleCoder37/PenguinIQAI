@@ -30,11 +30,13 @@
 | M3 | `DiagramBlock.kt` + `AiRichText` block pipeline, card, full-screen dialog, a11y | **VERIFIED** (JVM tests + compiled UI tests) |
 | M4 | Prompts v2 (contract + per-tool sections + validated example), `maxOutputTokens` | **VERIFIED** (contract + example tests) |
 | M5 | Hardening, memory, merge to `test-branch`, device QA | **IN PROGRESS** |
+| M6 | Diagram-first prompts (3 diagrams, 90 elements, exercise diagram questions), permissive extraction + repair pass, polished card + zoom viewer | **VERIFIED** (JVM tests; UI compiled, device QA pending) |
 
 ### Verified facts that must not be re-litigated
 
 - **Model output ceiling:** `gemini-3.5-flash-lite` allows **65,536** output tokens (Google model
-  page + Vertex docs, checked 2026-11). Caps chosen: Answer 8192, Buddy 6144, Exercise 8192.
+  page + Vertex docs, checked 2026-11). Caps chosen: Answer 12288, Buddy 8192, Exercise 12288
+  (three diagrams at ~2,500 tokens each plus a full exam answer).
 - **KSVG preserves aspect ratio** — `renderToCanvas` builds `RenderOptions.viewPort(0,0,w,h)` and
   `RenderScene.applyViewport` honours the document `preserveAspectRatio` (default `xMidYMid meet`),
   so a clamped card letterboxes instead of stretching. Confirmed by reading `SVGImpl` bytecode.
@@ -79,9 +81,9 @@
 
 | Check | Result |
 |---|---|
-| JVM unit tests | **568 / 0 failures / 0 errors / 12 skipped** (46 files) |
+| JVM unit tests | **576 / 0 failures / 0 errors / 12 skipped** (46 files) |
 | `:app:assembleDebug` | SUCCESSFUL, debug APK 34.2 MB |
-| `:app:lintDebug` | 0 errors, 42 warnings, 0 `NewApi` |
+| `:app:lintDebug` | 0 errors, 43 warnings, 0 `NewApi` |
 | `:app:assembleDebugAndroidTest` | SUCCESSFUL (7 `DiagramRenderTest` cases compile) |
 | Instrumented run | **NOT run** (owner rule: user owns device QA) |
 | Prompt contract | 11 checks green; example SVG validates through sanitizer + KSVG |

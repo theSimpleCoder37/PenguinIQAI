@@ -2,19 +2,30 @@ package com.penguiniq.ai.ui.markdown
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.rememberTransformableState
+import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.OpenInFull
+import androidx.compose.material.icons.outlined.ZoomIn
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -28,38 +39,49 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 
 /*
- * Phase SVG-M3 — diagram rendering inside an AI answer.
+ * Phase SVG-M3/M5 — diagram rendering inside an AI answer.
  *
  * Constraints inherited from the existing chat experience:
  *  - A diagram must appear at FULL opacity immediately (no fade): the streaming
  *    polish work removed per-segment animation for exactly this reason.
- *  - The card sits on a fixed "paper" background. The prompt contract makes the
- *    model draw dark-on-light; following the app theme would make a diagram
- *    unreadable in dark mode, so the paper is deliberately theme-independent.
- *  - One tap opens a full-screen, vector-sharp view (no bitmap, no rasterising).
+ *  - The card sits on a fixed light "paper" background. The prompt contract makes
+ *    the model draw dark-on-light; following the app theme would make a diagram
+ *    unreadable in dark mode, so the paper stays light in both themes (only the
+ *    border and shadow take theme colours).
  *  - Parsing happens off the main thread in DiagramRenderer; while it runs the
  *    card keeps its bounds so the answer never jumps.
+ *  - The full-screen view is vector and supports pinch-zoom / double-tap / pan,
+ *    because a dense textbook figure is unreadable at card size.
  */
 
-private val PAPER = Color(0xFFFFFFFF)
+/** Soft paper: easier on the eye than pure white, still high contrast for dark ink. */
+private val PAPER = Color(0xFFFBFCFE)
 private val INK_MUTED = Color(0xFF5B6572)
 private val SCRIM = Color(0xF20B0F14)
-private val MIN_HEIGHT = 120.dp
-private val MAX_HEIGHT = 340.dp
+private val MIN_HEIGHT = 130.dp
+private val MAX_HEIGHT = 480.dp
+private val CARD_SHAPE = RoundedCornerShape(16.dp)
 private val DIALOG_PADDING = 16.dp
+private const val MAX_ZOOM = 4f
 
 /** Renders a complete, already-sanitised SVG document. */
 @Composable
@@ -87,7 +109,7 @@ fun DiagramBlock(
             onClickLabel = null,
             onTap = {},
         ) {
-            CenteredNote("Drawing diagram…")
+            DrawingNote()
         }
 
         DiagramRenderState.Failed -> DiagramCard(
@@ -97,12 +119,17 @@ fun DiagramBlock(
             onClickLabel = null,
             onTap = {},
         ) {
-            CenteredNote("This diagram couldn't be drawn.")
+            UnavailableNote("This diagram couldn't be drawn.")
         }
 
         is DiagramRenderState.Ready -> {
             BoxWithConstraints(modifier.fillMaxWidth()) {
-                val height = diagramHeight(current.parsed.aspectRatio, maxWidth, MIN_HEIGHT, MAX_HEIGHT)
+                val height = diagramHeight(
+                    aspectRatio = current.parsed.aspectRatio,
+                    width = maxWidth,
+                    min = MIN_HEIGHT,
+                    max = chartMaxHeight(),
+                )
                 DiagramCard(
                     height = height,
                     spoken = spoken,
@@ -111,12 +138,13 @@ fun DiagramBlock(
                     onTap = { expanded = true },
                     modifier = Modifier.testTag("diagram-$ordinal"),
                 ) {
-                    DiagramCanvas(current.parsed, spoken, Modifier.fillMaxSize())
+                    DiagramCanvas(current.parsed, Modifier.fillMaxSize())
+                    EnlargeBadge(Modifier.align(Alignment.TopEnd))
                 }
             }
             if (expanded) {
                 FullScreenDiagram(
-                    label = label ?: "Diagram",
+                    label = label ?: "Diagram ${ordinal + 1}",
                     parsed = current.parsed,
                     onDismiss = { expanded = false },
                 )
@@ -136,7 +164,7 @@ fun DiagramPendingBlock(modifier: Modifier = Modifier) {
         onTap = {},
         modifier = modifier,
     ) {
-        CenteredNote("Drawing diagram…")
+        DrawingNote()
     }
 }
 
@@ -145,6 +173,11 @@ fun DiagramPendingBlock(modifier: Modifier = Modifier) {
 fun DiagramInvalidBlock(reason: SvgRejectReason, modifier: Modifier = Modifier) {
     val text = when (reason) {
         SvgRejectReason.INCOMPLETE -> "Diagram incomplete — try regenerating."
+        SvgRejectReason.EXTERNAL_REFERENCE,
+        SvgRejectReason.UNSUPPORTED_TAG,
+        SvgRejectReason.FORBIDDEN_ATTRIBUTE,
+        SvgRejectReason.DECLARATION,
+        -> "This diagram used unsupported content, so it wasn't drawn."
         else -> "This diagram couldn't be drawn."
     }
     DiagramCard(
@@ -155,7 +188,7 @@ fun DiagramInvalidBlock(reason: SvgRejectReason, modifier: Modifier = Modifier) 
         onTap = {},
         modifier = modifier,
     ) {
-        CenteredNote(text)
+        UnavailableNote(text)
     }
 }
 
@@ -177,7 +210,7 @@ private fun DiagramCard(
     onClickLabel: String?,
     onTap: () -> Unit,
     modifier: Modifier = Modifier,
-    content: @Composable () -> Unit,
+    content: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit,
 ) {
     val base = modifier
         .fillMaxWidth()
@@ -191,66 +224,194 @@ private fun DiagramCard(
     Surface(
         modifier = clickModifier,
         color = PAPER,
-        shape = MaterialTheme.shapes.medium,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        shape = CARD_SHAPE,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
+        shadowElevation = 1.dp,
+        tonalElevation = 0.dp,
     ) {
-        Box(Modifier.fillMaxSize().padding(8.dp), contentAlignment = Alignment.Center) { content() }
+        Box(
+            Modifier
+                .fillMaxSize()
+                .padding(12.dp),
+            contentAlignment = Alignment.Center,
+            content = content,
+        )
+    }
+}
+
+/** Small corner hint that the card can be opened — no text, so it never competes with the figure. */
+@Composable
+private fun EnlargeBadge(modifier: Modifier = Modifier) {
+    Box(
+        modifier
+            .padding(2.dp)
+            .size(26.dp)
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.75f), CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = Icons.Outlined.OpenInFull,
+            contentDescription = null,
+            tint = INK_MUTED,
+            modifier = Modifier.size(14.dp),
+        )
     }
 }
 
 @Composable
-private fun CenteredNote(text: String) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.bodySmall,
-        color = INK_MUTED,
-        textAlign = TextAlign.Center,
-        modifier = Modifier.padding(16.dp),
-    )
+private fun DrawingNote() {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        SkeletonBars()
+        Spacer(Modifier.height(10.dp))
+        Text(
+            text = "Drawing diagram…",
+            style = MaterialTheme.typography.bodySmall,
+            color = INK_MUTED,
+        )
+    }
+}
+
+/** Three quiet bars: communicates "a figure is coming" without a spinner jitter. */
+@Composable
+private fun SkeletonBars() {
+    val tint = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+    Column(
+        Modifier.fillMaxWidth(0.62f),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        listOf(1f, 0.7f, 0.45f).forEach { fraction ->
+            Box(
+                Modifier
+                    .fillMaxWidth(fraction)
+                    .height(8.dp)
+                    .background(tint, RoundedCornerShape(4.dp)),
+            )
+        }
+    }
 }
 
 @Composable
-private fun DiagramCanvas(parsed: ParsedDiagram, spoken: String, modifier: Modifier) {
-    Canvas(modifier = modifier.semantics { contentDescription = spoken }) {
+private fun UnavailableNote(text: String) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Icon(
+            imageVector = Icons.Outlined.ErrorOutline,
+            contentDescription = null,
+            tint = INK_MUTED,
+            modifier = Modifier.size(18.dp),
+        )
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodySmall,
+            color = INK_MUTED,
+            textAlign = TextAlign.Start,
+        )
+    }
+}
+
+@Composable
+private fun DiagramCanvas(parsed: ParsedDiagram, modifier: Modifier) {
+    Canvas(modifier = modifier) {
         KsvgDiagramRenderer.draw(parsed, drawContext.canvas.nativeCanvas)
     }
 }
 
+/**
+ * Full-screen viewer: vector, pinch-zoomable, double-tap to zoom, pan when zoomed.
+ * A dense figure at card size is unreadable, so this is the primary reading view.
+ */
 @Composable
 private fun FullScreenDiagram(label: String, parsed: ParsedDiagram, onDismiss: () -> Unit) {
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
+        var scale by remember { mutableStateOf(1f) }
+        var offset by remember { mutableStateOf(Offset.Zero) }
+        val transformState = rememberTransformableState { zoomChange, panChange, _ ->
+            scale = (scale * zoomChange).coerceIn(1f, MAX_ZOOM)
+            offset = if (scale <= 1.01f) Offset.Zero else offset + panChange
+        }
+
         Surface(color = SCRIM) {
-            BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            BoxWithConstraints(Modifier.fillMaxSize()) {
                 val available = (maxWidth - DIALOG_PADDING * 2).coerceAtLeast(1.dp)
                 val height = diagramHeight(
-                    parsed.aspectRatio,
-                    available,
-                    MIN_HEIGHT,
-                    (maxHeight * 0.8f).coerceAtLeast(MIN_HEIGHT),
+                    aspectRatio = parsed.aspectRatio,
+                    width = available,
+                    min = MIN_HEIGHT,
+                    max = (maxHeight * 0.78f).coerceAtLeast(MIN_HEIGHT),
                 )
                 Column(
+                    Modifier
+                        .fillMaxSize()
+                        .padding(DIALOG_PADDING),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {
                     Surface(
                         color = PAPER,
-                        shape = MaterialTheme.shapes.medium,
-                        modifier = Modifier.widthIn(max = available).height(height),
+                        shape = CARD_SHAPE,
+                        shadowElevation = 6.dp,
+                        modifier = Modifier
+                            .widthIn(max = available)
+                            .height(height)
+                            .graphicsLayer {
+                                scaleX = scale
+                                scaleY = scale
+                                translationX = offset.x
+                                translationY = offset.y
+                            }
+                            .transformable(transformState)
+                            .pointerInput(Unit) {
+                                detectTapGestures(
+                                    onDoubleTap = {
+                                        if (scale > 1.01f) {
+                                            scale = 1f
+                                            offset = Offset.Zero
+                                        } else {
+                                            scale = 2.5f
+                                        }
+                                    },
+                                )
+                            },
                     ) {
                         Box(Modifier.fillMaxSize().padding(12.dp)) {
-                            DiagramCanvas(parsed, label, Modifier.fillMaxSize())
+                            DiagramCanvas(parsed, Modifier.fillMaxSize())
                         }
                     }
-                    IconButton(onClick = onDismiss, modifier = Modifier.size(56.dp)) {
-                        Icon(
-                            imageVector = Icons.Filled.Close,
-                            contentDescription = "Close diagram",
-                            tint = Color.White,
-                        )
-                    }
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        text = label,
+                        color = Color.White.copy(alpha = 0.92f),
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Medium,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(horizontal = 12.dp),
+                    )
+                    Text(
+                        text = "Pinch to zoom · double-tap to fit",
+                        color = Color.White.copy(alpha = 0.6f),
+                        fontSize = 11.sp,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
+                IconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(8.dp)
+                        .size(48.dp)
+                        .background(Color.Black.copy(alpha = 0.35f), CircleShape),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Close,
+                        contentDescription = "Close diagram",
+                        tint = Color.White,
+                    )
                 }
             }
         }
@@ -260,6 +421,13 @@ private fun FullScreenDiagram(label: String, parsed: ParsedDiagram, onDismiss: (
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
+
+/** Card ceiling: tall figures get more room than wide ones, without taking the screen. */
+@Composable
+private fun chartMaxHeight(): Dp {
+    val screenHeight = LocalConfiguration.current.screenHeightDp.dp
+    return (screenHeight * 0.52f).coerceIn(MIN_HEIGHT, MAX_HEIGHT)
+}
 
 /**
  * Height for a given width + aspect ratio, clamped so a very tall diagram cannot

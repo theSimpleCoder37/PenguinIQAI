@@ -117,6 +117,49 @@ smoke-tested on device `TB336FU`.
 
 ---
 
+## 2026-11-24 — M6: diagrams become the default, richer figures, polished viewer
+
+**Problem reported by the owner:** the model drew diagrams too rarely and exercise sets had no
+diagram-based questions, even though KSVG can render rich figures.
+
+**Prompts (contract v3, still byte-identical in all three assets)**
+- Framing flipped from "only when useful" to **"default to drawing"**: visual learning is the
+  primary teaching tool; draw for structures, processes/cycles, circuits/ray/force diagrams,
+  graphs, comparisons, and box-and-arrow sequences.
+- Budget raised: up to **3 diagrams** per response (was 2), **90 drawn elements** (was 40) and
+  **14000 chars** (was 8000) per diagram; simple ideas stay simple ("4–6 shapes").
+- New layout rules: plan bands before drawing, no overlapping labels/arrows, leader lines for
+  small parts, number parts for busy figures, `<pattern>` hatching and `stroke-dasharray` for
+  broken construction lines, at most three colours plus white.
+- Allow-list extended to `symbol` + `use`, `mask`, `pattern`, `textPath` (all supported by KSVG
+  and now tested); `<filter>` stays banned for cost reasons.
+- Per tool: Answer draws for every visual topic and still tells the student to practise the
+  textbook diagram; Buddy reaches for a picture early when the student is confused (1–3);
+  Exercise now **requires** 1–3 diagram questions on visual chapters using two styles —
+  "study the figure, name the parts marked A/B/C" (preferred) and "draw a neat labelled diagram"
+  without leaking the labels.
+
+**Extraction (more real figures reach the renderer)**
+- Fences with `xml` / `html` / `svg+xml` info strings are accepted when the body validates as SVG.
+- A bare `<svg>…</svg>` in prose is extracted too (160-char floor + code-region guard so a mention
+  inside a code block or indented example stays code).
+- `SvgSanitizer.repair()` rescues documents that only over-decorate (`<style>`, `<filter>` defs,
+  `<image>`, `animate*`, `filter="…"`): the markup is deleted, the result is re-validated with the
+  same allow-list, and a repair that removes every drawable shape is rejected.
+
+**UI polish**
+- Diagram card: 16 dp rounded corners, soft paper (`#FBFCFE`), 1 dp themed border, 1 dp shadow,
+  12 dp padding, corner "enlarge" badge, skeleton-bars loading state, icon + copy for failures.
+- Card height now derives from the aspect ratio clamped to 130 dp … 52 % of screen height.
+- Full-screen viewer is vector with **pinch-zoom (1–4×), pan, double-tap to fit**, a caption from
+  `<title>`, a zoom hint, and a floating close button.
+- Invalid-reason copy is specific: incomplete, unsupported content, or generic failure.
+
+**Output budget:** Answer 12288, Buddy 8192, Exercise 12288 (model ceiling verified at 65,536).
+
+**Verification:** 576 JVM tests / 0 failures / 12 skipped (+8: repair, inline SVG, xml fence,
+symbol/pattern/mask/textPath); `assembleDebug` green; lint 0 errors / 43 warnings.
+
 ## 2026-11-24 — docs/project-context.md brought back in sync + validator guard
 
 **Miss (mine):** M0–M4 changed the toolchain (Kotlin 2.4.20, AGP 9.4.1, KSP 2.3.14, Compose BOM

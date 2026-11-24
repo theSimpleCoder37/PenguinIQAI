@@ -18,8 +18,12 @@ Implemented the **SVG diagram feature** end-to-end on `svg-test`, one phase at a
   (off-main-thread parse, 1.2 s timeout, LRU 24, silent logger, entities/external refs disabled).
 - **M3** `ui/markdown/DiagramBlock.kt` + `AiRichText` block pipeline — paper card, full-screen
   dialog, TalkBack labels, no fade.
-- **M4** prompts v2 (contract + per-tool policy + validated example) and raised
-  `maxOutputTokens` (Answer 8192, Buddy 6144, Exercise 8192 vs the verified 65,536 ceiling).
+- **M4** prompts v2 (contract + per-tool policy + validated example) and raised `maxOutputTokens`.
+- **M6** (after owner feedback "diagrams bahut kam bana raha hai"): contract v3 makes drawing the
+  default (up to 3 diagrams, 90 elements, 14000 chars), Exercise requires 1–3 diagram questions
+  with parts marked A/B/C, extraction accepts `xml`/`html` fences and bare `<svg>` plus a
+  repair pass for over-decorated documents, card height/paper polished, and the full-screen
+  viewer gained pinch-zoom/pan/double-tap. Caps: Answer 12288, Buddy 8192, Exercise 12288.
 
 ## Current focus
 
@@ -47,7 +51,7 @@ Known device-side checks still open (owner):
 | `ui/markdown/DiagramRenderer.kt` | KSVG parse + draw, cache, timeouts, security flags |
 | `ui/markdown/DiagramBlock.kt` | card, sizing, full-screen dialog |
 | `ui/markdown/AiRichText.kt` | `buildRenderBlocks` — text vs diagram dispatch |
-| `assets/prompts/*_v2.txt` | the diagram contract the model follows |
+| `assets/prompts/*_v2.txt` | contract v3: drawing is the default; exercise diagram questions |
 | `net/ToolsEngine.kt` | per-tool `GenerationParams` (maxOutputTokens) |
 | `net/RemoteConfig.kt`, `net/RemoteConfigManager.kt` | v2 prompt keys, bundled payload |
 | `scripts/generate_firebase_config.py` | re-generate the Remote Config JSON for v2 keys |
@@ -55,7 +59,7 @@ Known device-side checks still open (owner):
 
 ## Tests performed
 
-- `./gradlew :app:testDebugUnitTest` → **568 tests, 0 failures, 0 errors, 12 skipped** (46 files).
+- `./gradlew :app:testDebugUnitTest` → **576 tests, 0 failures, 0 errors, 12 skipped** (46 files).
 - `./gradlew :app:assembleDebug` → BUILD SUCCESSFUL, debug APK 34.2 MB.
 - `./gradlew :app:lintDebug` → 0 errors, 42 warnings, 0 `NewApi`.
 - `./gradlew :app:assembleDebugAndroidTest` → BUILD SUCCESSFUL (7 `DiagramRenderTest` cases).

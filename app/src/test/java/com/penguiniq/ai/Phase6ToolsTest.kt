@@ -249,8 +249,8 @@ class Phase6ToolsTest {
         assertTrue(genBody.contains("STUB-PROMPT[answer_prompt_v2]"))
         assertTrue(genBody.contains("user_query: drift speed now"))
         assertTrue(genBody.contains("\"temperature\":0.2"))
-        // SVG diagrams need headroom on top of prose (AnswerMaker: 8192).
-        assertTrue(genBody.contains("\"maxOutputTokens\":8192"))
+        // SVG diagrams need headroom on top of prose (AnswerMaker: 12288).
+        assertTrue(genBody.contains("\"maxOutputTokens\":12288"))
     }
 
     // buddy first turn: no anchor call, anchor set from top unit afterwards

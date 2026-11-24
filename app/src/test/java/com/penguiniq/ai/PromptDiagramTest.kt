@@ -91,10 +91,10 @@ class PromptDiagramTest {
     @Test
     fun example_respects_the_budgets_the_prompt_promises() {
         val svg = exampleSvg(read(assets.first()))
-        assertTrue("example exceeds 8000 chars", svg.length <= 8_000)
+        assertTrue("example exceeds 14000 chars", svg.length <= 14_000)
         val drawn = Regex("<(rect|circle|ellipse|line|polyline|polygon|path|text|tspan|use)\\b")
             .findAll(svg).count()
-        assertTrue("example exceeds 40 drawn elements ($drawn)", drawn <= 40)
+        assertTrue("example exceeds 90 drawn elements ($drawn)", drawn <= 90)
         // The prompt forbids these, so the example must not model them either.
         for (banned in listOf("<script", "<style", "<image", "<foreignObject", "<!DOCTYPE", "<!ENTITY")) {
             assertTrue("example uses banned token $banned", !svg.contains(banned))

@@ -47,21 +47,21 @@
 ### 2.2 Tool: Answer Maker (`Tool.ANSWER`)
 - **What:** answer a question (or up to 10 numbered questions) with a structured, exam-ready answer plus citations.
 - **Inputs:** question text, optional image, current subject + chapter filter, last 6 USER→AI turns as context.
-- **Output:** streamed markdown+LaTeX answer, optionally with up to 2 rendered **SVG diagrams**; [S1]…[Sn] citation chips; citation detail sheet.
+- **Output:** streamed markdown+LaTeX answer, optionally with up to 3 rendered **SVG diagrams**; [S1]…[Sn] citation chips; citation detail sheet.
 - **Implementation:** `net/RealFacade.kt::streamAnswer` → `MultiQuestion.parseQuestions` → `RetrievalEngine.retrieve` per question → `ToolsEngine.AnswerMaker.streamCombined`.
 - **Limitations:** 10-question cap (toast `Only the first N questions were sent.`), 2000 chars/question, 12000 chars total.
 
 ### 2.3 Tool: Learner Buddy (`Tool.BUDDY`)
 - **What:** a tutor-style conversational turn that explains, detects confusion, and remembers the topic.
 - **Inputs:** question, optional image, `BuddyMode` (`SIMPLE` / `HINGLISH`), persisted `BuddyState`.
-- **Output:** streamed explanation + citations, optionally with 1–2 rendered **SVG diagrams**; updated topic state persisted to Room (`sessions.buddyState`).
+- **Output:** streamed explanation + citations, optionally with 1–3 rendered **SVG diagrams**; updated topic state persisted to Room (`sessions.buddyState`).
 - **Implementation:** `net/ToolsEngine.kt::LearnerBuddy.streamTurn`, state types `BuddyState`/`BuddyTurn`, JSON snapshot via `toSnapshotJson`/`buddyStateFromJson`, history rebuild `rebuildBuddyHistory`.
 - **Limitations:** state is per-session and restored from a JSON snapshot; a corrupt snapshot falls back to rebuilt history (query-only turn). `PhaseKey.RECALLING` (anchor-assist) is declared but **not emitted**.
 
 ### 2.4 Tool: Exercise Maker (`Tool.EXERCISE`)
 - **What:** generate a complete HSC-style question set for a chapter, using chapter sources as grounding.
 - **Inputs:** subject + chapter only (no free-text question).
-- **Output:** streamed question set (markdown) that may include up to 2 **SVG stimulus diagrams**, citations, persisted as `Session.exercise` with `exerciseStatus`.
+- **Output:** streamed question set (markdown) that includes 1–3 **SVG stimulus diagrams** whenever the chapter is visual (parts marked `A`, `B`, `C`, never the answers), citations, persisted as `Session.exercise` with `exerciseStatus`.
 - **Implementation:** `RealFacade.streamExercise` → `RetrievalEngine.selectChapterUnits` (**no embeddings**) → `ExerciseMaker.streamExercise`.
 - **Selection algorithm:** deterministic per-section round-robin over type-prioritised units, budget `min(eligible, max(25, floor(sections × 0.90)))`.
 - **Limitations:** requires a chapter; failure keeps the partial text and shows an inline error + retry.
@@ -101,7 +101,7 @@
 - Waiting words → contextual **phase labels** (`net/Phase.kt`) → token stream with caret (`▎`) → settled rich render.
 - Phase labels are queued with a 650 ms minimum dwell (`ui/state/PhaseQueue.kt`) so steps are actually readable.
 - Markdown + `$…$` / `$$…$$` LaTeX render progressively; settled prefixes are frozen and only the active tail re-parses (`ui/markdown/StreamRender.kt`, `AiRichText.kt`).
-- ` ```svg ` fences become **diagram cards**: while the fence is open the card says "Drawing diagram…", once closed the SVG is sanitised and parsed off the main thread, and a malformed/truncated document settles into a friendly "couldn't be drawn" card. Raw SVG XML is never shown to the student.
+- ` ```svg ` fences become **diagram cards**: while the fence is open the card shows a quiet skeleton and "Drawing diagram…", once closed the SVG is sanitised and parsed off the main thread, and a malformed/truncated document settles into a friendly card. Raw SVG XML is never shown to the student. Tapping a card opens a vector viewer with pinch-zoom, pan, and double-tap-to-fit.
 
 ---
 
@@ -185,7 +185,7 @@ PenguinIQAI/
 │       │   │   ├── ui/           # compose: shell, navigation, screens, components, markdown, theme
 │       │   │   └── practice/     # preview-only sandbox (unreferenced by app)
 │       │   └── res/              # theme, drawables (penguin art), xml backup rules
-│       ├── test/java/…           # 46 JVM test files (568 tests)
+│       ├── test/java/…           # 46 JVM test files (576 tests)
 │       └── androidTest/java/…    # 5 instrumented tests (golden path, migrations 4→5, 5→6, diagrams)
 ```
 
@@ -279,7 +279,11 @@ PenguinIQAI/
 - `hideUnmatchedEmphasis` removes **all** dangling `**` markers during streaming but never `_` or single `*` (source ids/bullets stay safe).
 - `orderedListMarker` preserves source numbering across segment splits; the caret `▎` is stripped from copies (`stripCaretForCopy`).
 
-**SVG pipeline (M1–M3).** `buildRenderBlocks(text, streaming)` runs `extractSvgBlocks` on each already-split segment and emits an ordered `List<RenderBlock>` (`Text`, `Diagram`, `DiagramOpen`, `DiagramInvalid`) with per-message ordinals. Ordering is deliberate: extraction happens **before** `normalizeMathDelimiters`/`hideUnmatchedEmphasis`, which apply to `Text` blocks only, so an SVG's literal `$` is never rewritten. Each document passes `SvgSanitizer` (allowlist, 64 KB, 300 elements, depth 16, no DOCTYPE/ENTITY/`on*=`/external href/`data:`/second root) and is then parsed by `KsvgDiagramRenderer` on `Dispatchers.Default` with a 1.2 s timeout and an SHA-256 keyed LRU (24 entries). The card size comes from the document aspect ratio, clamped to 120–340 dp; KSVG honours `preserveAspectRatio`, so a clamped card letterboxes instead of stretching. Content appears at **full opacity immediately** — no fade, matching the streaming invariant.
+**SVG pipeline (M1–M3, widened in M6).** `buildRenderBlocks(text, streaming)` runs `extractSvgBlocks` on each already-split segment and emits an ordered `List<RenderBlock>` (`Text`, `Diagram`, `DiagramOpen`, `DiagramInvalid`) with per-message ordinals. Ordering is deliberate: extraction happens **before** `normalizeMathDelimiters`/`hideUnmatchedEmphasis`, which apply to `Text` blocks only, so an SVG's literal `$` is never rewritten.
+
+Detection is deliberately permissive so a real figure is not lost: a fence whose info string is `svg` (strict) is always treated as a diagram, while `xml`/`html`/`svg+xml` fences are consumed only when the body actually validates as SVG; a bare `<svg>…</svg>` in prose is also extracted (guarded by a 160-character floor and a code-region check so a `<svg>` mention inside a code block stays code). Documents that only add decorative markup (`<style>`, `<filter>` defs, `<image>`, an animation element, `filter="…"`) go through `SvgSanitizer.repair()`, which deletes that markup and re-validates — a rescued figure renders instead of being dropped, and the repair must still contain a drawable shape.
+
+Every document passes `SvgSanitizer` (allowlist incl. `symbol`/`use`, `clipPath`, `mask`, `pattern`, `textPath`; 64 KB, 300 elements, depth 16, no DOCTYPE/ENTITY/`on*=`/external href/`data:`/second root) and is then parsed by `KsvgDiagramRenderer` on `Dispatchers.Default` with a 1.2 s timeout and an SHA-256 keyed LRU (24 entries). The card size comes from the document aspect ratio, clamped to 130 dp–52 % of screen height; KSVG honours `preserveAspectRatio`, so a clamped card letterboxes instead of stretching. The full-screen view is vector and zoomable (pinch 1–4×, pan, double-tap to fit). Content appears at **full opacity immediately** — no fade, matching the streaming invariant.
 
 ### 5.9 UI shell and screens
 - `RootShell` stacks: bottom nav pill, drawer scrim, sheets, dropdowns, toasts — all driven by `AppUiState` booleans; uses system-bar insets and a 400 dp max column on tablets.
@@ -536,7 +540,7 @@ python3 scripts/validate-memory.py            # validate memory docs
 
 ## 15. Testing Architecture
 
-- **JVM unit tests (46 files, 568 tests at last run, 12 skipped)** in `app/src/test/java/com/penguiniq/ai/`, organised by development phase (`Phase3RemoteConfigTest`, `Phase5RetrievalTest`, `Phase11RRoutingTest`, …) plus focused suites for rendering (`StreamingRenderPolishTest`, `MarkdownStreamingLexerTest`, `MathMeasureTest`), diagrams (`SvgBlocksTest`, `SvgParseTest`, `PromptDiagramTest`), state (`StateFoundationTest`, `PhaseQueueTest`), and pure logic (`UsageCalculatorTest`, `PromptContractTest`, `MultiQuestion` cases).
+- **JVM unit tests (46 files, 576 tests at last run, 12 skipped)** in `app/src/test/java/com/penguiniq/ai/`, organised by development phase (`Phase3RemoteConfigTest`, `Phase5RetrievalTest`, `Phase11RRoutingTest`, …) plus focused suites for rendering (`StreamingRenderPolishTest`, `MarkdownStreamingLexerTest`, `MathMeasureTest`), diagrams (`SvgBlocksTest`, `SvgParseTest`, `PromptDiagramTest`), state (`StateFoundationTest`, `PhaseQueueTest`), and pure logic (`UsageCalculatorTest`, `PromptContractTest`, `MultiQuestion` cases).
 - **Contract tests:** `PromptContractTest` verifies the shared prompt contract section is present and byte-identical across the three assets; `PromptDiagramTest` runs the prompt's own worked SVG example through the real sanitiser + KSVG parser (so the prompts can never teach a format the app cannot draw); prompt integrity is additionally enforced at runtime by SHA-256 comparison in `validateWirePayload`. The prompt directory is declared as a `Test` task input so an asset-only edit re-runs the suite. `Phase1ContractsTest` pins domain contracts; `PenguinTokenTest` pins design tokens.
 - **Live tests are opt-in/skipped** by default (`Phase4LiveTransportTest`, `Phase5LiveRetrievalTest`, `Phase6LiveToolsTest`) — they need real keys and are excluded from the normal green run.
 - **Instrumented tests (5):** `GoldenPathTest` (smoke), `Migration4To5Test`, `Migration5To6Test` (Room `MigrationTestHelper` with committed schema JSONs), `ExampleInstrumentedTest`, and `DiagramRenderTest` (7 cases: ink is actually drawn, dense gradient/clipPath/`<use>` document, ordering, pending/invalid cards, full-screen tap).
@@ -576,8 +580,8 @@ python3 scripts/validate-memory.py            # validate memory docs
 | Version gate | `minAppVersionCode` is validated but **not enforced** against the installed app (see `.agent-memory/known-issues.md`) |
 | Unemitted phases | `PhaseKey.RECALLING` and `FINALIZING` are declared but never emitted |
 | SVG renderer | `hu.oandras.ksvg:ksvg:1.0.0-beta03` requires Kotlin 2.4 metadata and minSdk 26; a renderer swap must go through the `DiagramRenderer` interface |
-| Diagram contract | Format is owned by the shared prompt contract (identical across all three assets, max 2 diagrams, 40 elements and 8000 chars each); the sanitiser allowlist must match it |
-| Model output ceiling | `gemini-3.5-flash-lite` allows 65,536 output tokens; app caps are 8192 (Answer), 6144 (Buddy), 8192 (Exercise) |
+| Diagram contract | Format is owned by the shared prompt contract (identical across all three assets, up to 3 diagrams, 90 elements and 14000 chars each); the sanitiser allowlist must match it |
+| Model output ceiling | `gemini-3.5-flash-lite` allows 65,536 output tokens; app caps are 12288 (Answer), 8192 (Buddy), 12288 (Exercise) |
 | Dev-only code | `practice/PracticeBasics.kt`, `ui/components/ComponentGallery.kt`, `ui/theme/TokenGallery.kt` are preview-only sandboxes |
 | Automation | No CI workflows, no ktlint/detekt; only the local memory validator + optional git hook |
 
