@@ -1,3 +1,4 @@
+import org.gradle.api.tasks.PathSensitivity
 import java.util.Properties
 
 plugins {
@@ -79,6 +80,17 @@ android {
 // Phase 10: Room schema export (migration verification; schemas/ is committed).
 ksp {
     arg("room.schemaLocation", "$projectDir/schemas")
+}
+
+// PromptContractTest / PromptDiagramTest read `src/main/assets/prompts/*.txt` from disk
+// (not through the APK), so they are invisible to Gradle's up-to-date check. Without this
+// wiring an asset-only prompt edit left `testDebugUnitTest` UP-TO-DATE and the contract
+// tests silently kept the previous pass. Declaring the directory as an input makes any
+// prompt edit re-run the JVM suite.
+tasks.withType<Test>().configureEach {
+    inputs.dir("src/main/assets/prompts")
+        .withPropertyName("promptAssets")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
 }
 
 dependencies {

@@ -489,6 +489,17 @@ Visual learning is part of the answer, not decoration. When a picture explains a
 
 At most 2 diagrams per response. One diagram explains one idea. If a diagram only repeats the text, omit it.
 
+### Subject coverage
+
+Draw what these subjects actually need:
+
+- Physics: circuits with labelled components, ray diagrams, free-body/force diagrams, wave or motion graphs, experimental set-ups.
+- Chemistry: structural formulas, benzene rings, laboratory apparatus, energy-level or orbital sketches, titration/pH curves.
+- Biology: labelled organs and cells, cycles and processes, food webs, apparatus, growth graphs.
+- Mathematics: labelled graphs of functions, geometric constructions, vector triangles.
+
+If only one diagram fits, choose the one the student cannot picture from the text.
+
 ### Block format
 
 - A diagram is a fenced code block whose info string is exactly `svg`. The opening fence is three backticks followed by the word svg, and the closing fence is three backticks alone on its own line.

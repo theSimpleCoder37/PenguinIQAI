@@ -146,6 +146,13 @@ Exercise uses diagrams only as question stimuli (max 2 per set, never an answer)
 raised to 8192 (Answer), 6144 (Buddy), 8192 (Exercise) against the verified 65,536 ceiling of
 `gemini-3.5-flash-lite`.
 
+**M4b — coverage + test wiring.** The contract now lists the diagrams each HSC subject needs
+(Physics circuits/ray/force/graphs, Chemistry structures/apparatus/curves, Biology organs/cycles,
+Mathematics graphs/constructions) and tells the model to pick the one diagram the text cannot
+convey. `app/build.gradle.kts` declares `src/main/assets/prompts` as an input of every `Test`
+task: the contract tests read the assets from disk, so without this an asset-only prompt edit
+left the suite UP-TO-DATE and the contract silently stayed "green" on stale text.
+
 **Verification:** 568 JVM tests / 0 failures / 12 skipped (46 files, +65 tests over M0);
 `assembleDebug` green (APK 34.2 MB); lint 0 errors / 42 warnings; `assembleDebugAndroidTest` green
 (7 `DiagramRenderTest` cases, not executed — device QA is the owner's). Prompt contract: 11 checks;
