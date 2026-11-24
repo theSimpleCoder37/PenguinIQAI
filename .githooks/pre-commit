@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# PenguinIQ AI — pre-commit memory check.
+#
+# Installed by scripts/install-git-hooks.sh (copied to .git/hooks/pre-commit).
+# Behaviour:
+#   * runs scripts/validate-memory.py
+#   * blocks the commit only on a structural FAIL (missing/empty memory file,
+#     broken link, secret in docs) — bypass with: git commit --no-verify
+#   * prints a reminder when app source changed but no memory file is staged
+#
+# This is a convenience guard, not proof of factual accuracy.
+
+set -u
+
+REPO_ROOT="$(git rev-parse --show-toplevel)"
+cd "$REPO_ROOT" || exit 0
+
+VALIDATOR="scripts/validate-memory.py"
+if [ ! -f "$VALIDATOR" ]; then
+    echo "[memory] $VALIDATOR not found — skipping validation."
+    exit 0
+fi
+
+if ! command -v python3 >/dev/null 2>&1; then
+    echo "[memory] python3 not available — skipping validation."
+    exit 0
+fi
+
+echo "[memory] validating project memory..."
+python3 "$VALIDATOR" --quiet
+STATUS=$?
+
+STAGED="$(git diff --cached --name-only)"
+if printf '%s\n' "$STAGED" | grep -qE '^app/src/(main|test|androidTest)/'; then
+    if ! printf '%s\n' "$STAGED" | grep -qE '^\.agent-memory/'; then
+        echo "[memory] reminder: app sources are staged but .agent-memory/ is not updated."
+        echo "[memory]           update current-state.md + session-handoff.md after meaningful work."
+    fi
+fi
+
+if [ "$STATUS" -ne 0 ]; then
+    echo "[memory] BLOCKED: structural problem in the memory system."
+    echo "[memory] Fix the FAIL lines above, or bypass once with: git commit --no-verify"
+    exit 1
+fi
+
+exit 0
