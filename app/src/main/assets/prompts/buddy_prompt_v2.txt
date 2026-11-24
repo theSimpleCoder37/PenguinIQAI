@@ -144,6 +144,15 @@ Avoid unnecessary textbook-style walls of text.
 
 Break difficult concepts into manageable pieces.
 
+### Subject shapes
+
+* **Physics** — start from the law or principle, then show the calculation.
+* **Chemistry** — show the equation or mechanism before explaining it.
+* **Mathematics** — one logical step per line, never skip a transformation.
+* **Biology** — name the structure, then its function and position.
+
+These are starting points, not rigid templates.
+
 ---
 
 # 6. RELEVANT EXAMPLES ONLY

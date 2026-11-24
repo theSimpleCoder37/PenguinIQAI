@@ -36,6 +36,9 @@ Do this **before** any task work. Do not ask the user to re-explain previous ses
 | 6 | `.agent-memory/decisions.md` (when architecture is involved) | why things are the way they are |
 | 7 | `.agent-memory/changelog.md` (recent entries when history matters) | what changed lately |
 
+When the task touches diagrams, also read [`docs/svg-diagram-spec.md`](docs/svg-diagram-spec.md)
+before editing prompts, the sanitiser, or the renderer.
+
 Then **verify the code you are about to touch** (see §4).
 
 **"Let's continue where we left off" means:** load the files above → read `NEXT ACTION` in
@@ -86,6 +89,7 @@ Cached conversation memory is not a source of truth. `git diff` and the file on 
 | Provider base URLs / model ids come from Remote Config, never from UI input | security + routing regressions |
 | Never add `\( \)` / `\[ \]` LaTeX to prompts | renderer expects `$…$` / `$$…$$` only |
 | Streaming content must appear at full opacity instantly (no per-segment fade/layout animation) | visible ghosting/jitter regression |
+| SVG work must follow `docs/svg-diagram-spec.md` (KSVG allow-list, sanitiser/repair/polish rules, fixture tests) | diagrams silently stop rendering or lose scientific accuracy |
 
 ---
 

@@ -162,6 +162,7 @@ PenguinIQAI/
 ├── AGENTS.md                     # AI operating manual (how to work here)
 ├── instructions.md               # original user-provided master instructions (preserved)
 ├── docs/project-context.md       # ← this file (technical knowledge base)
+├── docs/svg-diagram-spec.md      # SVG pipeline, KSVG compatibility matrix, validation rules
 ├── .agent-memory/                # changing status: state, decisions, changelog, issues, handoff
 ├── .githooks/pre-commit          # optional memory guard (installed by scripts/install-git-hooks.sh)
 ├── DATABASE_MIGRATION_GUIDE.md   # mandatory Room migration procedure
@@ -185,7 +186,7 @@ PenguinIQAI/
 │       │   │   ├── ui/           # compose: shell, navigation, screens, components, markdown, theme
 │       │   │   └── practice/     # preview-only sandbox (unreferenced by app)
 │       │   └── res/              # theme, drawables (penguin art), xml backup rules
-│       ├── test/java/…           # 46 JVM test files (576 tests)
+│       ├── test/java/…           # 48 JVM test files (589 tests)
 │       └── androidTest/java/…    # 5 instrumented tests (golden path, migrations 4→5, 5→6, diagrams)
 ```
 
@@ -279,9 +280,12 @@ PenguinIQAI/
 - `hideUnmatchedEmphasis` removes **all** dangling `**` markers during streaming but never `_` or single `*` (source ids/bullets stay safe).
 - `orderedListMarker` preserves source numbering across segment splits; the caret `▎` is stripped from copies (`stripCaretForCopy`).
 
+Diagram details (compatibility matrix, sanitiser/repair/polish rules, subject expectations) live in
+[`svg-diagram-spec.md`](svg-diagram-spec.md).
+
 **SVG pipeline (M1–M3, widened in M6).** `buildRenderBlocks(text, streaming)` runs `extractSvgBlocks` on each already-split segment and emits an ordered `List<RenderBlock>` (`Text`, `Diagram`, `DiagramOpen`, `DiagramInvalid`) with per-message ordinals. Ordering is deliberate: extraction happens **before** `normalizeMathDelimiters`/`hideUnmatchedEmphasis`, which apply to `Text` blocks only, so an SVG's literal `$` is never rewritten.
 
-Detection is deliberately permissive so a real figure is not lost: a fence whose info string is `svg` (strict) is always treated as a diagram, while `xml`/`html`/`svg+xml` fences are consumed only when the body actually validates as SVG; a bare `<svg>…</svg>` in prose is also extracted (guarded by a 160-character floor and a code-region check so a `<svg>` mention inside a code block stays code). Documents that only add decorative markup (`<style>`, `<filter>` defs, `<image>`, an animation element, `filter="…"`) go through `SvgSanitizer.repair()`, which deletes that markup and re-validates — a rescued figure renders instead of being dropped, and the repair must still contain a drawable shape.
+Detection is deliberately permissive so a real figure is not lost: a fence whose info string is `svg` (strict) is always treated as a diagram, while `xml`/`html`/`svg+xml` fences are consumed only when the body actually validates as SVG; a bare `<svg>…</svg>` in prose is also extracted (guarded by a 160-character floor and a code-region check so a `<svg>` mention inside a code block stays code). Documents that only add decorative markup (`<style>`, `<filter>` defs, `<image>`, an animation element, `filter="…"`) go through `SvgSanitizer.repair()`, which deletes that markup and re-validates — a rescued figure renders instead of being dropped, and the repair must still contain a drawable shape. `SvgQuality.polish()` then drops unusable leaves (empty `<text>`, `<text>` with no `x`/`y`, NaN or negative geometry) and clamps out-of-range `font-size` values; a clean document is returned byte-identical.
 
 Every document passes `SvgSanitizer` (allowlist incl. `symbol`/`use`, `clipPath`, `mask`, `pattern`, `textPath`; 64 KB, 300 elements, depth 16, no DOCTYPE/ENTITY/`on*=`/external href/`data:`/second root) and is then parsed by `KsvgDiagramRenderer` on `Dispatchers.Default` with a 1.2 s timeout and an SHA-256 keyed LRU (24 entries). The card size comes from the document aspect ratio, clamped to 130 dp–52 % of screen height; KSVG honours `preserveAspectRatio`, so a clamped card letterboxes instead of stretching. The full-screen view is vector and zoomable (pinch 1–4×, pan, double-tap to fit). Content appears at **full opacity immediately** — no fade, matching the streaming invariant.
 
@@ -540,7 +544,7 @@ python3 scripts/validate-memory.py            # validate memory docs
 
 ## 15. Testing Architecture
 
-- **JVM unit tests (46 files, 576 tests at last run, 12 skipped)** in `app/src/test/java/com/penguiniq/ai/`, organised by development phase (`Phase3RemoteConfigTest`, `Phase5RetrievalTest`, `Phase11RRoutingTest`, …) plus focused suites for rendering (`StreamingRenderPolishTest`, `MarkdownStreamingLexerTest`, `MathMeasureTest`), diagrams (`SvgBlocksTest`, `SvgParseTest`, `PromptDiagramTest`), state (`StateFoundationTest`, `PhaseQueueTest`), and pure logic (`UsageCalculatorTest`, `PromptContractTest`, `MultiQuestion` cases).
+- **JVM unit tests (48 files, 589 tests at last run, 12 skipped)** in `app/src/test/java/com/penguiniq/ai/`, organised by development phase (`Phase3RemoteConfigTest`, `Phase5RetrievalTest`, `Phase11RRoutingTest`, …) plus focused suites for rendering (`StreamingRenderPolishTest`, `MarkdownStreamingLexerTest`, `MathMeasureTest`), diagrams (`SvgBlocksTest`, `SvgQualityTest`, `SvgParseTest`, `DiagramSubjectFixturesTest`, `PromptDiagramTest`), state (`StateFoundationTest`, `PhaseQueueTest`), and pure logic (`UsageCalculatorTest`, `PromptContractTest`, `MultiQuestion` cases).
 - **Contract tests:** `PromptContractTest` verifies the shared prompt contract section is present and byte-identical across the three assets; `PromptDiagramTest` runs the prompt's own worked SVG example through the real sanitiser + KSVG parser (so the prompts can never teach a format the app cannot draw); prompt integrity is additionally enforced at runtime by SHA-256 comparison in `validateWirePayload`. The prompt directory is declared as a `Test` task input so an asset-only edit re-runs the suite. `Phase1ContractsTest` pins domain contracts; `PenguinTokenTest` pins design tokens.
 - **Live tests are opt-in/skipped** by default (`Phase4LiveTransportTest`, `Phase5LiveRetrievalTest`, `Phase6LiveToolsTest`) — they need real keys and are excluded from the normal green run.
 - **Instrumented tests (5):** `GoldenPathTest` (smoke), `Migration4To5Test`, `Migration5To6Test` (Room `MigrationTestHelper` with committed schema JSONs), `ExampleInstrumentedTest`, and `DiagramRenderTest` (7 cases: ink is actually drawn, dense gradient/clipPath/`<use>` document, ordering, pending/invalid cards, full-screen tap).
@@ -624,5 +628,6 @@ python3 scripts/validate-memory.py            # validate memory docs
 | [`../.agent-memory/changelog.md`](../.agent-memory/changelog.md) | Chronological history of meaningful changes |
 | [`../.agent-memory/known-issues.md`](../.agent-memory/known-issues.md) | Confirmed bugs and limitations |
 | [`../.agent-memory/session-handoff.md`](../.agent-memory/session-handoff.md) | Exact continuation info for a new session |
+| [`svg-diagram-spec.md`](svg-diagram-spec.md) | SVG pipeline, KSVG compatibility, sanitiser/quality rules, subject diagram expectations |
 | [`../DATABASE_MIGRATION_GUIDE.md`](../DATABASE_MIGRATION_GUIDE.md) | Mandatory Room migration procedure |
 | [`../ROADMAP.md`](../ROADMAP.md) | Android frontend roadmap / UI spec progress |

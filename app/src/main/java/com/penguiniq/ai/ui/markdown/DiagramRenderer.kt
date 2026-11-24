@@ -71,29 +71,33 @@ object KsvgDiagramRenderer : DiagramRenderer {
 
     override suspend fun parse(svg: String): ParsedDiagram? {
         if (SvgSanitizer.check(svg) != null) return null
-        val key = cacheKey(svg)
+        // Quality polish is idempotent, and applying it here guarantees that even
+        // a caller which skipped extraction cannot hand KSVG a document with a
+        // label parked at the origin or a NaN coordinate.
+        val document = SvgQuality.polishSvg(svg)
+        val key = cacheKey(document)
         synchronized(cache) { cache[key] }?.let { return it }
 
         val parsed = withContext(Dispatchers.Default) {
             try {
                 withTimeout(PARSE_TIMEOUT_MS) {
-                    val document = SVG.getFromString(
-                        svg = svg,
+                    val parsedSvg = SVG.getFromString(
+                        svg = document,
                         parseAnimations = false,
                         loggerContext = SilentLogger,
                         externalFileResolver = null,
                         isInternalEntitiesEnabled = false,
                     )
                     parseCount.incrementAndGet()
-                    ParsedDiagram(document, aspectRatioOf(document))
+                    ParsedDiagram(parsedSvg, aspectRatioOf(parsedSvg))
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Throwable) {
                 // Reason enum + size only: the document itself must never be logged.
                 DiagnosticLog.log {
-                    "[Diagram] parse failed ${e::class.simpleName} len=${svg.length} " +
-                        "reason=${SvgSanitizer.check(svg)}"
+                    "[Diagram] parse failed ${e::class.simpleName} len=${document.length} " +
+                        "reason=${SvgSanitizer.check(document)}"
                 }
                 null
             }

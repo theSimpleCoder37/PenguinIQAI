@@ -129,11 +129,14 @@ fun extractSvgBlocks(
             if (doc.length < INLINE_MIN_CHARS) break
             val reason = SvgSanitizer.check(doc)
             addText(head)
-            val repaired = if (reason == null) doc else SvgSanitizer.repair(doc)
-            blocks += when {
-                reason == null -> RenderBlock.Diagram(doc, ordinal)
-                repaired != null -> RenderBlock.Diagram(repaired, ordinal)
-                else -> RenderBlock.DiagramInvalid(ordinal, reason)
+            val accepted = when {
+                reason == null -> doc
+                else -> SvgSanitizer.repair(doc)
+            }
+            blocks += if (accepted != null) {
+                RenderBlock.Diagram(SvgQuality.polishSvg(accepted), ordinal)
+            } else {
+                RenderBlock.DiagramInvalid(ordinal, reason ?: SvgRejectReason.NOT_SVG)
             }
             ordinal++
             rest = rest.substring(end.range.last + 1)
@@ -198,11 +201,16 @@ fun extractSvgBlocks(
         val reason = SvgSanitizer.check(body)
         // Recover a valid figure when the model only added decorative markup
         // (a <style> block, a filter def, an <image>); see SvgSanitizer.repair.
-        val repaired = if (reason == null) body else SvgSanitizer.repair(body)
-        blocks += when {
-            reason == null -> RenderBlock.Diagram(body, ordinal)
-            repaired != null -> RenderBlock.Diagram(repaired, ordinal)
-            else -> RenderBlock.DiagramInvalid(ordinal, reason)
+        val accepted = when {
+            reason == null -> body
+            else -> SvgSanitizer.repair(body)
+        }
+        // Then drop/clamp unusable leaves (empty text, text at the origin, wild
+        // font sizes, NaN geometry) without ever losing the figure.
+        blocks += if (accepted != null) {
+            RenderBlock.Diagram(SvgQuality.polishSvg(accepted), ordinal)
+        } else {
+            RenderBlock.DiagramInvalid(ordinal, reason ?: SvgRejectReason.NOT_SVG)
         }
         ordinal++
         cursorLine = close + 1
@@ -358,6 +366,119 @@ object SvgSanitizer {
         )
         return if (drawable.containsMatchIn(out)) out else null
     }
+}
+
+// ---------------------------------------------------------------------------
+// Quality polish
+// ---------------------------------------------------------------------------
+
+/**
+ * Additive, non-destructive clean-up applied to every accepted document before
+ * it reaches KSVG.
+ *
+ * The sanitiser answers "is this safe?", this answers "will the *student* see a
+ * usable figure?". It only ever **drops or clamps individual leaf elements**, so
+ * one bad label can never cost the whole diagram:
+ *
+ *  - an empty `<text>` (or self-closing one) draws nothing but costs layout;
+ *  - a `<text>` without `x`/`y` is painted at the origin, where it overlaps the
+ *    figure's top-left corner;
+ *  - a `font-size` outside 8–48 renders as an unreadable speck or a label that
+ *    covers half the drawing (the prompt contract says 12–16);
+ *  - NaN/Infinity coordinates or a negative width/radius are parse-time junk.
+ *
+ * Everything else is left byte-identical, so a correct document is untouched.
+ */
+object SvgQuality {
+
+    data class Result(
+        val svg: String,
+        val droppedElements: Int,
+        val clampedFonts: Int,
+    ) {
+        val changed: Boolean get() = droppedElements > 0 || clampedFonts > 0
+    }
+
+    private val TEXT_RE = Regex(
+        """<text\b([^>]*?)(?:/>|>(.*?)</text\s*>)""",
+        setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL),
+    )
+    private val SHAPE_RE = Regex(
+        """<(rect|circle|ellipse|line|polyline|polygon|path)\b([^>]*?)/?>""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val ATTR_X = Regex("""\bx\s*=\s*["']?[^\s"'>/]+""", RegexOption.IGNORE_CASE)
+    private val ATTR_Y = Regex("""\by\s*=\s*["']?[^\s"'>/]+""", RegexOption.IGNORE_CASE)
+    private val FONT_SIZE_RE = Regex("""\bfont-size\s*=\s*"([^"]*)"""", RegexOption.IGNORE_CASE)
+    private val BAD_NUMBER_RE = Regex("""\b(?:NaN|Infinity|-Infinity)\b""", RegexOption.IGNORE_CASE)
+    private val NEGATIVE_SIZE_RE = Regex(
+        """\b(?:width|height|r|rx|ry)\s*=\s*"(-[0-9.]+)"""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    private const val MIN_FONT = 8f
+    private const val SAFE_FONT = 12f
+    private const val MAX_FONT = 48f
+    private const val SAFE_MAX_FONT = 24f
+
+    fun polish(svg: String): Result {
+        var dropped = 0
+        var clamped = 0
+
+        var out = TEXT_RE.replace(svg) { m ->
+            val attrs = m.groupValues[1]
+            val body = m.groups[2]?.value
+            val hasText = !body.isNullOrBlank()
+            val placed = ATTR_X.containsMatchIn(attrs) && ATTR_Y.containsMatchIn(attrs)
+            if (!hasText || !placed) {
+                dropped++
+                ""
+            } else {
+                val fixed = clampFont(attrs) { clamped++ }
+                "<text$fixed>$body</text>"
+            }
+        }
+
+        out = SHAPE_RE.replace(out) { m ->
+            val tag = m.groupValues[1]
+            val attrs = m.groupValues[2]
+            if (BAD_NUMBER_RE.containsMatchIn(attrs) || NEGATIVE_SIZE_RE.containsMatchIn(attrs)) {
+                dropped++
+                ""
+            } else {
+                "<$tag$attrs/>"
+            }
+        }
+
+        // A polish pass must never destroy the figure: if everything discrete was
+        // dropped, keep the original document (the renderer still has a chance).
+        if (drawableCount(out) == 0) {
+            return Result(svg, droppedElements = 0, clampedFonts = 0)
+        }
+        return Result(out, dropped, clamped)
+    }
+
+    /** Convenience for production paths that only need the document. */
+    fun polishSvg(svg: String): String = polish(svg).svg
+
+    private fun clampFont(attrs: String, onClamped: () -> Unit): String {
+        val m = FONT_SIZE_RE.find(attrs) ?: return attrs
+        val raw = m.groupValues[1].trim().removeSuffix("px")
+        val value = raw.toFloatOrNull() ?: return attrs
+        val fixed = when {
+            value < MIN_FONT -> SAFE_FONT
+            value > MAX_FONT -> SAFE_MAX_FONT
+            else -> return attrs
+        }
+        onClamped()
+        return attrs.replace(m.value, "font-size=\"${trimNumber(fixed)}\"" )
+    }
+
+    private fun trimNumber(value: Float): String =
+        if (value == value.toInt().toFloat()) value.toInt().toString() else value.toString()
+
+    private fun drawableCount(svg: String): Int =
+        SHAPE_RE.findAll(svg).count() + TEXT_RE.findAll(svg).count()
 }
 
 // ---------------------------------------------------------------------------

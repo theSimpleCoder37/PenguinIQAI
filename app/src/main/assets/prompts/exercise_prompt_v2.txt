@@ -306,6 +306,13 @@ Ask for the textbook diagram without giving the finished labelled answer:
 
 Never mark a draw-it-yourself question with the label names you are asking for.
 
+### Subject examples
+
+- **Physics:** circuit with meters marked A/B; ray diagram with the object position marked; free-body diagram with forces marked 1/2/3.
+- **Chemistry:** labelled apparatus; benzene ring with substituent positions marked; reaction scheme with two stages marked 1/2.
+- **Mathematics:** a plotted curve with marked points; a geometrical construction with given parts marked.
+- **Biology:** a labelled organ or cell with parts marked A/B/C; a process cycle with two stages marked.
+
 ### Rules
 
 - The figure must be the stimulus for the question directly below it.

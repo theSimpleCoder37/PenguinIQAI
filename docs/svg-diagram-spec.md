@@ -1,0 +1,208 @@
+# SVG Diagram Specification — PenguinIQ AI
+
+> **Purpose:** the single reference for how diagrams are produced, validated and rendered.
+> Everything here is grounded in the shipped code, not in generic SVG documentation.
+>
+> **Last verified:** 2026-11-24 · branch `svg-test` · KSVG `1.0.0-beta03` · minSdk 26
+> **Code of record:** `ui/markdown/SvgBlocks.kt`, `ui/markdown/DiagramRenderer.kt`,
+> `ui/markdown/DiagramBlock.kt`, `assets/prompts/*_v2.txt` (§ "Diagrams (SVG)")
+> **Tests of record:** `SvgBlocksTest`, `SvgQualityTest`, `SvgParseTest`,
+> `DiagramSubjectFixturesTest`, `PromptDiagramTest`, `DiagramRenderTest` (device)
+
+---
+
+## 1. Pipeline
+
+```
+model output
+   │
+   ├─ 1. extractSvgBlocks()        fence (svg / xml / html / svg+xml) or bare <svg>…</svg>
+   │                               → Text / Diagram / DiagramOpen / DiagramInvalid blocks
+   ├─ 2. SvgSanitizer.check()      safety + budget allow-list (rejects → friendly card)
+   ├─ 3. SvgSanitizer.repair()     optional: strip <style>/<filter>/<image>/animate*, re-validate
+   ├─ 4. SvgQuality.polish()       optional: drop unusable leaves, clamp font sizes
+   ├─ 5. KsvgDiagramRenderer       parse off-main (1.2 s timeout), LRU(24) by SHA-256
+   └─ 6. DiagramBlock              card (aspect-fit) → full-screen viewer (pinch 1–4×)
+```
+
+Step order matters. Extraction runs **before** `normalizeMathDelimiters`, so an SVG's literal
+`$` is never rewritten by the math pipeline. Steps 2–4 never throw and never surface raw XML to
+the student.
+
+---
+
+## 2. Renderer capabilities (KSVG, verified)
+
+Verified by reading the packaged `ksvg-1.0.0-beta03.aar` and by the subject fixtures test.
+
+| Capability | Status | Notes |
+|---|---|---|
+| Shapes: `rect`, `circle`, `ellipse`, `line`, `polyline`, `polygon`, `path` | **Supported** | `path` supports arcs (`A`), beziers, `Z` |
+| `g`, `defs`, `title`, `desc` | **Supported** | `<title>`/`<desc>` power the TalkBack label |
+| `linearGradient`, `radialGradient`, `stop` | **Supported** | referenced as `fill="url(#id)"` |
+| `marker` + `marker-end` | **Supported** | the only correct way to draw arrowheads |
+| `use` + `symbol` | **Supported** | reusable organelle/component shapes |
+| `clipPath` | **Supported** | `clip-path="url(#id)"` |
+| `mask`, `pattern` | **Supported** | hatching for regions; tested |
+| `text`, `tspan`, `textPath` | **Supported** | `tspan` supports `x`/`dy` line breaks |
+| `transform` (`translate`, `rotate`, `scale`) | **Supported** | on `<g>` and shapes |
+| `preserveAspectRatio` | **Supported** | default `xMidYMid meet` → **letterbox, never stretch** |
+| `image` | Supported by KSVG, **banned here** | external/data URLs are a security and privacy risk |
+| `style` element, CSS classes | Supported by KSVG, **banned here** | presentation attributes only, so the contract stays deterministic |
+| `filter` / `fe*` | Supported by KSVG, **banned here** | GPU/CPU cost with no learning benefit; `repair()` strips them |
+| `animate*` | Supported by KSVG, **disabled here** | `parseAnimations = false`; content must be static |
+| `switch`, `foreignObject`, `a`, `iframe` | Not used | banned by the allow-list |
+
+### Parser configuration (security — do not weaken)
+
+```kotlin
+SVG.getFromString(
+    svg = document,
+    parseAnimations = false,
+    loggerContext = SilentLogger,        // nothing from model output reaches logcat
+    externalFileResolver = null,         // no file/network access
+    isInternalEntitiesEnabled = false,   // no entity expansion (billion laughs)
+)
+```
+
+The sanitiser runs **twice**: at extraction and again inside `KsvgDiagramRenderer.parse`.
+
+---
+
+## 3. Sanitiser (reject) rules
+
+`SvgSanitizer.check()` returns `null` for renderable, otherwise a `SvgRejectReason`.
+
+| Rule | Limit / value | Reason on failure |
+|---|---|---|
+| Document size | ≤ 64,000 chars (contract soft budget: 14,000) | `TOO_LARGE` |
+| Elements | ≤ 300 (contract soft budget: 90) | `TOO_MANY_ELEMENTS` |
+| Nesting depth | ≤ 16 | `TOO_DEEP` |
+| Element allow-list | see §2 | `UNSUPPORTED_TAG` |
+| `on*=` attributes | forbidden | `FORBIDDEN_ATTRIBUTE` |
+| `href`/`xlink:href` | local `#fragment` only | `EXTERNAL_REFERENCE` |
+| `data:` anywhere | forbidden | `EXTERNAL_REFERENCE` |
+| `<!DOCTYPE>`/`<!ENTITY>`/`<?xml-stylesheet?>` | forbidden | `DECLARATION` |
+| Root documents | exactly one `<svg>` | `NOT_SVG` |
+| Missing `</svg>` | forbidden | `INCOMPLETE` |
+| Empty payload | forbidden | `EMPTY` |
+| Not an SVG document | forbidden | `NOT_SVG` |
+
+## 4. Repair rules (rescue, never weaken)
+
+`SvgSanitizer.repair()` is tried only after a rejection. It deletes decorative markup and
+re-validates with the same allow-list:
+
+- `<style>…</style>`, `<filter>…</filter>`, `<foreignObject>…</foreignObject>`, `<script>…</script>`
+- `animate*` elements
+- `<image …>`, `<iframe …>`
+- `filter="…"` attributes
+
+A repair is accepted only if the result passes `check()` **and** still contains a drawable shape
+(`rect|circle|ellipse|line|polyline|polygon|path|text|tspan|use`). A repair that empties the figure
+is discarded, so a hostile or degenerate document still ends in the friendly card.
+
+## 5. Quality polish rules (fix, never reject)
+
+`SvgQuality.polish()` is additive. A clean document is returned **byte-identical**.
+
+| Condition | Action |
+|---|---|
+| `<text></text>` or self-closing `<text/>` | drop that element |
+| `<text>` missing `x` or `y` | drop (it would paint at the origin, over the figure) |
+| `font-size` < 8 | clamp to 12 |
+| `font-size` > 48 | clamp to 24 |
+| `NaN`/`Infinity` in an attribute | drop that element |
+| negative `width`/`height`/`r`/`rx`/`ry` | drop that element |
+| every discrete element dropped | return the original document unchanged |
+
+## 6. Authoring contract (what the model is told)
+
+The authoritative text is the shared `## Diagrams (SVG)` section in each prompt asset, which is
+**byte-identical across all three prompts** (enforced by `PromptContractTest`).
+
+- Block: fenced code block with info string `svg`, exactly one `<svg>` element inside.
+- Root: `xmlns="http://www.w3.org/2000/svg"`, `viewBox="0 0 W H"` with W/H 200–800. No `width`,
+  no `height` (the app fits to screen width and keeps the aspect ratio).
+- Budgets: up to **3 diagrams** per response, **90 drawn elements** and **14,000 chars** each.
+- Palette: `#1F2A37` outline, `#2563EB` accent, `#0EA5E9` highlight, `#6B7280` muted,
+  `#FFFFFF`, light accent tint `#E8F1FF`. At most three colours plus white per figure.
+- Text: `font-family="sans-serif"`, `font-size` 12–16, `x`/`y` always present, ≤ 10 words per
+  `<text>`, ASCII only (formulas as `CO2`, units as `m/s`, Greek as words).
+- Accessibility: `<title>` (≤ 60 chars) and `<desc>` (≤ 160 chars, one sentence) first.
+- Placement: immediately after the paragraph/question that mentions it; never in the first
+  paragraph, a list item, a table cell or a blockquote.
+
+### Explicitly forbidden
+
+ASCII art, box-drawing characters, mermaid/PlantUML/Graphviz, emoji pictures, "diagram in words",
+LaTeX or `$` inside SVG, external fonts, CSS classes, script/style/image/foreignObject/filter,
+animation, and any document the rules cannot express.
+
+---
+
+## 7. Subject expectations
+
+| Subject | Required accuracy | Typical figures |
+|---|---|---|
+| Physics | Vector direction, circuit topology, ray geometry, axis labels and units | circuit with meters, ray diagram, free-body diagram, apparatus, v–t/x–t graph |
+| Chemistry | Valence, bond order, charges, geometry, atom connectivity, electron movement | structural formula, benzene ring, apparatus, energy-level diagram, titration curve |
+| Mathematics | Coordinates, scale, symmetry, correct curve shape, marked points | function graph, construction, vector triangle, 3-D figure |
+| Biology | Orientation, relative position, correct labelled parts, textbook layout | organ/cell cross-section, cycle, food web, growth curve |
+
+Regression fixtures for all four live in `DiagramSubjectFixturesTest`; they must stay green.
+
+---
+
+## 8. Rendering and accessibility
+
+| Aspect | Behaviour |
+|---|---|
+| Card size | height = width / aspectRatio, clamped 130 dp … 52 % of screen height |
+| Clamped figures | letterboxed by `preserveAspectRatio`; **never stretched** |
+| Card surface | fixed light paper (`#FBFCFE`) in both themes — the contract draws dark ink on light |
+| Tap | opens a vector full-screen viewer: pinch 1–4×, pan, double-tap to fit, close button |
+| TalkBack | `<title>` → `<desc>` → "Diagram N"; `<title>` is also the viewer caption |
+| Streaming | open fence shows a quiet skeleton + "Drawing diagram…"; raw XML is never shown |
+| Failure | "Diagram incomplete — try regenerating." / "This diagram used unsupported content…" / "This diagram couldn't be drawn." |
+
+---
+
+## 9. Why a diagram may not appear
+
+Check in this order:
+
+1. **Detection** — was the fence info `svg`/`xml`/`html`/`svg+xml`, or a bare `<svg>…</svg>`?
+   Indented (4+ spaces) or fenced code examples are intentionally ignored.
+2. **Sanitiser** — `<script>`, `<image>`, `data:`, a second `<svg>`, > 300 elements, > 64 KB,
+   or a non-fragment `href` produce the friendly card (see §3).
+3. **Repair** — decorative markup is stripped; if nothing drawable remains the card stays invalid.
+4. **Parse** — malformed XML, unsupported syntax, or a > 1.2 s parse returns "couldn't be drawn".
+5. **Rendering** — a draw exception is swallowed and logged (reason + size only, never content).
+
+---
+
+## 10. Testing
+
+```bash
+./gradlew :app:testDebugUnitTest                       # extraction, sanitiser, repair, polish, fixtures
+./gradlew :app:assembleDebugAndroidTest                # compiles DiagramRenderTest (device ink tests)
+./gradlew :app:connectedDebugAndroidTest               # device run; see known-issues KI-T1 (wireless ADB)
+```
+
+`DiagramRenderTest` asserts real ink is drawn for a simple figure and for a dense figure using
+gradients, `clipPath`, `use` and `transform` — a placeholder card would fail those pixel checks.
+
+---
+
+## 11. Changing this system
+
+1. Prompt contract changes: edit all three assets identically, bump prompt keys, update
+   `PromptContractTest` rule list, and re-run `PromptDiagramTest` (it validates the prompt's own
+   worked example through the real sanitiser + parser).
+2. Allow-list changes: extend `SvgSanitizer.ALLOWED_TAGS` **only** after adding a subject fixture
+   that proves KSVG renders it, and update §2/§3 here.
+3. Renderer swap (e.g. a different library): implement `DiagramRenderer` (`parse` + `draw`) and
+   keep `SvgQuality`/`SvgSanitizer` unchanged; the UI depends only on the interface.
+4. Never add `fallbackToDestructiveMigration()` or any other destructive shortcut as part of a
+   diagram fix.

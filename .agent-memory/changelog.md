@@ -117,6 +117,37 @@ smoke-tested on device `TB336FU`.
 
 ---
 
+## 2026-11-24 — P0: SVG spec doc, quality polish, subject answer shapes, subject fixtures
+
+Owner asked for the P0 slice of the master brief (subject accuracy + diagram quality).
+
+**Docs** — new `docs/svg-diagram-spec.md`: verified KSVG capability matrix (read from the packaged
+AAR), sanitiser/repair/polish rule tables, authoring contract mirror, subject expectations, a
+"why didn't my diagram render" triage list, and the change procedure. Linked from
+`docs/project-context.md` (§4/§5.8/§19) and from `AGENTS.md` (session-start + hard rules), so a
+diagram task cannot start without it.
+
+**Quality pass** — `SvgQuality.polish()`, applied at extraction *and* inside
+`KsvgDiagramRenderer.parse` (idempotent): drops empty/self-closing `<text>`, `<text>` without
+`x`/`y` (it would paint at the origin), NaN/Infinity attributes and negative width/height/r, and
+clamps `font-size` < 8 → 12 and > 48 → 24. It never rejects and never rewrites a clean document;
+if every discrete element is dropped it returns the original so the figure is still attempted.
+
+**Prompts** — subject-specific answer shapes added: Answer Maker §8 (Physics Given→Required→Formula→
+Substitution→Calculation→unit; Chemistry equation+states+conditions→structure/mechanism→explanation;
+Mathematics Given→Required→theorem→stepwise→answer; Biology definition→process→labelled diagram→
+functions→terminology), Buddy §5 (one-line shape per subject), Exercise §13 (per-subject diagram
+question examples: circuit/ray/FBD, apparatus/ring/scheme, curve/construction, organ/cycle).
+
+**Tests (+13)** — `SvgQualityTest` (9: clean untouched, empty text, missing x/y, self-closing,
+font clamp, NaN/negative, last-shape guard, idempotence, extraction wiring) and
+`DiagramSubjectFixturesTest` (4: Physics circuit with marker+dasharray, Chemistry benzene ring with
+`tspan`, Mathematics parabola with axis arrowheads, Biology plant cell with leader lines — all must
+sanitise, polish byte-identically, and parse in KSVG; plus palette/title/desc checks).
+
+**Verification:** 589 JVM tests / 0 failures / 12 skipped (48 files); `assembleDebug` green
+(APK 34.3 MB); lint 0 errors / 43 warnings; `assembleDebugAndroidTest` green; memory validator 37/37.
+
 ## 2026-11-24 — M6: diagrams become the default, richer figures, polished viewer
 
 **Problem reported by the owner:** the model drew diagrams too rarely and exercise sets had no

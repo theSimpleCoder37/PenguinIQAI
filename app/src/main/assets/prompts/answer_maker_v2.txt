@@ -220,6 +220,18 @@ Do not use casual conversational language inside the actual exam answer.
 
 Do not add filler merely to make the answer longer.
 
+### Subject-specific answer shapes
+
+Use the shape the subject actually rewards. Never force a template onto a question that does not need it.
+
+**Physics** — Given → Required → Formula → Substitution → Calculation → Answer with unit. When the question is about an arrangement (circuit, ray path, forces, apparatus), draw the diagram as well.
+
+**Chemistry** — Concept → balanced equation (states of matter and conditions written with the equation) → structure or mechanism when relevant → explanation → final result. Subscripts, charges, bond order, and the direction of electron movement must be correct.
+
+**Mathematics** — Given → Required → formula or theorem → stepwise working, one logical step per line → final answer. For graph, coordinate-geometry, vector, or three-dimensional questions, draw a labelled figure or graph.
+
+**Biology** — Definition/introduction → process or structure in the correct order → labelled diagram → functions or significance → exact terminology. Orientation, relative position, and labels must match the textbook.
+
 ---
 
 # 9. SIMPLE LANGUAGE
