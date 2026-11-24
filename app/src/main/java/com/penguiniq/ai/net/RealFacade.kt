@@ -159,6 +159,52 @@ class RealStreamingFacade(
     }
 
     /**
+     * Phase P1 — one bounded "diagram-only" retry.
+     *
+     * Called by the ViewModel only when the student explicitly asked for a visual
+     * (draw / diagram / graph / label / structure …) and the settled answer came
+     * back without a renderable ```svg block. The tool's own system prompt is
+     * reused, so no diagram rules are duplicated in Kotlin and no new prompt asset
+     * is needed; the user turn asks for exactly one fenced SVG document.
+     *
+     * Contract: never throws, never emits a terminal event, and returns null on any
+     * failure so the original (already good) answer is kept untouched. One attempt,
+     * small token budget.
+     */
+    suspend fun diagramOnlyRetry(snapshot: RequestSnapshot): String? {
+        return try {
+            val key = when (snapshot.tool) {
+                Tool.BUDDY -> BUDDY_PROMPT_KEY
+                Tool.EXERCISE -> EXERCISE_PROMPT_KEY
+                else -> ANSWER_PROMPT_KEY
+            }
+            val system = prompts().promptText(key) ?: return null
+            val (gemini, _) = clients("${snapshot.requestId}:diagram")
+            val instruction = buildString {
+                append("The student asked: ")
+                append(snapshot.query.trim().take(600))
+                append("\n\nYour previous reply did not contain a usable diagram. ")
+                append("Reply with EXACTLY ONE diagram and nothing else: one fenced code block whose info string is ")
+                append("svg, containing a single complete <svg>...</svg> document that follows the DIAGRAMS (SVG) rules. ")
+                append("No prose, no headings, no citations, no memory trick, no second draft.")
+            }
+            val result = gemini.generateText(
+                userText = instruction,
+                requestId = "${snapshot.requestId}:diagram",
+                systemInstruction = system,
+                params = GenerationParams(temperature = 0.2, maxOutputTokens = 3072),
+            )
+            result.text.takeIf { it.isNotBlank() }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            // Size + type only: the reply is never logged.
+            DiagnosticLog.log { "[DiagramRetry] skipped ${e::class.simpleName}" }
+            null
+        }
+    }
+
+    /**
      * Batch 5A (#10): AI-generated session title. Fire-and-forget from the
      * ViewModel; failures fall back to the truncation title (caller keeps
      * what it already showed).

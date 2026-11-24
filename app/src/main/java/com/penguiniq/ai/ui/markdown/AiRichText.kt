@@ -159,6 +159,7 @@ fun AiRichText(
                             )
 
                             is RenderBlock.DiagramOpen -> DiagramPendingBlock(
+                                aspectHint = block.aspectHint,
                                 modifier = Modifier.padding(bottom = 6.dp),
                             )
 

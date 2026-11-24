@@ -44,7 +44,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -100,10 +102,14 @@ fun DiagramBlock(
     }
 
     var expanded by remember { mutableStateOf(false) }
+    // Reserve the final height immediately: the viewBox is present in the first
+    // line of almost every document, so the skeleton card can already be the
+    // right size and the answer never reflows when the parse lands.
+    val hint = remember(svg) { svgViewBoxAspect(svg) }
 
     when (val current = state) {
         DiagramRenderState.Loading -> DiagramCard(
-            height = MIN_HEIGHT,
+            height = hintHeight(hint),
             spoken = spoken,
             clickable = false,
             onClickLabel = null,
@@ -155,9 +161,9 @@ fun DiagramBlock(
 
 /** Streaming: the fence is open, the document is still arriving. */
 @Composable
-fun DiagramPendingBlock(modifier: Modifier = Modifier) {
+fun DiagramPendingBlock(modifier: Modifier = Modifier, aspectHint: Float? = null) {
     DiagramCard(
-        height = MIN_HEIGHT,
+        height = hintHeight(aspectHint),
         spoken = "Diagram being drawn",
         clickable = false,
         onClickLabel = null,
@@ -331,9 +337,22 @@ private fun FullScreenDiagram(label: String, parsed: ParsedDiagram, onDismiss: (
     ) {
         var scale by remember { mutableStateOf(1f) }
         var offset by remember { mutableStateOf(Offset.Zero) }
+        var frame by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
         val transformState = rememberTransformableState { zoomChange, panChange, _ ->
-            scale = (scale * zoomChange).coerceIn(1f, MAX_ZOOM)
-            offset = if (scale <= 1.01f) Offset.Zero else offset + panChange
+            val next = (scale * zoomChange).coerceIn(1f, MAX_ZOOM)
+            scale = next
+            // Keep the figure reachable: at 1× there is nothing to pan, and when
+            // zoomed the offset may not exceed the hidden half on each axis.
+            val maxX = (frame.width * (next - 1f)) / 2f
+            val maxY = (frame.height * (next - 1f)) / 2f
+            offset = if (next <= 1.01f) {
+                Offset.Zero
+            } else {
+                Offset(
+                    x = (offset.x + panChange.x).coerceIn(-maxX, maxX),
+                    y = (offset.y + panChange.y).coerceIn(-maxY, maxY),
+                )
+            }
         }
 
         Surface(color = SCRIM) {
@@ -359,6 +378,7 @@ private fun FullScreenDiagram(label: String, parsed: ParsedDiagram, onDismiss: (
                         modifier = Modifier
                             .widthIn(max = available)
                             .height(height)
+                            .onSizeChanged { frame = it }
                             .graphicsLayer {
                                 scaleX = scale
                                 scaleY = scale
@@ -422,10 +442,29 @@ private fun FullScreenDiagram(label: String, parsed: ParsedDiagram, onDismiss: (
 // Helpers
 // ---------------------------------------------------------------------------
 
+/** Height for a loading/pending card: the final size when the viewBox is known. */
+@Composable
+private fun hintHeight(hint: Float?): Dp =
+    if (hint == null) MIN_HEIGHT else hintSize(hint)
+
+/** Resolves a hint through the same clamps the ready card uses. */
+@Composable
+private fun hintSize(hint: Float): Dp {
+    val window = LocalWindowInfo.current.containerSize
+    val density = LocalDensity.current
+    val screenHeight = with(density) { window.height.toDp() }
+    val screenWidth = with(density) { window.width.toDp() }
+    val upper = (screenHeight * 0.52f).coerceIn(MIN_HEIGHT, MAX_HEIGHT)
+    val width = screenWidth - 32.dp
+    return diagramHeight(hint, width.coerceAtLeast(1.dp), MIN_HEIGHT, upper)
+}
+
 /** Card ceiling: tall figures get more room than wide ones, without taking the screen. */
 @Composable
 private fun chartMaxHeight(): Dp {
-    val screenHeight = LocalConfiguration.current.screenHeightDp.dp
+    val window = LocalWindowInfo.current.containerSize
+    val density = LocalDensity.current
+    val screenHeight = with(density) { window.height.toDp() }
     return (screenHeight * 0.52f).coerceIn(MIN_HEIGHT, MAX_HEIGHT)
 }
 

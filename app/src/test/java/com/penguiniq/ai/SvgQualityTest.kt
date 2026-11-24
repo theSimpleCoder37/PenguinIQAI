@@ -133,6 +133,24 @@ class SvgQualityTest {
     }
 
     @Test
+    fun explicit_closing_tags_are_preserved() {
+        // Regression: rewriting `<path ...></path>` into `<path .../></path>` makes
+        // the document ill-formed, so KSVG rejected the whole figure.
+        val svg = """
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 120">
+              <path d="M10 10 L60 60"></path>
+              <line x1="10" y1="90" x2="90" y2="90"></line>
+              <text x="20" y="36" font-size="14">A</text>
+            </svg>
+        """.trimIndent()
+        val result = SvgQuality.polish(svg)
+        assertFalse(result.changed)
+        assertEquals(svg, result.svg)
+        assertNull(SvgSanitizer.check(result.svg))
+        assertNotNull(runBlocking { KsvgDiagramRenderer.parse(result.svg) })
+    }
+
+    @Test
     fun extraction_applies_polish_to_the_delivered_document() {
         val fenced = """
             Look at this:

@@ -8,6 +8,7 @@ import com.penguiniq.ai.data.MessageStatus
 import com.penguiniq.ai.data.Session
 import com.penguiniq.ai.data.Tool
 import com.penguiniq.ai.data.titlize
+import com.penguiniq.ai.ui.markdown.DiagramRequest
 import com.penguiniq.ai.net.CredentialStore
 import com.penguiniq.ai.net.DEFAULT_PROVIDER_ID
 import com.penguiniq.ai.net.DiagnosticLog
@@ -985,6 +986,25 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                         } else sess
                     }
                     it.copy(sessions = it.sessions + (Tool.BUDDY to list))
+                }
+            }
+            // Phase P1 — bounded diagram repair.
+            //
+            // The prompts ask for diagrams aggressively, but a model can still
+            // answer "draw a labelled diagram of X" in prose. When that happens,
+            // make ONE small extra call that returns only the SVG and append it.
+            // The retry never throws, never changes the terminal status, and is
+            // skipped for exercise sets (they have no user query).
+            if (tool == Tool.ANSWER || tool == Tool.BUDDY) {
+                val needsDiagram = DiagramRequest.needs(query = question, answer = full)
+                if (needsDiagram) {
+                    val reply = realFacade.diagramOnlyRetry(snapshot)
+                    val fence = reply?.let { DiagramRequest.firstDiagramFence(it) }
+                    if (fence != null && fence.length <= DiagramRequest.MAX_FENCE_CHARS) {
+                        full = full.trimEnd() + "\n\n" + fence + "\n"
+                        // Show it immediately; settle() below persists the same text.
+                        patch(full, caret = false, force = true)
+                    }
                 }
             }
             // Batch 4B (#17): persist the citation payload alongside the text

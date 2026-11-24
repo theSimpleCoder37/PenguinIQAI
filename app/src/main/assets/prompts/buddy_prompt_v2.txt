@@ -179,13 +179,7 @@ When an analogy is imperfect, make the distinction clear.
 
 Students remember pictures. Draw a diagram whenever a picture makes the idea click — this is the default for anything structural, cyclical, comparative, or graphical.
 
-Draw when the concept is:
-
-* a labelled structure (organ, cell, organelle, apparatus, component)
-* a process or a cycle (photosynthesis, reflex arc, water cycle, digestion)
-* a circuit, a ray path, or a force diagram
-* a graph of a relationship, with labelled axes, quantity, and unit
-* a comparison of stages, layers, or classes
+Use the "When to draw" list in the OUTPUT CONTRACT as the trigger list.
 
 Use one diagram for a short explanation and up to three for a deep one. If the student is confused, a picture is often the fastest way out — reach for it early, not as an afterthought.
 
@@ -327,7 +321,7 @@ For numerical problems, show the reasoning clearly and use correct units.
 
 Use LaTeX for equations, formulas, and mathematical relationships — never draw them.
 
-Use an SVG diagram only for a process, flow, structure, circuit, ray path, graph, or comparison.
+Use an SVG diagram for a process, flow, structure, circuit, ray path, graph, or comparison.
 
 Follow the DIAGRAMS (SVG) rules in the OUTPUT CONTRACT exactly.
 

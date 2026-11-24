@@ -101,7 +101,7 @@
 - Waiting words → contextual **phase labels** (`net/Phase.kt`) → token stream with caret (`▎`) → settled rich render.
 - Phase labels are queued with a 650 ms minimum dwell (`ui/state/PhaseQueue.kt`) so steps are actually readable.
 - Markdown + `$…$` / `$$…$$` LaTeX render progressively; settled prefixes are frozen and only the active tail re-parses (`ui/markdown/StreamRender.kt`, `AiRichText.kt`).
-- ` ```svg ` fences become **diagram cards**: while the fence is open the card shows a quiet skeleton and "Drawing diagram…", once closed the SVG is sanitised and parsed off the main thread, and a malformed/truncated document settles into a friendly card. Raw SVG XML is never shown to the student. Tapping a card opens a vector viewer with pinch-zoom, pan, and double-tap-to-fit.
+- ` ```svg ` fences become **diagram cards**: while the fence is open the card shows a quiet skeleton and "Drawing diagram…", once closed the SVG is sanitised and parsed off the main thread, and a malformed/truncated document settles into a friendly card. Raw SVG XML is never shown to the student. Tapping a card opens a vector viewer with pinch-zoom, pan (clamped so the figure cannot be dragged off-screen), and double-tap-to-fit. If the student explicitly asked for a diagram and the answer contains none, one bounded diagram-only retry appends the figure (`DiagramRequest` + `RealFacade.diagramOnlyRetry`).
 
 ---
 
@@ -186,7 +186,7 @@ PenguinIQAI/
 │       │   │   ├── ui/           # compose: shell, navigation, screens, components, markdown, theme
 │       │   │   └── practice/     # preview-only sandbox (unreferenced by app)
 │       │   └── res/              # theme, drawables (penguin art), xml backup rules
-│       ├── test/java/…           # 48 JVM test files (589 tests)
+│       ├── test/java/…           # 49 JVM test files (600 tests)
 │       └── androidTest/java/…    # 5 instrumented tests (golden path, migrations 4→5, 5→6, diagrams)
 ```
 
@@ -544,7 +544,7 @@ python3 scripts/validate-memory.py            # validate memory docs
 
 ## 15. Testing Architecture
 
-- **JVM unit tests (48 files, 589 tests at last run, 12 skipped)** in `app/src/test/java/com/penguiniq/ai/`, organised by development phase (`Phase3RemoteConfigTest`, `Phase5RetrievalTest`, `Phase11RRoutingTest`, …) plus focused suites for rendering (`StreamingRenderPolishTest`, `MarkdownStreamingLexerTest`, `MathMeasureTest`), diagrams (`SvgBlocksTest`, `SvgQualityTest`, `SvgParseTest`, `DiagramSubjectFixturesTest`, `PromptDiagramTest`), state (`StateFoundationTest`, `PhaseQueueTest`), and pure logic (`UsageCalculatorTest`, `PromptContractTest`, `MultiQuestion` cases).
+- **JVM unit tests (49 files, 600 tests at last run, 12 skipped)** in `app/src/test/java/com/penguiniq/ai/`, organised by development phase (`Phase3RemoteConfigTest`, `Phase5RetrievalTest`, `Phase11RRoutingTest`, …) plus focused suites for rendering (`StreamingRenderPolishTest`, `MarkdownStreamingLexerTest`, `MathMeasureTest`), diagrams (`SvgBlocksTest`, `SvgQualityTest`, `SvgParseTest`, `DiagramSubjectFixturesTest`, `PromptDiagramTest`, `DiagramRequestTest`), state (`StateFoundationTest`, `PhaseQueueTest`), and pure logic (`UsageCalculatorTest`, `PromptContractTest`, `MultiQuestion` cases).
 - **Contract tests:** `PromptContractTest` verifies the shared prompt contract section is present and byte-identical across the three assets; `PromptDiagramTest` runs the prompt's own worked SVG example through the real sanitiser + KSVG parser (so the prompts can never teach a format the app cannot draw); prompt integrity is additionally enforced at runtime by SHA-256 comparison in `validateWirePayload`. The prompt directory is declared as a `Test` task input so an asset-only edit re-runs the suite. `Phase1ContractsTest` pins domain contracts; `PenguinTokenTest` pins design tokens.
 - **Live tests are opt-in/skipped** by default (`Phase4LiveTransportTest`, `Phase5LiveRetrievalTest`, `Phase6LiveToolsTest`) — they need real keys and are excluded from the normal green run.
 - **Instrumented tests (5):** `GoldenPathTest` (smoke), `Migration4To5Test`, `Migration5To6Test` (Room `MigrationTestHelper` with committed schema JSONs), `ExampleInstrumentedTest`, and `DiagramRenderTest` (7 cases: ink is actually drawn, dense gradient/clipPath/`<use>` document, ordering, pending/invalid cards, full-screen tap).
@@ -586,6 +586,7 @@ python3 scripts/validate-memory.py            # validate memory docs
 | SVG renderer | `hu.oandras.ksvg:ksvg:1.0.0-beta03` requires Kotlin 2.4 metadata and minSdk 26; a renderer swap must go through the `DiagramRenderer` interface |
 | Diagram contract | Format is owned by the shared prompt contract (identical across all three assets, up to 3 diagrams, 90 elements and 14000 chars each); the sanitiser allowlist must match it |
 | Model output ceiling | `gemini-3.5-flash-lite` allows 65,536 output tokens; app caps are 12288 (Answer), 8192 (Buddy), 12288 (Exercise) |
+| Diagram retry cost | at most one extra generation per answer, only when the student explicitly asked for a visual and none appeared; failure is silent |
 | Dev-only code | `practice/PracticeBasics.kt`, `ui/components/ComponentGallery.kt`, `ui/theme/TokenGallery.kt` are preview-only sandboxes |
 | Automation | No CI workflows, no ktlint/detekt; only the local memory validator + optional git hook |
 

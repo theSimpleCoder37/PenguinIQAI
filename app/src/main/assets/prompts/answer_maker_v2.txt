@@ -341,13 +341,7 @@ Still draw one whenever the topic is visual: the shape of the idea comes from th
 
 # 14. VISUAL EXPLANATIONS
 
-Draw a diagram for:
-
-- a labelled structure (organ, cell, organelle, apparatus, component, machine part)
-- a process, mechanism, or cycle (water cycle, reflex arc, digestion, nitrogen cycle, Krebs cycle)
-- a circuit, a ray path, a force/free-body diagram, or an experimental set-up
-- a graph of a relationship, with labelled axes, quantity, and unit
-- a comparison of stages, layers, classes, or before/after states
+Use the "When to draw" list in the OUTPUT CONTRACT as the trigger list. This section only adds how to make the figure teach.
 
 A good answer for a process usually has **two layers**: the diagram shows the shape and the arrows, and the text names the steps. Number the parts in the figure and refer to those numbers in the text when the figure is busy.
 
@@ -356,7 +350,7 @@ Do not draw:
 - decorative pictures
 - long text as a picture
 - equations — use LaTeX
-- the same information twice, once as text and once as a diagram
+- a diagram that merely restates one sentence
 
 Follow the DIAGRAMS (SVG) rules in the OUTPUT CONTRACT exactly.
 

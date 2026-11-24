@@ -34,11 +34,38 @@ sealed interface RenderBlock {
      * Streaming only: a diagram fence is open and its document is still
      * arriving. The UI shows a pending card, never the partial XML.
      */
-    data class DiagramOpen(val ordinal: Int, val receivedChars: Int) : RenderBlock
+    data class DiagramOpen(
+        val ordinal: Int,
+        val receivedChars: Int,
+        /** Layout hint from the partial stream so the card keeps its final height. */
+        val aspectHint: Float? = null,
+    ) : RenderBlock
 
     /** A diagram block that cannot be drawn safely. The UI shows a short card. */
     data class DiagramInvalid(val ordinal: Int, val reason: SvgRejectReason) : RenderBlock
 }
+
+/**
+ * Aspect ratio from the `viewBox` attribute, without parsing the document.
+ *
+ * Used to reserve the exact card height **before** KSVG finishes parsing, so a
+ * diagram never makes the answer jump while the student is reading/streaming.
+ * Returns null when the viewBox is missing or implausible (the caller falls back
+ * to the renderer's measured ratio).
+ */
+fun svgViewBoxAspect(svg: String): Float? {
+    val m = VIEW_BOX_RE.find(svg) ?: return null
+    val w = m.groupValues[1].toFloatOrNull() ?: return null
+    val h = m.groupValues[2].toFloatOrNull() ?: return null
+    if (w <= 0f || h <= 0f) return null
+    val ratio = w / h
+    return ratio.takeIf { it.isFinite() && it in 0.05f..20f }
+}
+
+private val VIEW_BOX_RE = Regex(
+    """viewBox\s*=\s*["']\s*[-0-9.]+[\s,]+[-0-9.]+[\s,]+([0-9.]+)(?:[\s,]+)([0-9.]+)\s*["']""",
+    RegexOption.IGNORE_CASE,
+)
 
 /** Why an SVG block was not handed to the renderer. Never shown verbatim. */
 enum class SvgRejectReason {
@@ -187,7 +214,11 @@ fun extractSvgBlocks(
             if (streaming) {
                 // How much of the document has arrived after the opening line.
                 val received = (text.length - (line.end + 1)).coerceAtLeast(0)
-                blocks += RenderBlock.DiagramOpen(ordinal, received)
+                blocks += RenderBlock.DiagramOpen(
+                    ordinal = ordinal,
+                    receivedChars = received,
+                    aspectHint = svgViewBoxAspect(text.substring(line.end + 1)),
+                )
             } else {
                 blocks += RenderBlock.DiagramInvalid(ordinal, SvgRejectReason.INCOMPLETE)
             }
@@ -403,8 +434,14 @@ object SvgQuality {
         """<text\b([^>]*?)(?:/>|>(.*?)</text\s*>)""",
         setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL),
     )
+    /**
+     * Captures the attribute text and whether the element was self-closed.
+     * The closing form is preserved on rewrite: `<path ...></path>` must stay
+     * well-formed, otherwise appending `/>` would leave an orphan `</path>`
+     * and KSVG would reject the whole document.
+     */
     private val SHAPE_RE = Regex(
-        """<(rect|circle|ellipse|line|polyline|polygon|path)\b([^>]*?)/?>""",
+        """<(rect|circle|ellipse|line|polyline|polygon|path)\b([^>]*?)(/?)>""",
         RegexOption.IGNORE_CASE,
     )
     private val ATTR_X = Regex("""\bx\s*=\s*["']?[^\s"'>/]+""", RegexOption.IGNORE_CASE)
@@ -442,11 +479,14 @@ object SvgQuality {
         out = SHAPE_RE.replace(out) { m ->
             val tag = m.groupValues[1]
             val attrs = m.groupValues[2]
+            val selfClosing = m.groupValues[3] == "/"
             if (BAD_NUMBER_RE.containsMatchIn(attrs) || NEGATIVE_SIZE_RE.containsMatchIn(attrs)) {
                 dropped++
                 ""
-            } else {
+            } else if (selfClosing) {
                 "<$tag$attrs/>"
+            } else {
+                "<$tag$attrs>"
             }
         }
 

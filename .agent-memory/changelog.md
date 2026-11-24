@@ -117,6 +117,49 @@ smoke-tested on device `TB336FU`.
 
 ---
 
+## 2026-11-24 — P1(a): diagram-request retry + jitter/robustness fixes + prompt de-duplication
+
+Owner approved P1(a) (auto re-ask) and asked for prompt-size sanity, bug hunting and zero scroll
+jitter. Class 12 stays out of scope by decision.
+
+**Diagram-request retry (P1a)**
+- `ui/markdown/DiagramRequest.kt` (pure, JVM-tested): `needs(query, answer)` detects an explicit
+  visual request (draw / diagram / label / graph / plot / circuit / structure of / mechanism /
+  chitra …, Hinglish included), requires an answer ≥ 160 chars, and requires that the answer has
+  no renderable `Diagram` block. `firstDiagramFence(reply)` normalises a diagram-only reply into a
+  ```svg fence (fenced, `xml`-fenced or bare).
+- `RealFacade.diagramOnlyRetry(snapshot)`: one bounded non-streaming call that reuses the tool's
+  own system prompt (no duplicated diagram rules, no new prompt asset), asks for exactly one SVG,
+  3072 output tokens. Never throws; returns null on any failure.
+- `AppViewModel` (Answer + Buddy, never Exercise): on a positive gate it appends the fence to the
+  settled text, patches the UI, then persists via the normal `settle()`. Silent on failure; no
+  terminal-status change; cancellation still propagates.
+
+**Bugs found and fixed**
+- `SvgQuality` rewrote `<path …></path>` into `<path …/></path>`, leaving an orphan closing tag →
+  KSVG rejected the whole figure. The rewrite now preserves the original closing form.
+- Full-screen viewer allowed unbounded pan, so a zoomed figure could be dragged off-screen; the
+  offset is now clamped to the hidden area on both axes.
+- Three lint issues in the new UI code fixed (`LocalWindowInfo` instead of `LocalConfiguration`,
+  `Modifier` as the first optional parameter).
+
+**Scroll jitter (all tools)**
+- A diagram used to reflow when its parse landed and again when an open fence closed. The card now
+  reserves its final height from the `viewBox` before parsing (`svgViewBoxAspect`), and
+  `DiagramOpen` carries the same hint, so `Loading`/`Pending`/`Ready` are the same height.
+
+**Prompt hygiene**
+- Removed exact duplication: Answer §14 and Buddy §7 listed the same "when to draw" items as the
+  shared contract (single source of truth is now the contract).
+- Fixed two wording conflicts: Buddy's "use an SVG diagram **only** for…" (contradicted
+  "default to drawing") and Answer's "never the same information twice" (contradicted "mention the
+  diagram in the text").
+- Current sizes: Answer 28.8k chars (~7.2k tokens), Buddy 21.3k (~5.3k), Exercise 22.1k (~5.5k).
+  Well inside the 1M-token context; the risk was contradiction, not length.
+
+**Verification:** 600 JVM tests / 0 failures / 12 skipped (49 files); `assembleDebug` green;
+lint 0 errors / 42 warnings (0 in the diagram files); memory validator 37/37.
+
 ## 2026-11-24 — P0: SVG spec doc, quality polish, subject answer shapes, subject fixtures
 
 Owner asked for the P0 slice of the master brief (subject accuracy + diagram quality).

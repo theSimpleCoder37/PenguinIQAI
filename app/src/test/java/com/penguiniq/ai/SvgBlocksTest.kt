@@ -154,6 +154,23 @@ class SvgBlocksTest {
     }
 
     @Test
+    fun `open fence carries a viewBox aspect hint for stable layout`() {
+        val ex = extractSvgBlocks(
+            "Look:\n\n```svg\n<svg xmlns=\"x\" viewBox=\"0 0 400 200\"><rect",
+            streaming = true,
+        )
+        val open = ex.blocks.filterIsInstance<RenderBlock.DiagramOpen>().single()
+        assertEquals(2f, open.aspectHint ?: 0f, 0.001f)
+    }
+
+    @Test
+    fun `open fence without a viewBox has no hint`() {
+        val ex = extractSvgBlocks("```svg\n<svg xmlns=\"x\"><rect", streaming = true)
+        val open = ex.blocks.filterIsInstance<RenderBlock.DiagramOpen>().single()
+        assertNull(open.aspectHint)
+    }
+
+    @Test
     fun `unterminated bare svg while streaming is pending`() {
         val body = "<svg xmlns=\"x\" viewBox=\"0 0 200 100\">" + "<rect x=\"1\" y=\"1\" width=\"9\" height=\"9\"/>".repeat(8)
         val ex = extractSvgBlocks("Look:\n\n$body", streaming = true)

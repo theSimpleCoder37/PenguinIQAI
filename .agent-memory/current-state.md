@@ -32,6 +32,8 @@
 | M5 | Hardening, memory, merge to `test-branch`, device QA | **IN PROGRESS** |
 | M6 | Diagram-first prompts (3 diagrams, 90 elements, exercise diagram questions), permissive extraction + repair pass, polished card + zoom viewer | **VERIFIED** (JVM tests; UI compiled, device QA pending) |
 | P0 | `docs/svg-diagram-spec.md`, `SvgQuality.polish()` quality pass, subject answer shapes, 4 subject diagram fixtures | **VERIFIED** (589 tests) |
+| P1a | Explicit diagram request + no figure → one bounded diagram-only retry (Answer/Buddy) | **VERIFIED** (JVM gate + facade; device QA pending) |
+| P1b | Scroll-jitter fixes (viewBox height reservation, clamped pan), quality-bug fix, prompt de-duplication | **VERIFIED** (600 tests, lint clean) |
 
 ### Verified facts that must not be re-litigated
 
@@ -82,9 +84,9 @@
 
 | Check | Result |
 |---|---|
-| JVM unit tests | **589 / 0 failures / 0 errors / 12 skipped** (48 files) |
+| JVM unit tests | **600 / 0 failures / 0 errors / 12 skipped** (49 files) |
 | `:app:assembleDebug` | SUCCESSFUL, debug APK 34.2 MB |
-| `:app:lintDebug` | 0 errors, 43 warnings, 0 `NewApi` |
+| `:app:lintDebug` | 0 errors, 42 warnings, 0 `NewApi` |
 | `:app:assembleDebugAndroidTest` | SUCCESSFUL (7 `DiagramRenderTest` cases compile) |
 | Instrumented run | **NOT run** (owner rule: user owns device QA) |
 | Prompt contract | 11 checks green; example SVG validates through sanitizer + KSVG |

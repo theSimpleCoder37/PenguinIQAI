@@ -22,7 +22,8 @@ model output
    ├─ 3. SvgSanitizer.repair()     optional: strip <style>/<filter>/<image>/animate*, re-validate
    ├─ 4. SvgQuality.polish()       optional: drop unusable leaves, clamp font sizes
    ├─ 5. KsvgDiagramRenderer       parse off-main (1.2 s timeout), LRU(24) by SHA-256
-   └─ 6. DiagramBlock              card (aspect-fit) → full-screen viewer (pinch 1–4×)
+   ├─ 6. DiagramBlock              card (aspect-fit) → full-screen viewer (pinch 1–4×)
+   └─ 7. DiagramRequest + retry    explicit visual request + no figure → ONE diagram-only call
 ```
 
 Step order matters. Extraction runs **before** `normalizeMathDelimiters`, so an SVG's literal
@@ -116,6 +117,10 @@ is discarded, so a hostile or degenerate document still ends in the friendly car
 | negative `width`/`height`/`r`/`rx`/`ry` | drop that element |
 | every discrete element dropped | return the original document unchanged |
 
+Shapes keep their original closing form: `<path …></path>` stays an open/close pair (rewriting it
+to `<path …/></path>` would make the document ill-formed and lose the whole figure). Covered by
+`SvgQualityTest.explicit_closing_tags_are_preserved`.
+
 ## 6. Authoring contract (what the model is told)
 
 The authoritative text is the shared `## Diagrams (SVG)` section in each prompt asset, which is
@@ -163,10 +168,28 @@ Regression fixtures for all four live in `DiagramSubjectFixturesTest`; they must
 | Card surface | fixed light paper (`#FBFCFE`) in both themes — the contract draws dark ink on light |
 | Tap | opens a vector full-screen viewer: pinch 1–4×, pan, double-tap to fit, close button |
 | TalkBack | `<title>` → `<desc>` → "Diagram N"; `<title>` is also the viewer caption |
+| Zoom bounds | pan is clamped to the hidden area so a zoomed figure can never be dragged off-screen |
+| Layout stability | the card reserves its final height from the `viewBox` **before** parsing (`svgViewBoxAspect`), and an open fence carries the same hint, so a diagram never reflows the answer mid-stream |
 | Streaming | open fence shows a quiet skeleton + "Drawing diagram…"; raw XML is never shown |
 | Failure | "Diagram incomplete — try regenerating." / "This diagram used unsupported content…" / "This diagram couldn't be drawn." |
 
 ---
+
+## 8b. Diagram-request retry (P1)
+
+Prompts ask for diagrams eagerly, but a model can still answer "draw a labelled diagram of X" in
+prose. In that case the app makes **one** extra, bounded call and appends the result.
+
+| Aspect | Behaviour |
+|---|---|
+| Detection | `DiagramRequest.needs(query, answer)` — pure, deterministic, Hinglish-aware (`diagram`, `draw`, `label`, `graph`, `plot`, `circuit`, `structure of`, `chitra`, …) |
+| Preconditions | tool is Answer or Buddy; answer ≥ 160 chars; the answer contains no renderable `Diagram` block |
+| Call | same tool system prompt (no duplicated diagram rules) + a user turn asking for exactly one fenced SVG; `maxOutputTokens` 3072, temperature 0.2 |
+| Accept | only a document that passes sanitise → repair → polish; fence capped at 20,000 chars; first diagram only |
+| Failure | silent — the original answer is kept, no error UI, no status change |
+| Cost | at most one extra generation per answer, only when the student explicitly asked for a visual |
+
+Covered by `DiagramRequestTest`.
 
 ## 9. Why a diagram may not appear
 
@@ -179,6 +202,8 @@ Check in this order:
 3. **Repair** — decorative markup is stripped; if nothing drawable remains the card stays invalid.
 4. **Parse** — malformed XML, unsupported syntax, or a > 1.2 s parse returns "couldn't be drawn".
 5. **Rendering** — a draw exception is swallowed and logged (reason + size only, never content).
+6. **Retry** — if the student explicitly asked for a visual, P1 retries once (see §8b) and appends
+   the figure; if that also fails, the text answer stands alone.
 
 ---
 

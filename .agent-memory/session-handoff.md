@@ -19,6 +19,10 @@ Implemented the **SVG diagram feature** end-to-end on `svg-test`, one phase at a
 - **M3** `ui/markdown/DiagramBlock.kt` + `AiRichText` block pipeline — paper card, full-screen
   dialog, TalkBack labels, no fade.
 - **M4** prompts v2 (contract + per-tool policy + validated example) and raised `maxOutputTokens`.
+- **P0/P1** (owner master brief): `docs/svg-diagram-spec.md`, `SvgQuality` quality pass, subject
+  answer shapes, subject fixtures, one bounded diagram-only retry when an explicit visual request
+  produced no figure (`DiagramRequest` + `RealFacade.diagramOnlyRetry`), scroll-jitter fixes
+  (viewBox height reservation + clamped pan) and prompt de-duplication.
 - **M6** (after owner feedback "diagrams bahut kam bana raha hai"): contract v3 makes drawing the
   default (up to 3 diagrams, 90 elements, 14000 chars), Exercise requires 1–3 diagram questions
   with parts marked A/B/C, extraction accepts `xml`/`html` fences and bare `<svg>` plus a
