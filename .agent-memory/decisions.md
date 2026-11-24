@@ -126,3 +126,36 @@ across the three assets. Prompts mandate `$…$` inline and `$$…$$` display ma
 **Consequences:** prompt changes are versioned releases, not code edits; a hash mismatch in a
 remote payload is rejected (previous config stays active); `PromptContractTest` guards structural
 regressions in the shared contract body.
+
+## D-016 — KSVG is the renderer, behind a one-method seam
+**Date:** 2026-11-24 · **Status:** ACCEPTED
+**Decision:** diagrams render with `hu.oandras.ksvg:ksvg:1.0.0-beta03` through
+`DiagramRenderer` (`parse` + `draw`). The interface exists so a fallback renderer can be swapped
+without touching UI, but the user explicitly chose KSVG and rejected alternatives.
+**Cost accepted:** Kotlin 2.4.20, minSdk 26, Compose 1.11.4 alignment (see D-017).
+**Consequences:** KSVG's Kotlin 2.4 metadata is why the toolchain moved; a future KSVG beta may
+require re-aligning again. Verified: KSVG honours `preserveAspectRatio`, so a height-clamped card
+letterboxes rather than stretching (read from `SVGImpl` bytecode).
+
+## D-017 — `minSdk 24 → 26` for KSVG
+**Date:** 2026-11-24 · **Status:** ACCEPTED
+**Decision:** raise `minSdk` to 26 (Android 8.0) because KSVG requires it. Android 7.x users are
+dropped (~1 % of the install base, user pre-approved the trade-off).
+
+## D-018 — SVG sanitiser is defence-in-depth, not the only defence
+**Date:** 2026-11-24 · **Status:** ACCEPTED
+**Decision:** every document passes `SvgSanitizer` **twice** (extraction and again inside
+`KsvgDiagramRenderer.parse`) and the parser is configured with
+`isInternalEntitiesEnabled = false`, `externalFileResolver = null`, and a logger that discards
+output. Allowlist only, no CSS, no `data:`, no external href, size/element/depth caps.
+**Reason:** model output is untrusted input; a malformed or hostile document must degrade to a
+friendly card, never to a crash, a network fetch, or logcat leakage of student content.
+
+## D-019 — Prompt contract owns the diagram format
+**Date:** 2026-11-24 · **Status:** ACCEPTED
+**Decision:** the exact SVG format lives in the shared OUTPUT CONTRACT block (identical in all
+three assets), and each tool's own section states *when* to draw. The contract includes one
+worked example, and `PromptDiagramTest` runs that example through the real sanitizer and parser,
+so the prompts can never teach a format the app cannot draw.
+**Consequences:** editing the format means editing all three assets identically (the contract test
+fails otherwise) and bumping the prompt keys.

@@ -59,6 +59,14 @@ android {
         compose = true
         buildConfig = true
     }
+    testOptions {
+        unitTests {
+            // KSVG instruments parse/render with androidx.tracing (android.os.Trace),
+            // which the JVM android.jar stub otherwise throws on. Returning default
+            // values keeps diagram parsing unit-testable on the JVM (no Robolectric).
+            isReturnDefaultValues = true
+        }
+    }
     // Batch 1 / P0-fix (#1): expose the exported schema JSONs as androidTest
     // assets so MigrationTestHelper can load 4.json and validate 5.json.
     // AGP 9.4 deprecates `srcDir(Any)`; use the `directories` mutable set.

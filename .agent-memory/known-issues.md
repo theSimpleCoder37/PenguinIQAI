@@ -97,3 +97,35 @@ sensitive; privacy decision, not a bug.
 `cleanUpOrphanedAttachments` runs on boot on `Dispatchers.IO` with the set of URIs found in
 sessions. A very early crash before the first save could theoretically leave a referenced file
 unscanned — not reproduced.
+
+## TOOLING
+
+### KI-T1 · `connectedDebugAndroidTest` false failure on wireless ADB — VERIFIED (external bug)
+**Symptom:** Gradle task fails with "There were failing tests" while the HTML report says
+"100% successful" and the JUnit XML records 0 failures; only
+`build/outputs/androidTest-results/connected/debug/test-result-exit-code.txt` contains `1`.
+**Cause:** Google Issue **556780790** — AGP 9.4.x percent-encodes the device id before the
+per-device pass/fail lookup, so any serial containing a colon (every `adb connect host:port`
+device) misses the lookup. Instrumentation itself returns `RESULT_OK`; raw
+`am instrument` prints `OK (6 tests)`.
+**Workaround:** trust the XML/HTML report or run over a USB serial. Fixed in AGP 9.5.0-alpha06
+(not adopted — alpha).
+**Do not** treat this as a test failure when triaging.
+
+## SUSPECTED / UNVERIFIED
+
+
+### KI-S1 · Remote Config refresh cadence vs. config drift — UNVERIFIED
+The refresh is a single attempt per boot (`FETCH_MAX_ATTEMPTS = 3`, 8 s timeout, LKG ≤24 h).
+Long-running sessions may keep a stale provider/model until the next process start. Not
+reproduced; no user report.
+
+### KI-S2 · Backup rules may include chat history — UNVERIFIED
+`android:allowBackup="true"` with `backup_rules.xml` / `data_extraction_rules.xml`. Whether the
+Room database and attachments are included was not inspected. Verify before storing anything
+sensitive; privacy decision, not a bug.
+
+### KI-S3 · `ImageStore` orphan GC timing — UNVERIFIED
+`cleanUpOrphanedAttachments` runs on boot on `Dispatchers.IO` with the set of URIs found in
+sessions. A very early crash before the first save could theoretically leave a referenced file
+unscanned — not reproduced.

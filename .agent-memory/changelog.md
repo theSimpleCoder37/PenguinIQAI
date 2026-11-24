@@ -117,6 +117,44 @@ smoke-tested on device `TB336FU`.
 
 ---
 
+## 2026-11-24 — M1–M4: SVG diagrams end-to-end on `svg-test` (uncommitted)
+
+**M1 — extraction + sanitising (pure JVM logic).** `ui/markdown/SvgBlocks.kt` adds a
+CommonMark-compatible fence scanner (`RenderBlock`, `extractSvgBlocks(text, streaming, startOrdinal)`,
+`SvgExtraction`), a strict allowlist sanitiser (`MAX_CHARS 64k`, `MAX_ELEMENTS 300`, `MAX_DEPTH 16`,
+`SvgRejectReason` for 10 failure classes) and `svgAccessibilityLabel`. Sanitiser now also rejects
+`data:` URIs anywhere and two root documents in one fence.
+
+**M2 — KSVG renderer.** `ui/markdown/DiagramRenderer.kt` (`DiagramRenderer` interface +
+`KsvgDiagramRenderer`) parses off the main thread with a 1.2 s timeout, `parseAnimations = false`,
+`SilentLogger`, `externalFileResolver = null`, `isInternalEntitiesEnabled = false`, and an
+SHA-256 keyed LRU of 24 parsed documents.
+
+**M3 — UI.** `ui/markdown/DiagramBlock.kt` renders a paper-background card (Loading / Ready /
+Failed), a full-screen vector dialog on tap, and TalkBack labels from `<title>`/`<desc>`. `AiRichText`
+now builds `List<RenderBlock>` and dispatches text vs `DiagramBlock` (math normalisation applies to
+text blocks only). No per-block fade — diagrams appear at full opacity, preserving the streaming
+polish invariant.
+
+**M4 — prompts v2 + output budget.** Assets renamed to `*_v2.txt` with keys `*_prompt_v2` and
+bundled `configVersion = "bundled-v2"`. The shared OUTPUT CONTRACT gained a full `## Diagrams (SVG)`
+spec (block format, strict XML rules, element allowlist, geometry/readability rules, colour palette,
+accessibility, budgets, placement, forbidden alternatives) plus one worked, renderer-validated
+example. Each tool got its own diagram policy: Answer draws for structures/processes/circuits/graphs
+and still tells the student to practise the textbook diagram; Buddy draws at most 1–2 to teach;
+Exercise uses diagrams only as question stimuli (max 2 per set, never an answer). `maxOutputTokens`
+raised to 8192 (Answer), 6144 (Buddy), 8192 (Exercise) against the verified 65,536 ceiling of
+`gemini-3.5-flash-lite`.
+
+**Verification:** 568 JVM tests / 0 failures / 12 skipped (46 files, +65 tests over M0);
+`assembleDebug` green (APK 34.2 MB); lint 0 errors / 42 warnings; `assembleDebugAndroidTest` green
+(7 `DiagramRenderTest` cases, not executed — device QA is the owner's). Prompt contract: 11 checks;
+prompt example validated through sanitizer + KSVG parse (`PromptDiagramTest`).
+
+**Tooling note:** `connectedDebugAndroidTest` reports a spurious failure on wireless ADB —
+Google Issue 556780790 (AGP 9.4.x), fixed only in AGP 9.5.0-alpha06. Raw `am instrument` reports
+`OK (6 tests)`; the HTML/XML report shows 0 failures.
+
 ## 2026-11-24 — M0: SVG toolchain gate on `svg-test` (branch only)
 
 Toolchain migration required by KSVG (`hu.oandras.ksvg:ksvg:1.0.0-beta03`, Kotlin 2.4 metadata):

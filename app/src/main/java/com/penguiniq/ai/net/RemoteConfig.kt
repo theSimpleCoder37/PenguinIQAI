@@ -33,9 +33,9 @@ import kotlinx.serialization.Serializable
 const val CONFIG_SCHEMA_VERSION = 2
 
 /** Versioned prompt parameter keys. */
-const val PROMPT_ANSWER_KEY = "answer_prompt_v1"
-const val PROMPT_BUDDY_KEY = "buddy_prompt_v1"
-const val PROMPT_EXERCISE_KEY = "exercise_prompt_v1"
+const val PROMPT_ANSWER_KEY = "answer_prompt_v2"
+const val PROMPT_BUDDY_KEY = "buddy_prompt_v2"
+const val PROMPT_EXERCISE_KEY = "exercise_prompt_v2"
 
 val REQUIRED_PROMPT_KEYS: Set<String> = setOf(PROMPT_ANSWER_KEY, PROMPT_BUDDY_KEY, PROMPT_EXERCISE_KEY)
 

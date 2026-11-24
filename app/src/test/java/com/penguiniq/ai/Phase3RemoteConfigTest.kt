@@ -69,9 +69,9 @@ class Phase3RemoteConfigTest {
         buddy: String = "buddy prompt body",
         exercise: String = "exercise prompt body",
     ) = mapOf(
-        "prompts/answer_maker_v1.txt" to answer,
-        "prompts/buddy_prompt_v1.txt" to buddy,
-        "prompts/exercise_prompt_v1.txt" to exercise,
+        "prompts/answer_maker_v2.txt" to answer,
+        "prompts/buddy_prompt_v2.txt" to buddy,
+        "prompts/exercise_prompt_v2.txt" to exercise,
     )
 
     private fun prompt(text: String, sha: String? = sha256Hex(text)) =

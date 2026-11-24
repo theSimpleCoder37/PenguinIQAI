@@ -50,13 +50,13 @@ from pathlib import Path
 # refreshed their Remote Config.
 SCHEMA_VERSION = 2
 
-PROMPT_ANSWER_KEY = "answer_prompt_v1"
-PROMPT_BUDDY_KEY = "buddy_prompt_v1"
-PROMPT_EXERCISE_KEY = "exercise_prompt_v1"
+PROMPT_ANSWER_KEY = "answer_prompt_v2"
+PROMPT_BUDDY_KEY = "buddy_prompt_v2"
+PROMPT_EXERCISE_KEY = "exercise_prompt_v2"
 
-ASSET_ANSWER = "app/src/main/assets/prompts/answer_maker_v1.txt"
-ASSET_BUDDY = "app/src/main/assets/prompts/buddy_prompt_v1.txt"
-ASSET_EXERCISE = "app/src/main/assets/prompts/exercise_prompt_v1.txt"
+ASSET_ANSWER = "app/src/main/assets/prompts/answer_maker_v2.txt"
+ASSET_BUDDY = "app/src/main/assets/prompts/buddy_prompt_v2.txt"
+ASSET_EXERCISE = "app/src/main/assets/prompts/exercise_prompt_v2.txt"
 
 DEFAULT_PROMPT_VERSION = "v1"
 DEFAULT_CONFIG_VERSION = "rc-v1"

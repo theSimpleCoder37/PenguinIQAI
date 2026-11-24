@@ -1,8 +1,9 @@
 # Current State — PenguinIQ AI
 
-> **Last updated:** 2026-11-24 · **Branch:** `test-branch` · **HEAD:** `ec484a8`
-> **Last verified:** unit tests `503 tests / 0 failures / 12 skipped`; `:app:assembleDebug` BUILD
-> SUCCESSFUL; debug APK installed and launched on device `TB336FU` (Android 16).
+> **Last updated:** 2026-11-24 · **Branch:** `svg-test` · **HEAD:** `fa39df4` (M0 only; M1–M4 uncommitted)
+> **Last verified:** unit tests `568 tests / 0 failures / 12 skipped` (46 test files);
+> `:app:assembleDebug` BUILD SUCCESSFUL (APK 34.2 MB); `:app:lintDebug` 0 errors / 42 warnings;
+> `:app:assembleDebugAndroidTest` BUILD SUCCESSFUL (7 diagram UI tests, **not executed** on device).
 > Status vocabulary: **VERIFIED / IN PROGRESS / PLANNED / UNVERIFIED / BLOCKED**.
 
 ---
@@ -11,32 +12,43 @@
 
 | Field | Value |
 |---|---|
-| Development phase | **M0 (toolchain) COMPLETE** on `svg-test`; M1–M5 = SVG diagram feature |
-| Overall | main flow working; SVG diagrams not implemented yet |
+| Development phase | **M0–M4 COMPLETE**, M5 (hardening + merge) in progress — all on `svg-test` |
+| Overall | SVG diagrams render in all three tools; prompts v2 live |
 | Class support | Class 11 only (Class 12 intentionally gated — `VERIFIED`) |
 | Release readiness | Not ready: release optimization disabled, version gate not enforced, no CI (`VERIFIED`) |
-| Working tree | `svg-test` branch; M0 committed; M1 (pure logic) next |
+| Working tree | `svg-test`, M1–M4 changes uncommitted (device QA pending, owner: user) |
 
 ---
 
-## Completed (VERIFIED)
+## SVG feature milestones
 
-- **Phases 1–12** of the backend migration: network contracts, Keystore credentials, Remote
-  Config, transport, Supabase retrieval, tool engines, real wiring, multi-question, image
-  vision, Buddy continuity, rich markdown+LaTeX rendering, Room v5/v6 + citations + usage.
-- **Streaming polish (P1–P4):** exercise deltas never dropped, fence-aware settled splitting,
-  math-annotator cursor alignment, TalkBack phase announcement.
-- **Streaming UX:** `PhaseQueue` (650 ms dwell, non-blocking pump), phase emitted in real TTFT
-  window, no per-segment fade, stable segment keys, instant scroll + bottom-follow,
-  ordered-list numbering preserved across splits.
-- **Codebase audit cleanup:** 44 unused imports + 4 duplicates, 7 colors, 7 theme tokens,
-  8 zero-reference declarations removed; 14 outdated comments corrected.
-- **Verification:** 503 JVM tests green, debug build green, device smoke test passed.
+| Phase | Scope | State |
+|---|---|---|
+| M0 | Toolchain gate: Kotlin 2.4.20, AGP 9.4.1, KSP 2.3.14, minSdk 26, Compose 1.11.4 | **VERIFIED**, committed `fa39df4` |
+| M1 | `SvgBlocks.kt` — fence scanner, `extractSvgBlocks`, `SvgSanitizer`, a11y label | **VERIFIED** (JVM tests) |
+| M2 | `DiagramRenderer.kt` — KSVG parse off-main-thread, LRU cache, timeout, silent logger | **VERIFIED** (JVM tests) |
+| M3 | `DiagramBlock.kt` + `AiRichText` block pipeline, card, full-screen dialog, a11y | **VERIFIED** (JVM tests + compiled UI tests) |
+| M4 | Prompts v2 (contract + per-tool sections + validated example), `maxOutputTokens` | **VERIFIED** (contract + example tests) |
+| M5 | Hardening, memory, merge to `test-branch`, device QA | **IN PROGRESS** |
+
+### Verified facts that must not be re-litigated
+
+- **Model output ceiling:** `gemini-3.5-flash-lite` allows **65,536** output tokens (Google model
+  page + Vertex docs, checked 2026-11). Caps chosen: Answer 8192, Buddy 6144, Exercise 8192.
+- **KSVG preserves aspect ratio** — `renderToCanvas` builds `RenderOptions.viewPort(0,0,w,h)` and
+  `RenderScene.applyViewport` honours the document `preserveAspectRatio` (default `xMidYMid meet`),
+  so a clamped card letterboxes instead of stretching. Confirmed by reading `SVGImpl` bytecode.
+- **Prompt assets are now v2** (`answer_maker_v2.txt`, `buddy_prompt_v2.txt`,
+  `exercise_prompt_v2.txt`) with keys `answer_prompt_v2` / `buddy_prompt_v2` / `exercise_prompt_v2`
+  and bundled `configVersion = "bundled-v2"`.
+- **Operational consequence:** a published Remote Config payload that still carries `*_prompt_v1`
+  keys now fails `validateWirePayload` (missing required prompt), so the app falls back to the
+  bundled v2 prompts. Re-publish with `python3 scripts/generate_firebase_config.py` before shipping.
 
 ## In progress
 
-**SVG diagram feature** on branch `svg-test` (target: merge to `test-branch` after M5).
-M0 done; M1 next.
+**M5** — remaining work is (a) user device QA of diagrams in all three tools, (b) merge
+`svg-test` → `test-branch` after QA, (c) decide the three open product questions below.
 
 ## Open decisions (owner: user)
 
@@ -48,34 +60,41 @@ M0 done; M1 next.
 3. **Test-only production API** — `AiServiceGraph`, `MockAiService`, `LegacyAiServiceBridge`
    (`asAiService`), `isTallMath` exist only for tests (R8 strips them in release). Remove
    (requires test refactor) or keep?
+4. **Diagram look on device** — is the fixed white "paper" card acceptable in dark theme, or
+   should dark mode get a dark paper + light ink variant? (needs user QA input)
 
 ---
 
 ## NEXT ACTION
 
-**M1 — pure SVG logic (no UI):** create `ui/markdown/SvgBlocks.kt` with `RenderBlock`,
-`extractSvgBlocks(text, streaming)`, and `SvgSanitizer`, plus JVM tests in
-`app/src/test/java/com/penguiniq/ai/SvgBlocksTest.kt`.
+**User device QA, then merge.** Do not run device tests from the agent side (owner rule).
 
-- Why next: it is the foundation for M2/M3 and is fully JVM-testable with zero UI risk.
-- Gate: new tests green + existing 503 still green + `assembleDebug` green.
-- Reference: `docs/project-context.md` §5.8 (streaming renderer), plan §4.2/4.3/4.4.
+1. User installs the `svg-test` debug build and asks one diagram-worthy question in each tool
+   (Answer Maker, Learner Buddy, Exercise Maker); check: card appears while streaming, diagram
+   is sharp, no stretch, tap opens full screen, broken diagrams show the friendly card.
+2. If QA passes: merge `svg-test` → `test-branch` (no force push), then update memory.
+3. Re-publish Remote Config with v2 prompt keys.
 
-### M0 evidence (toolchain)
+### M5 evidence (this session)
 
 | Check | Result |
 |---|---|
-| Kotlin at build time | `kotlin-gradle-plugin 2.2.10 -> 2.4.20` (`buildEnvironment`) |
-| AGP / KSP | 9.4.1 / 2.3.14 (KSP 2.3.x supports KGP 2.3.20–2.4.x per Kotlin docs) |
-| minSdk | 24 → **26** (KSVG requirement) |
-| Compose alignment | BOM 2025.06.01 → **2026.06.01** (ui 1.11.4, material3 1.4.0) |
-| AndroidX alignment | activity-compose 1.13.0, core-ktx 1.19.1, lifecycle 2.11.0, coroutines 1.11.0 |
-| Build | `:app:assembleDebug` SUCCESS |
-| Tests | **503 / 0 failures / 12 skipped** |
-| Lint | 0 errors, 0 `NewApi`, 44 warnings |
-| 16 KB pages | `.so` LOAD `p_align = 0x4000` (verified with readelf) |
-| Device | installed + launched on TB336FU (PID seen), no FATAL/NoSuchMethod in logcat |
-| Debug APK | 27.6 MB (KSVG native ~1.5 MB across 4 ABIs + Guava) |
+| JVM unit tests | **568 / 0 failures / 0 errors / 12 skipped** (46 files) |
+| `:app:assembleDebug` | SUCCESSFUL, debug APK 34.2 MB |
+| `:app:lintDebug` | 0 errors, 42 warnings, 0 `NewApi` |
+| `:app:assembleDebugAndroidTest` | SUCCESSFUL (7 `DiagramRenderTest` cases compile) |
+| Instrumented run | **NOT run** (owner rule: user owns device QA) |
+| Prompt contract | 11 checks green; example SVG validates through sanitizer + KSVG |
+| Memory validator | see `scripts/validate-memory.py` run below |
+
+### Known tooling defect (not our code)
+
+`./gradlew :app:connectedDebugAndroidTest` reports "There were failing tests" on this machine
+even when every test passes. Cause: **Google Issue 556780790** — AGP 9.4.x percent-encodes the
+device id, and any wireless-ADB serial containing a colon (`192.168.0.101:38467`) misses the
+per-device pass/fail lookup; only `test-result-exit-code.txt` contains `1`. The HTML report and
+the XML say 0 failures, and raw `am instrument` prints `OK (6 tests)`. Fixed in AGP 9.5.0-alpha06
+(not adopted: alpha). Workaround for verification: read the XML/report, or use a USB serial.
 
 ---
 
@@ -83,9 +102,10 @@ M0 done; M1 next.
 
 | Suite | Command | State |
 |---|---|---|
-| JVM unit | `./gradlew :app:testDebugUnitTest` | green, 503 tests (12 skipped live-tests) |
-| Instrumented | `./gradlew :app:connectedDebugAndroidTest` | not run this session (needs device) |
+| JVM unit | `./gradlew :app:testDebugUnitTest` | green, 568 tests (12 skipped live-tests) |
+| Instrumented | `./gradlew :app:connectedDebugAndroidTest` | compiles; run needs device (spurious FAILED, see above) |
 | Build | `./gradlew :app:assembleDebug` | green |
+| Memory | `python3 scripts/validate-memory.py` | PASS |
 
 ## Blockers
 

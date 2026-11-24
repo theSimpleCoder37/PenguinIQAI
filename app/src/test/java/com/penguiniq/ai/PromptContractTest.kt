@@ -25,13 +25,13 @@ import java.io.File
  */
 class PromptContractTest {
 
-    private val answer: String = asset("answer_maker_v1.txt")
-    private val buddy: String = asset("buddy_prompt_v1.txt")
-    private val exercise: String = asset("exercise_prompt_v1.txt")
+    private val answer: String = asset("answer_maker_v2.txt")
+    private val buddy: String = asset("buddy_prompt_v2.txt")
+    private val exercise: String = asset("exercise_prompt_v2.txt")
     private val all = mapOf(
-        "answer_maker_v1.txt" to answer,
-        "buddy_prompt_v1.txt" to buddy,
-        "exercise_prompt_v1.txt" to exercise,
+        "answer_maker_v2.txt" to answer,
+        "buddy_prompt_v2.txt" to buddy,
+        "exercise_prompt_v2.txt" to exercise,
     )
 
     private fun asset(name: String): String {
@@ -63,16 +63,16 @@ class PromptContractTest {
         val bodies = all.mapValues { (name, text) ->
             contractBody(text) ?: throw AssertionError("$name has no contract body")
         }
-        val reference = bodies.getValue("answer_maker_v1.txt")
+        val reference = bodies.getValue("answer_maker_v2.txt")
         assertEquals(
             "buddy contract body must match answer's exactly",
             reference,
-            bodies.getValue("buddy_prompt_v1.txt"),
+            bodies.getValue("buddy_prompt_v2.txt"),
         )
         assertEquals(
             "exercise contract body must match answer's exactly",
             reference,
-            bodies.getValue("exercise_prompt_v1.txt"),
+            bodies.getValue("exercise_prompt_v2.txt"),
         )
     }
 
@@ -98,6 +98,28 @@ class PromptContractTest {
             "Never wrap code in `\$` delimiters",
             // Readability
             "Bold keywords only",
+            // Diagrams (SVG) — the renderer's contract. A missing rule here
+            // means the model may emit ASCII art or an unsupported element
+            // that the sanitizer drops, so the student loses the diagram.
+            "## Diagrams (SVG)",
+            "info string is exactly `svg`",
+            "The block contains exactly ONE `<svg>` element",
+            "`viewBox=\"0 0 W H\"`",
+            "Always close the fence",
+            "Self-close empty elements",
+            "Escape `&` as `&amp;`",
+            "Names are case-sensitive: `<linearGradient>`",
+            "Elements ONLY",
+            "NEVER use: `script`, `style`, `image`, `foreignObject`",
+            "Never write `http://`, `https://` or `data:`",
+            "`fill=\"none\"`",
+            "`font-size` between 12 and 16",
+            "Every `<text>` needs `x`, `y`, and `font-family=\"sans-serif\"`",
+            "marker-end=\"url(#a)\"",
+            "Every SVG starts with `<title>` (at most 60 characters)",
+            "At most 40 drawn elements",
+            "NEVER use ASCII art",
+            "refer to the textbook diagram instead",
         )
         for (rule in required) {
             assertTrue(

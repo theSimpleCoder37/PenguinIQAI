@@ -127,61 +127,46 @@ fun AiRichText(
         val measurer = rememberLatexMeasurer()
         // Segmentation: streaming -> settled prefix frozen + active tail;
         // settled history -> everything settled up front, parsed once.
-        val split: Pair<List<String>, String> = remember(renderText, streaming) {
-            if (streaming) {
-                // Keep the caret while live: it is the only visible content
-                // for the first delta (the previous strip produced a blank
-                // frame). Copy/persist paths strip it separately. Also hide
-                // a half-written leading/trailing `**` so the tail never
-                // flashes literal asterisks.
-                val (s, a) = splitForStreaming(renderText)
-                // Settled segments get the same dangling-marker repair: a
-                // model can emit `**Heading` and a blank line before the
-                // closing marker, which would otherwise freeze a literal
-                // `**` into a frozen segment for the rest of the stream.
-                Pair(
-                    s.map { hideUnmatchedEmphasis(normalizeMathDelimiters(it)) },
-                    hideUnmatchedEmphasis(a),
-                )
-            } else {
-                // Settle: segmenter output IS the block list. Never re-split on
-                // a blank-line regex here — that would undo the fence
-                // protection above and break a code block containing a blank
-                // line into two half-fences.
-                Pair(settledRenderBlocks(renderText).map(::normalizeMathDelimiters), "")
-            }
+        //
+        // SVG-M3: each segment is further split into ordered RenderBlocks so a
+        // ```svg fence becomes a diagram instead of a code block. Extraction
+        // runs BEFORE math normalisation, because `normalizeMathDelimiters`
+        // rewrites `$` and an SVG label may legitimately contain one.
+        val blocks: List<RenderBlock> = remember(renderText, streaming) {
+            buildRenderBlocks(renderText, streaming)
         }
-        val settled: List<String> = split.first
-        val active: String = split.second
 
         val content: @Composable () -> Unit = {
             Column(Modifier.fillMaxWidth()) {
-                settled.forEachIndexed { i, seg ->
-                    // Stable index key: the segment's identity is its ordinal,
-                    // not its content. Keying on seg.hashCode() remounted the
-                    // whole subtree every time the tail re-split, which
-                    // re-measured, re-laid-out and (with the old alpha fade)
-                    // left the answer invisible for a frame. Device recording
-                    // showed exactly that: one frame with only the copy icon.
-                    key("settled-$i") {
-                        SegmentBlock(
-                            segment = seg,
-                            streaming = false,
-                            measurer = measurer,
-                            availableWidthPx = availableWidthPx,
-                            lineHeightPx = lineHeightPx,
-                        )
-                    }
-                }
-                if (active.isNotEmpty()) {
-                    key("active-tail") {
-                        SegmentBlock(
-                            segment = active,
-                            streaming = true,
-                            measurer = measurer,
-                            availableWidthPx = availableWidthPx,
-                            lineHeightPx = lineHeightPx,
-                        )
+                blocks.forEachIndexed { i, block ->
+                    // Stable ordinal key: block identity is its position, not its
+                    // content (content changes every delta). Keying on content
+                    // re-mounted the subtree and caused the old ghost-text bug.
+                    key("blk-$i") {
+                        when (block) {
+                            is RenderBlock.Text -> SegmentBlock(
+                                segment = block.markdown,
+                                streaming = block.streaming,
+                                measurer = measurer,
+                                availableWidthPx = availableWidthPx,
+                                lineHeightPx = lineHeightPx,
+                            )
+
+                            is RenderBlock.Diagram -> DiagramBlock(
+                                svg = block.svg,
+                                ordinal = block.ordinal,
+                                modifier = Modifier.padding(bottom = 6.dp),
+                            )
+
+                            is RenderBlock.DiagramOpen -> DiagramPendingBlock(
+                                modifier = Modifier.padding(bottom = 6.dp),
+                            )
+
+                            is RenderBlock.DiagramInvalid -> DiagramInvalidBlock(
+                                reason = block.reason,
+                                modifier = Modifier.padding(bottom = 6.dp),
+                            )
+                        }
                     }
                 }
             }
@@ -192,6 +177,45 @@ fun AiRichText(
             content()
         }
     }
+}
+
+/**
+ * Builds the ordered block list for one message.
+ *
+ * Order matters: SVG extraction runs first so a diagram is never fed to the
+ * markdown/math pipeline (its XML would be escaped into a code block, and its
+ * `$` characters would be rewritten by the math normaliser). Math normalisation
+ * and the dangling-`**` repair then apply to TEXT blocks only, keeping the
+ * previous settled/active behaviour exactly.
+ */
+internal fun buildRenderBlocks(text: String, streaming: Boolean): List<RenderBlock> {
+    val segments: List<Pair<String, Boolean>> = if (streaming) {
+        val (settled, active) = splitForStreaming(text)
+        buildList(settled.size + 1) {
+            settled.forEach { add(it to false) }
+            if (active.isNotEmpty()) add(active to true)
+        }
+    } else {
+        settledRenderBlocks(text).map { it to false }
+    }
+
+    val out = ArrayList<RenderBlock>(segments.size)
+    var ordinal = 0
+    for ((segment, isLive) in segments) {
+        val extraction = extractSvgBlocks(segment, streaming = isLive, startOrdinal = ordinal)
+        ordinal = extraction.nextOrdinal
+        for (block in extraction.blocks) {
+            out += when (block) {
+                is RenderBlock.Text -> {
+                    val normalized = normalizeMathDelimiters(block.markdown)
+                    val repaired = if (streaming) hideUnmatchedEmphasis(normalized) else normalized
+                    block.copy(markdown = repaired)
+                }
+                else -> block
+            }
+        }
+    }
+    return out
 }
 
 @Composable

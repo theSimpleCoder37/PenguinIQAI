@@ -3,76 +3,78 @@
 > **Purpose:** let a fresh agent continue with zero ambiguity. Keep it short; history belongs in
 > `changelog.md`. Update this file at the end of every meaningful session.
 >
-> **Last session:** 2026-11-24 · **Branch:** `test-branch` · **HEAD:** `ec484a8`
+> **Last session:** 2026-11-24 · **Branch:** `svg-test` · **HEAD:** `fa39df4` (M0 committed;
+> M1–M4 in the working tree, uncommitted)
 
 ---
 
 ## Last completed task
 
-Built the persistent project-knowledge system: `AGENTS.md`, `docs/project-context.md`,
-`.agent-memory/*`, `scripts/validate-memory.py`, and an optional local git hook. No application
-code changed in this task.
+Implemented the **SVG diagram feature** end-to-end on `svg-test`, one phase at a time:
 
-Before that (same day): streaming polish P1–P4 + codebase audit cleanup, committed and pushed as
-`ec484a8` (author `theSimpleCoder37`).
+- **M1** `ui/markdown/SvgBlocks.kt` — fence scanner, `extractSvgBlocks`, strict `SvgSanitizer`,
+  accessibility label.
+- **M2** `ui/markdown/DiagramRenderer.kt` — `DiagramRenderer` interface + `KsvgDiagramRenderer`
+  (off-main-thread parse, 1.2 s timeout, LRU 24, silent logger, entities/external refs disabled).
+- **M3** `ui/markdown/DiagramBlock.kt` + `AiRichText` block pipeline — paper card, full-screen
+  dialog, TalkBack labels, no fade.
+- **M4** prompts v2 (contract + per-tool policy + validated example) and raised
+  `maxOutputTokens` (Answer 8192, Buddy 6144, Exercise 8192 vs the verified 65,536 ceiling).
 
 ## Current focus
 
-Waiting on the user's manual QA of build `ec484a8`, then the open product decisions listed in
-`current-state.md` (version gate, dev-only files, test-only seams).
+**M5**: user device QA of diagrams in all three tools, then merge `svg-test` → `test-branch`.
+Do **not** install or drive the device from the agent side — the owner does device QA.
 
 ## Incomplete work
 
-**None.** The tree compiles, 503 JVM tests pass (12 skipped), and the debug APK is installed on
-device `TB336FU`.
+M1–M4 are verified by tests but **not committed**. Nothing is half-written; the tree compiles and
+all JVM tests pass.
+
+Known device-side checks still open (owner):
+
+1. Diagram card appears while streaming and settles without layout jump.
+2. Diagram is sharp, not stretched; tap opens the full-screen view.
+3. Broken/truncated diagram shows "This diagram couldn't be drawn." / "Diagram incomplete".
+4. Exercise Maker renders a stimulus diagram under its question.
+5. Dark-theme appearance of the fixed white paper card (open decision 4 in `current-state.md`).
 
 ## Files most relevant now
 
 | Path | Why |
 |---|---|
-| `docs/project-context.md` | full technical map (read first) |
+| `ui/markdown/SvgBlocks.kt` | extraction, sanitiser, a11y label (pure logic, JVM-tested) |
+| `ui/markdown/DiagramRenderer.kt` | KSVG parse + draw, cache, timeouts, security flags |
+| `ui/markdown/DiagramBlock.kt` | card, sizing, full-screen dialog |
+| `ui/markdown/AiRichText.kt` | `buildRenderBlocks` — text vs diagram dispatch |
+| `assets/prompts/*_v2.txt` | the diagram contract the model follows |
+| `net/ToolsEngine.kt` | per-tool `GenerationParams` (maxOutputTokens) |
+| `net/RemoteConfig.kt`, `net/RemoteConfigManager.kt` | v2 prompt keys, bundled payload |
+| `scripts/generate_firebase_config.py` | re-generate the Remote Config JSON for v2 keys |
 | `.agent-memory/current-state.md` | status + `NEXT ACTION` |
-| `.agent-memory/known-issues.md` | KI-01 … KI-09 |
-| `.agent-memory/decisions.md` | D-001 … D-015 (D-013/D-014 are open) |
-| `ui/state/AppViewModel.kt` | the orchestrator (boot/send/stream/generate/stop) |
-| `ui/state/PhaseQueue.kt` | phase dwell queue |
-| `ui/markdown/StreamRender.kt`, `AiRichText.kt` | streaming + math rendering |
-| `net/RealFacade.kt` | pipeline order and phase emission |
 
 ## Tests performed
 
-- `./gradlew :app:testDebugUnitTest :app:assembleDebug` → 503 tests, 0 failures, 0 errors,
-  12 skipped; BUILD SUCCESSFUL.
-- `./gradlew :app:installDebug` + force-stop/start → app running on `TB336FU`.
-- `python3 scripts/validate-memory.py` → see the report printed by the documentation task.
+- `./gradlew :app:testDebugUnitTest` → **568 tests, 0 failures, 0 errors, 12 skipped** (46 files).
+- `./gradlew :app:assembleDebug` → BUILD SUCCESSFUL, debug APK 34.2 MB.
+- `./gradlew :app:lintDebug` → 0 errors, 42 warnings, 0 `NewApi`.
+- `./gradlew :app:assembleDebugAndroidTest` → BUILD SUCCESSFUL (7 `DiagramRenderTest` cases).
+- `python3 scripts/validate-memory.py` → 36/36 PASS.
 
 ## Tests remaining
 
-- `./gradlew :app:connectedDebugAndroidTest` (migration 4→5 and 5→6 runtime tests + golden path) —
-  needs the device; not run this session.
-- Any manual QA of streaming edge cases the user reports (ask for a recording, verify frame-level).
-
-## Important discoveries this session
-
-- `.brud/` is Brud Code's managed workspace history (21 MB) — **do not modify or delete**.
-- `ROADMAP.md` (833 lines) is the UI/feature roadmap; `DATABASE_MIGRATION_GUIDE.md` (257 lines) is
-  the migration contract. Both are read-only references.
-- `DiagnosticLog` is debug-only; several `TEMP DIAGNOSTIC` log lines remain in `RealFacade.kt` and
-  `AppViewModel.kt` by design for field diagnosis (harmless in release).
-- Release build currently has `optimization { enable = false }` (KI-02).
-
-## Blockers
-
-None.
+- `./gradlew :app:connectedDebugAndroidTest` on a **USB** serial (wireless ADB triggers
+  Google Issue 556780790 → spurious task failure; see `known-issues.md` KI-T1).
+- Device QA list above (owner).
 
 ## Exact next action
 
-Ask the user which of these they want:
+Ask the owner for device QA results on the `svg-test` build. Do not touch the device yourself.
 
-1. **QA feedback** on build `ec484a8` (then fix only what the recording proves), or
-2. Start KI-01: enforce or remove the app-version gate.
-   - Files: `net/RemoteConfig.kt`, `net/RemoteConfigManager.kt`, `ui/state/AppViewModel.kt` (~133),
-     `app/src/test/java/com/penguiniq/ai/Phase3RemoteConfigTest.kt`.
-   - Verify: `./gradlew :app:testDebugUnitTest :app:assembleDebug` + device smoke test.
+Then, in order:
 
-Do not commit or push unless the user asks.
+1. Fix anything the owner reports; re-run `:app:testDebugUnitTest` + `:app:assembleDebug`.
+2. Commit M1–M4 with author/committer `theSimpleCoder37 <thesimplecoder37@gmail.com>`.
+3. Merge to `test-branch` (no force push), then re-publish Remote Config with v2 prompt keys
+   (`python3 scripts/generate_firebase_config.py`).
+4. Only then start a new feature.
