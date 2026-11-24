@@ -426,8 +426,9 @@ object SvgQuality {
         val svg: String,
         val droppedElements: Int,
         val clampedFonts: Int,
+        val viewBoxFit: Boolean = false,
     ) {
-        val changed: Boolean get() = droppedElements > 0 || clampedFonts > 0
+        val changed: Boolean get() = droppedElements > 0 || clampedFonts > 0 || viewBoxFit
     }
 
     private val TEXT_RE = Regex(
@@ -495,7 +496,11 @@ object SvgQuality {
         if (drawableCount(out) == 0) {
             return Result(svg, droppedElements = 0, clampedFonts = 0)
         }
-        return Result(out, dropped, clamped)
+        // KSVG clips to the SVG viewport, so a label drawn just outside the
+        // viewBox is silently cut off in the card. Expand the viewBox to include
+        // the figure's own geometry (never shrink it).
+        val fitted = fitViewBox(out)
+        return Result(fitted, dropped, clamped, viewBoxFit = fitted != out)
     }
 
     /** Convenience for production paths that only need the document. */
@@ -519,6 +524,160 @@ object SvgQuality {
 
     private fun drawableCount(svg: String): Int =
         SHAPE_RE.findAll(svg).count() + TEXT_RE.findAll(svg).count()
+
+    // -----------------------------------------------------------------------
+    // ViewBox fitting
+    // -----------------------------------------------------------------------
+
+    private val VIEW_BOX_ATTR = Regex(
+        """viewBox\s*=\s*["']\s*([-0-9.]+)[\s,]+([-0-9.]+)[\s,]+([0-9.]+)[\s,]+([0-9.]+)\s*["']""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val TRANSFORM_ATTR_RE = Regex("""\btransform\s*=""", RegexOption.IGNORE_CASE)
+    private val TEXT_ATTR_RE = Regex("""<text\b([^>]*)>""", RegexOption.IGNORE_CASE)
+    private val ANY_ATTR = Regex("""([A-Za-z-]+)\s*=\s*"([^"]*)"""")
+    private val POINTS_ATTR = Regex("""\bpoints\s*=\s*"([^"]*)"""", RegexOption.IGNORE_CASE)
+    private const val FIT_MARGIN = 8f
+    /** Never rescale by more than 2x per axis: a wild model number must not shrink a figure to a dot. */
+    private const val MAX_GROWTH = 2f
+
+    /**
+     * Expands the root `viewBox` so every element the renderer can measure fits.
+     *
+     * The SVG viewport clips content, so `<text y="4">` or a shape crossing the
+     * right edge is cut in the card. This only ever *grows* the viewBox (adds
+     * whitespace / shrinks the drawing), which is the safe direction.
+     *
+     * Documents containing any `transform` are returned untouched: a transformed
+     * shape's painted position cannot be derived from its attributes, and a wrong
+     * expansion would shrink a correct figure. Paths are ignored for the same
+     * reason (their extents live in `d`).
+     */
+    fun fitViewBox(svg: String): String {
+        val box = VIEW_BOX_ATTR.find(svg) ?: return svg
+        if (TRANSFORM_ATTR_RE.containsMatchIn(svg)) return svg
+        val minX = box.groupValues[1].toFloatOrNull() ?: return svg
+        val minY = box.groupValues[2].toFloatOrNull() ?: return svg
+        val width = box.groupValues[3].toFloatOrNull() ?: return svg
+        val height = box.groupValues[4].toFloatOrNull() ?: return svg
+        if (width <= 0f || height <= 0f) return svg
+
+        var left = minX
+        var top = minY
+        var right = minX + width
+        var bottom = minY + height
+
+        fun include(x0: Float, y0: Float, x1: Float, y1: Float) {
+            left = minOf(left, x0)
+            top = minOf(top, y0)
+            right = maxOf(right, x1)
+            bottom = maxOf(bottom, y1)
+        }
+
+        // Text first: labels are the most common overflow.
+        for (m in TEXT_ATTR_RE.findAll(svg)) {
+            val attrs = m.groupValues[1]
+            if (TRANSFORM_ATTR_RE.containsMatchIn(attrs)) continue
+            val x = attrFloat(attrs, "x") ?: continue
+            val y = attrFloat(attrs, "y") ?: continue
+            val size = (attrFloat(attrs, "font-size") ?: 14f).coerceIn(8f, 48f)
+            val anchor = attr(attrs, "text-anchor")?.lowercase()
+            // Body text without markup, to estimate the painted width.
+            val bodyStart = svg.indexOf('>', m.range.first + 1)
+            val bodyEnd = svg.indexOf("</text", if (bodyStart < 0) m.range.last else bodyStart)
+            val chars = if (bodyStart in 0..bodyEnd) {
+                svg.substring(bodyStart + 1, bodyEnd).replace(Regex("<[^>]*>"), " ").trim().length
+            } else {
+                0
+            }
+            val textWidth = chars.coerceAtMost(80) * size * 0.55f
+            val x0 = when (anchor) {
+                "middle" -> x - textWidth / 2f
+                "end" -> x - textWidth
+                else -> x
+            }
+            include(x0, y - size, x0 + textWidth, y + size * 0.3f)
+        }
+
+        for (m in SHAPE_RE.findAll(svg)) {
+            val tag = m.groupValues[1].lowercase()
+            val attrs = m.groupValues[2]
+            if (TRANSFORM_ATTR_RE.containsMatchIn(attrs)) continue
+            when (tag) {
+                "rect" -> {
+                    val x = attrFloat(attrs, "x") ?: 0f
+                    val y = attrFloat(attrs, "y") ?: 0f
+                    val w = attrFloat(attrs, "width") ?: continue
+                    val h = attrFloat(attrs, "height") ?: continue
+                    include(x, y, x + w, y + h)
+                }
+                "circle" -> {
+                    val cx = attrFloat(attrs, "cx") ?: 0f
+                    val cy = attrFloat(attrs, "cy") ?: 0f
+                    val r = attrFloat(attrs, "r") ?: continue
+                    include(cx - r, cy - r, cx + r, cy + r)
+                }
+                "ellipse" -> {
+                    val cx = attrFloat(attrs, "cx") ?: 0f
+                    val cy = attrFloat(attrs, "cy") ?: 0f
+                    val rx = attrFloat(attrs, "rx") ?: continue
+                    val ry = attrFloat(attrs, "ry") ?: continue
+                    include(cx - rx, cy - ry, cx + rx, cy + ry)
+                }
+                "line" -> {
+                    val x1 = attrFloat(attrs, "x1") ?: 0f
+                    val y1 = attrFloat(attrs, "y1") ?: 0f
+                    val x2 = attrFloat(attrs, "x2") ?: 0f
+                    val y2 = attrFloat(attrs, "y2") ?: 0f
+                    include(minOf(x1, x2), minOf(y1, y2), maxOf(x1, x2), maxOf(y1, y2))
+                }
+                "polyline", "polygon" -> {
+                    val points = POINTS_ATTR.find(attrs)?.groupValues?.get(1) ?: continue
+                    val nums = Regex("""[-0-9.]+""").findAll(points).mapNotNull { it.value.toFloatOrNull() }.toList()
+                    if (nums.size < 4) continue
+                    var px = Float.MAX_VALUE; var py = Float.MAX_VALUE
+                    var qx = -Float.MAX_VALUE; var qy = -Float.MAX_VALUE
+                    nums.chunked(2).forEach { pair ->
+                        if (pair.size == 2) {
+                            px = minOf(px, pair[0]); qx = maxOf(qx, pair[0])
+                            py = minOf(py, pair[1]); qy = maxOf(qy, pair[1])
+                        }
+                    }
+                    if (px != Float.MAX_VALUE) include(px, py, qx, qy)
+                }
+            }
+        }
+
+        // Already inside (with a small tolerance) -> byte-identical result.
+        val changed = left < minX - 0.5f || top < minY - 0.5f ||
+            right > minX + width + 0.5f || bottom > minY + height + 0.5f
+        if (!changed) return svg
+
+        var newMinX = minOf(minX, left - FIT_MARGIN)
+        var newMinY = minOf(minY, top - FIT_MARGIN)
+        var newMaxX = maxOf(minX + width, right + FIT_MARGIN)
+        var newMaxY = maxOf(minY + height, bottom + FIT_MARGIN)
+        // Cap the growth relative to the declared box.
+        val maxW = width * MAX_GROWTH
+        val maxH = height * MAX_GROWTH
+        if (newMaxX - newMinX > maxW) newMaxX = newMinX + maxW
+        if (newMaxY - newMinY > maxH) newMaxY = newMinY + maxH
+        if (newMaxX - newMinX <= 0f || newMaxY - newMinY <= 0f) return svg
+
+        val replaced = "viewBox=\"${trim(newMinX)} ${trim(newMinY)} ${trim(newMaxX - newMinX)} ${trim(newMaxY - newMinY)}\""
+        return svg.replace(box.value, replaced)
+    }
+
+    private fun attr(attrs: String, name: String): String? =
+        ANY_ATTR.findAll(attrs).firstOrNull { it.groupValues[1].equals(name, ignoreCase = true) }?.groupValues?.get(2)
+
+    private fun attrFloat(attrs: String, name: String): Float? =
+        attr(attrs, name)?.trim()?.removeSuffix("px")?.toFloatOrNull()
+
+    private fun trim(value: Float): String {
+        val rounded = Math.round(value * 10f) / 10f
+        return if (rounded == rounded.toInt().toFloat()) rounded.toInt().toString() else rounded.toString()
+    }
 }
 
 // ---------------------------------------------------------------------------

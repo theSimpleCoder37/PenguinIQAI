@@ -116,6 +116,18 @@ is discarded, so a hostile or degenerate document still ends in the friendly car
 | `NaN`/`Infinity` in an attribute | drop that element |
 | negative `width`/`height`/`r`/`rx`/`ry` | drop that element |
 | every discrete element dropped | return the original document unchanged |
+| element/label painted outside the declared `viewBox` | expand the `viewBox` to include it (+8 units margin, capped at 2× growth) |
+
+### Why "diagrams get cut in the card"
+
+SVG clips to the viewport, and KSVG honours that (`Canvas.clipRect` in `Renderer.renderDocument`).
+The prompt asks for an 8-unit margin, but a model sometimes draws a label baseline at `y="4"` or a
+shape past the right edge. `SvgQuality.fitViewBox()` therefore measures what it can (text extents
+estimated from `font-size`/`text-anchor`, plus rect/circle/ellipse/line/polyline/polygon) and grows
+the `viewBox` to include it. It only expands, never shrinks; documents containing any `transform`
+are left untouched (a transformed shape's painted position cannot be derived from attributes), and
+growth is capped at 2× per axis so a wild coordinate cannot shrink a figure to a dot. A card that is
+too short does **not** cut content — it letterboxes it (see §8).
 
 Shapes keep their original closing form: `<path …></path>` stays an open/close pair (rewriting it
 to `<path …/></path>` would make the document ill-formed and lose the whole figure). Covered by
@@ -170,6 +182,7 @@ Regression fixtures for all four live in `DiagramSubjectFixturesTest`; they must
 | TalkBack | `<title>` → `<desc>` → "Diagram N"; `<title>` is also the viewer caption |
 | Zoom bounds | pan is clamped to the hidden area so a zoomed figure can never be dragged off-screen |
 | Layout stability | the card reserves its final height from the `viewBox` **before** parsing (`svgViewBoxAspect`), and an open fence carries the same hint, so a diagram never reflows the answer mid-stream |
+| Clipping | the root `viewBox` is fitted to the figure's own geometry, so edge labels/shapes are not clipped by the viewport |
 | Streaming | open fence shows a quiet skeleton + "Drawing diagram…"; raw XML is never shown |
 | Failure | "Diagram incomplete — try regenerating." / "This diagram used unsupported content…" / "This diagram couldn't be drawn." |
 

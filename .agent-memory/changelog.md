@@ -117,6 +117,31 @@ smoke-tested on device `TB336FU`.
 
 ---
 
+## 2026-11-24 — Fix: diagrams appeared cut inside the card
+
+**Reported by the owner:** "kabhi kabhi diagrams cut ho jate hai card me".
+
+**Root cause (verified):** SVG clips to its viewport, and KSVG implements that
+(`Canvas.clipRect` in `Renderer.renderDocument`). The prompt asks for an 8-unit margin, but models
+sometimes place a label baseline at `y="4"`, a label starting at `x=W-10`, or a shape past the
+declared edge. Those pixels were clipped by the viewBox — not by the card. The card itself never
+crops: a height clamp letterboxes through `preserveAspectRatio`.
+
+**Fix:** `SvgQuality.fitViewBox()`, part of the normal polish pass:
+- measures text extents (estimated width from `font-size` × characters, honouring
+  `text-anchor` start/middle/end, top from the baseline) and rect/circle/ellipse/line/
+  polyline/polygon geometry;
+- grows the root `viewBox` to include anything outside it, plus an 8-unit margin;
+- **only expands**, never shrinks; byte-identical when everything already fits;
+- documents containing any `transform` are skipped (painted position not derivable → a wrong
+  expansion would shrink a correct figure);
+- growth capped at 2× per axis so a wild coordinate cannot shrink the figure to a dot;
+- `SvgQuality.Result.viewBoxFit` exposes the change for tests/diagnostics.
+
+**Verification:** +7 tests (interior unchanged, top label, right-edge shape, wide label,
+transform skip, growth cap, idempotence+parse) → **607 tests / 0 failures / 12 skipped**;
+`assembleDebug` green.
+
 ## 2026-11-24 — P1(a): diagram-request retry + jitter/robustness fixes + prompt de-duplication
 
 Owner approved P1(a) (auto re-ask) and asked for prompt-size sanity, bug hunting and zero scroll

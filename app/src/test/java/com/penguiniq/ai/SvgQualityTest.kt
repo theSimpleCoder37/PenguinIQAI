@@ -150,6 +150,103 @@ class SvgQualityTest {
         assertNotNull(runBlocking { KsvgDiagramRenderer.parse(result.svg) })
     }
 
+    // -----------------------------------------------------------------------
+    // ViewBox fitting — KSVG clips to the viewport, so content outside the
+    // declared viewBox is cut in the card. The fix must only ever expand.
+    // -----------------------------------------------------------------------
+
+    private fun vb(svg: String): List<Float> =
+        Regex("""viewBox="([-0-9.]+) ([-0-9.]+) ([-0-9.]+) ([-0-9.]+)"""")
+            .find(svg)!!
+            .groupValues.drop(1)
+            .map { it.toFloat() }
+
+    @Test
+    fun interior_document_keeps_its_viewbox() {
+        val result = SvgQuality.polish(good)
+        assertFalse(result.viewBoxFit)
+        assertEquals(good, result.svg)
+    }
+
+    @Test
+    fun label_above_the_viewbox_expands_it_instead_of_being_cut() {
+        // Baseline y=4 with font-size 14 paints roughly from y=-10: the old
+        // render clipped the top half of this label.
+        val svg = good.replace(
+            """<text x="20" y="36" font-family="sans-serif" font-size="14" fill="#1F2A37">Cell</text>""",
+            """<text x="20" y="4" font-family="sans-serif" font-size="14" fill="#1F2A37">Cell</text>""",
+        )
+        val result = SvgQuality.polish(svg)
+        assertTrue(result.viewBoxFit)
+        val box = vb(result.svg)
+        assertTrue("top must move above 0, was ${box[1]}", box[1] < 0f)
+        assertTrue("label must still be inside the box", box[1] + box[3] >= 0f)
+    }
+
+    @Test
+    fun shape_crossing_the_right_edge_expands_the_box() {
+        val svg = good.replace(
+            """<rect x="10" y="10" width="80" height="40" fill="#FFFFFF" stroke="#1F2A37" stroke-width="2" />""",
+            """<rect x="150" y="10" width="90" height="40" fill="#FFFFFF" stroke="#1F2A37" stroke-width="2" />""",
+        )
+        val result = SvgQuality.polish(svg)
+        assertTrue(result.viewBoxFit)
+        val box = vb(result.svg)
+        assertTrue("right edge must cover 240, box right=${box[0] + box[2]}", box[0] + box[2] >= 240f)
+    }
+
+    @Test
+    fun wide_label_is_included_using_its_estimated_width() {
+        val svg = good.replace(
+            """<text x="20" y="36" font-family="sans-serif" font-size="14" fill="#1F2A37">Cell</text>""",
+            """<text x="180" y="36" font-family="sans-serif" font-size="14" fill="#1F2A37">Cell membrane</text>""",
+        )
+        val result = SvgQuality.polish(svg)
+        assertTrue(result.viewBoxFit)
+        val box = vb(result.svg)
+        assertTrue("estimated text width must be inside the box", box[0] + box[2] > 200f)
+    }
+
+    @Test
+    fun transformed_documents_are_never_refit() {
+        // A transform means the painted position cannot be derived from attributes,
+        // so a wrong expansion would shrink a correct figure. Leave it alone.
+        val svg = good.replace(
+            """<rect x="10" y="10" width="80" height="40" fill="#FFFFFF" stroke="#1F2A37" stroke-width="2" />""",
+            """<rect x="150" y="10" width="90" height="40" transform="rotate(10 150 30)" fill="#FFFFFF" stroke="#1F2A37" />""",
+        )
+        val result = SvgQuality.polish(svg)
+        assertFalse(result.viewBoxFit)
+        assertEquals(svg, result.svg)
+    }
+
+    @Test
+    fun viewbox_growth_is_capped() {
+        val svg = good.replace(
+            """<rect x="10" y="10" width="80" height="40" fill="#FFFFFF" stroke="#1F2A37" stroke-width="2" />""",
+            """<rect x="10" y="10" width="80" height="40" fill="#FFFFFF" stroke="#1F2A37" stroke-width="2" /><rect x="0" y="0" width="5000" height="5000" fill="none" stroke="#1F2A37" />""",
+        )
+        val result = SvgQuality.polish(svg)
+        assertTrue(result.viewBoxFit)
+        val box = vb(result.svg)
+        assertTrue("width growth must be capped (was ${box[2]})", box[2] <= 200f * 2f + 0.1f)
+        assertTrue("height growth must be capped (was ${box[3]})", box[3] <= 120f * 2f + 0.1f)
+    }
+
+    @Test
+    fun fitting_is_idempotent_and_stays_parseable() {
+        val svg = good.replace(
+            """<text x="20" y="36" font-family="sans-serif" font-size="14" fill="#1F2A37">Cell</text>""",
+            """<text x="20" y="2" font-family="sans-serif" font-size="14" fill="#1F2A37">Cell</text>""",
+        )
+        val once = SvgQuality.polish(svg)
+        val twice = SvgQuality.polish(once.svg)
+        assertEquals(once.svg, twice.svg)
+        assertFalse(twice.viewBoxFit)
+        assertNull(SvgSanitizer.check(once.svg))
+        assertNotNull(runBlocking { KsvgDiagramRenderer.parse(once.svg) })
+    }
+
     @Test
     fun extraction_applies_polish_to_the_delivered_document() {
         val fenced = """

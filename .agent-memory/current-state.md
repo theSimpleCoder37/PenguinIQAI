@@ -34,6 +34,7 @@
 | P0 | `docs/svg-diagram-spec.md`, `SvgQuality.polish()` quality pass, subject answer shapes, 4 subject diagram fixtures | **VERIFIED** (589 tests) |
 | P1a | Explicit diagram request + no figure → one bounded diagram-only retry (Answer/Buddy) | **VERIFIED** (JVM gate + facade; device QA pending) |
 | P1b | Scroll-jitter fixes (viewBox height reservation, clamped pan), quality-bug fix, prompt de-duplication | **VERIFIED** (600 tests, lint clean) |
+| P1c | Diagram clipping fix: `SvgQuality.fitViewBox()` expands the viewBox to the figure's own geometry (KSVG clips to the viewport) | **VERIFIED** (607 tests) |
 
 ### Verified facts that must not be re-litigated
 
@@ -84,7 +85,7 @@
 
 | Check | Result |
 |---|---|
-| JVM unit tests | **600 / 0 failures / 0 errors / 12 skipped** (49 files) |
+| JVM unit tests | **607 / 0 failures / 0 errors / 12 skipped** (49 files) |
 | `:app:assembleDebug` | SUCCESSFUL, debug APK 34.2 MB |
 | `:app:lintDebug` | 0 errors, 42 warnings, 0 `NewApi` |
 | `:app:assembleDebugAndroidTest` | SUCCESSFUL (7 `DiagramRenderTest` cases compile) |
