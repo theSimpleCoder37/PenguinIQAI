@@ -98,6 +98,15 @@ sensitive; privacy decision, not a bug.
 sessions. A very early crash before the first save could theoretically leave a referenced file
 unscanned — not reproduced.
 
+## PROCESS
+
+### KI-P1 · Memory files can drift from the stable knowledge base — MITIGATED
+`docs/project-context.md` was left stale during the SVG toolchain migration (it still listed
+Kotlin 2.2.10 / minSdk 24 after Kotlin 2.4.20 / minSdk 26 shipped). Updating `.agent-memory/*` is
+not a substitute. Mitigated by the `toolchain consistency (docs vs. build)` validator check and by
+`AGENTS.md` §13.6 (explicit trigger list). Non-toolchain facts (new capability, security model)
+are still guarded only by that checklist, not by an automated check.
+
 ## TOOLING
 
 ### KI-T1 · `connectedDebugAndroidTest` false failure on wireless ADB — VERIFIED (external bug)

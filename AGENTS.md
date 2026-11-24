@@ -195,8 +195,20 @@ milestone, interruption):
 3. Update `.agent-memory/current-state.md` (status + `NEXT ACTION`).
 4. Update `.agent-memory/session-handoff.md` (continuation info).
 5. Update `changelog.md` / `decisions.md` / `known-issues.md` when applicable.
-6. Update `docs/project-context.md` **only** if stable technical understanding changed.
-7. Run `python3 scripts/validate-memory.py` and keep it PASS/WARNING-only.
+6. Update `docs/project-context.md` whenever a **stable** technical fact changed. Treat this as
+   mandatory (not optional) when any of these moved:
+   - toolchain or dependencies (Kotlin, AGP, KSP, Gradle, Compose BOM, AndroidX, new library)
+   - `minSdk`/`targetSdk`/`compileSdk`, or platform behaviour
+   - a new module, layer, package, or user-visible capability (feature, screen, renderer, tool)
+   - Room schema/version, DataStore names, or persistence behaviour
+   - prompt contract, prompt asset names/keys, or Remote Config shape
+   - security model, logging policy, or trust boundary
+   - test commands, test counts, or testing strategy
+   A stale knowledge base is worse than none: `.agent-memory/` records *status*, this file records
+   *how the project works*. "I updated the memory files" is **not** the same as updating this one.
+7. Run `python3 scripts/validate-memory.py` and keep it PASS/WARNING-only. The
+   `toolchain consistency (docs vs. build)` check fails when §7 of `docs/project-context.md`
+   drifts from `gradle/libs.versions.toml` / `app/build.gradle.kts`; fix the doc, never the check.
 
 **Classification vocabulary (use exactly):** `VERIFIED` · `IN PROGRESS` · `PLANNED` ·
 `UNVERIFIED` · `BLOCKED`. Never turn an assumption into a fact.

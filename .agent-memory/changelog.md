@@ -117,6 +117,25 @@ smoke-tested on device `TB336FU`.
 
 ---
 
+## 2026-11-24 — docs/project-context.md brought back in sync + validator guard
+
+**Miss (mine):** M0–M4 changed the toolchain (Kotlin 2.4.20, AGP 9.4.1, KSP 2.3.14, Compose BOM
+2026.06.01, minSdk 26), added three renderer files, a new prompt contract and new output caps, but
+only `.agent-memory/` was updated. `docs/project-context.md` still advertised Kotlin 2.2.10,
+AGP 9.4.0, Compose BOM 2025.06.01 and minSdk 24 — i.e. the stable knowledge base was wrong.
+
+**Fix:**
+- §1 platform floor; §2.2/2.3/2.4 diagram output; §2.11 diagram cards in the streaming UX.
+- §3.1 architecture diagram + "rendering is local" rule; §4 repo map and key-file table.
+- §5.8 new "SVG pipeline" paragraph (block ordering, sanitiser, parse, sizing, no fade).
+- §7 full version table refresh; §9.3 v2 prompt keys; §12 sanitiser in the trust boundary;
+  §14 SVG cost control; §15 test inventory (46 files / 568 tests / 5 instrumented);
+  §17 four new constraints; §18 five new glossary terms.
+- **Guard:** `scripts/validate-memory.py` gained `toolchain consistency (docs vs. build)` — it
+  compares the §7 table rows against `gradle/libs.versions.toml` and the `minSdk` in
+  `app/build.gradle.kts`, and fails on a stale value (negative-tested by reverting the Kotlin row).
+  `AGENTS.md` §13.6 now lists the exact triggers that make a project-context update mandatory.
+
 ## 2026-11-24 — M1–M4: SVG diagrams end-to-end on `svg-test` (uncommitted)
 
 **M1 — extraction + sanitising (pure JVM logic).** `ui/markdown/SvgBlocks.kt` adds a

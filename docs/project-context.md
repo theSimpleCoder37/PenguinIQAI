@@ -5,7 +5,7 @@
 > to be careful about* by reading only this document. It is the stable-technical source of
 > truth; changing status lives in `.agent-memory/`.
 >
-> **Last verified against source:** 2026-11-24 (commit `ec484a8`, `test-branch`).
+> **Last verified against source:** 2026-11-24 (commits `87b7b9f` + `17da5ec`, `svg-test`).
 > **Verification state:** every claim below was read from the actual files listed in §4.
 > Anything marked UNKNOWN/UNVERIFIED was not confirmed.
 
@@ -24,6 +24,7 @@
 | Intended users | Class 11 Science students (Physics, Chemistry, Maths 1, Maths 2, Biology), Hindi/English-comfortable, mid-range Android phones |
 | Expected outcome | A polished, production-grade assistant with three tools, offline-tolerant history, exact textbook grounding, and safe handling of a student-supplied API key |
 | Languages of the product UI | English UI copy; student may ask in English or Hinglish (Buddy has a Hinglish mode) |
+| Platform floor | Android 8.0 / API 26 (raised from 24 by KSVG; 16 KB page-size compatible) |
 
 **Core product principles (derived from code + prompt assets):**
 1. **Grounded, not generative-bragging** — answers must use retrieved textbook units; citations are surfaced as chips.
@@ -46,21 +47,21 @@
 ### 2.2 Tool: Answer Maker (`Tool.ANSWER`)
 - **What:** answer a question (or up to 10 numbered questions) with a structured, exam-ready answer plus citations.
 - **Inputs:** question text, optional image, current subject + chapter filter, last 6 USER→AI turns as context.
-- **Output:** streamed markdown+LaTeX answer; [S1]…[Sn] citation chips; citation detail sheet.
+- **Output:** streamed markdown+LaTeX answer, optionally with up to 2 rendered **SVG diagrams**; [S1]…[Sn] citation chips; citation detail sheet.
 - **Implementation:** `net/RealFacade.kt::streamAnswer` → `MultiQuestion.parseQuestions` → `RetrievalEngine.retrieve` per question → `ToolsEngine.AnswerMaker.streamCombined`.
 - **Limitations:** 10-question cap (toast `Only the first N questions were sent.`), 2000 chars/question, 12000 chars total.
 
 ### 2.3 Tool: Learner Buddy (`Tool.BUDDY`)
 - **What:** a tutor-style conversational turn that explains, detects confusion, and remembers the topic.
 - **Inputs:** question, optional image, `BuddyMode` (`SIMPLE` / `HINGLISH`), persisted `BuddyState`.
-- **Output:** streamed explanation + citations; updated topic state persisted to Room (`sessions.buddyState`).
+- **Output:** streamed explanation + citations, optionally with 1–2 rendered **SVG diagrams**; updated topic state persisted to Room (`sessions.buddyState`).
 - **Implementation:** `net/ToolsEngine.kt::LearnerBuddy.streamTurn`, state types `BuddyState`/`BuddyTurn`, JSON snapshot via `toSnapshotJson`/`buddyStateFromJson`, history rebuild `rebuildBuddyHistory`.
 - **Limitations:** state is per-session and restored from a JSON snapshot; a corrupt snapshot falls back to rebuilt history (query-only turn). `PhaseKey.RECALLING` (anchor-assist) is declared but **not emitted**.
 
 ### 2.4 Tool: Exercise Maker (`Tool.EXERCISE`)
 - **What:** generate a complete HSC-style question set for a chapter, using chapter sources as grounding.
 - **Inputs:** subject + chapter only (no free-text question).
-- **Output:** streamed question set (markdown), citations, persisted as `Session.exercise` with `exerciseStatus`.
+- **Output:** streamed question set (markdown) that may include up to 2 **SVG stimulus diagrams**, citations, persisted as `Session.exercise` with `exerciseStatus`.
 - **Implementation:** `RealFacade.streamExercise` → `RetrievalEngine.selectChapterUnits` (**no embeddings**) → `ExerciseMaker.streamExercise`.
 - **Selection algorithm:** deterministic per-section round-robin over type-prioritised units, budget `min(eligible, max(25, floor(sections × 0.90)))`.
 - **Limitations:** requires a chapter; failure keeps the partial text and shows an inline error + retry.
@@ -100,6 +101,7 @@
 - Waiting words → contextual **phase labels** (`net/Phase.kt`) → token stream with caret (`▎`) → settled rich render.
 - Phase labels are queued with a 650 ms minimum dwell (`ui/state/PhaseQueue.kt`) so steps are actually readable.
 - Markdown + `$…$` / `$$…$$` LaTeX render progressively; settled prefixes are frozen and only the active tail re-parses (`ui/markdown/StreamRender.kt`, `AiRichText.kt`).
+- ` ```svg ` fences become **diagram cards**: while the fence is open the card says "Drawing diagram…", once closed the SVG is sanitised and parsed off the main thread, and a malformed/truncated document settles into a friendly "couldn't be drawn" card. Raw SVG XML is never shown to the student.
 
 ---
 
@@ -111,6 +113,8 @@
 graph TD
     A[MainActivity] --> B[RootShell / AppNavHost]
     B --> C[Compose Screens & Components]
+    C --> C2[ui/markdown<br/>markdown + LaTeX + SVG]
+    C2 --> C3[KSVG parser/renderer<br/>local, offline]
     C --> D[AppViewModel<br/>single reducer + coroutines]
     D --> E[PrefsStore<br/>DataStore]
     D --> F[SessionRepository<br/>Room v6]
@@ -131,6 +135,7 @@ Rules that the code actually enforces:
 - **`data/` is domain-only** (models + syllabus + image storage + the legacy `AiService` seam).
 - **Screens never touch the network, keys, or Room** — only `AppViewModel` state and `UiEvent`s.
 - **Provider identity is configuration, never UI input**: UI supplies only an API key.
+- **Rendering is local**: markdown, LaTeX and SVG are parsed/rendered on-device; no diagram or formula ever leaves the phone.
 
 ### 3.2 State management
 - One `AppViewModel` (`ui/state/AppViewModel.kt`, ~1.6k lines) owns `MutableStateFlow<AppUiState>`.
@@ -172,7 +177,7 @@ PenguinIQAI/
 │   └── src/
 │       ├── main/
 │       │   ├── AndroidManifest.xml
-│       │   ├── assets/prompts/   # 3 immutable prompt files (byte-exact defaults)
+│       │   ├── assets/prompts/   # 3 versioned prompt files (v2, byte-exact defaults)
 │       │   ├── java/com/penguiniq/ai/
 │       │   │   ├── MainActivity.kt
 │       │   │   ├── data/         # domain models, syllabus, image store, legacy AiService
@@ -180,8 +185,8 @@ PenguinIQAI/
 │       │   │   ├── ui/           # compose: shell, navigation, screens, components, markdown, theme
 │       │   │   └── practice/     # preview-only sandbox (unreferenced by app)
 │       │   └── res/              # theme, drawables (penguin art), xml backup rules
-│       ├── test/java/…           # 43 JVM test files (503 tests)
-│       └── androidTest/java/…    # 4 instrumented tests (golden path, migrations 4→5, 5→6)
+│       ├── test/java/…           # 46 JVM test files (568 tests)
+│       └── androidTest/java/…    # 5 instrumented tests (golden path, migrations 4→5, 5→6, diagrams)
 ```
 
 ### Key file responsibilities
@@ -202,7 +207,10 @@ PenguinIQAI/
 | `net/RemoteConfig*.kt` | Payload schema, validation, defaults, LKG cache, Firebase fetch | config schema/flags |
 | `net/Errors.kt` / `FriendlyErrors.kt` | Typed `NetworkFailure` + student-facing copy | new failure modes / wording |
 | `ui/markdown/StreamRender.kt` | Streaming segmentation, math routing, delimiter normalisation, caret | streaming correctness |
-| `ui/markdown/AiRichText.kt` | Rich render (markdown + measured LaTeX), settled freeze | rendering behaviour |
+| `ui/markdown/AiRichText.kt` | Ordered `RenderBlock` pipeline: SVG extraction first, then markdown + measured LaTeX | rendering behaviour |
+| `ui/markdown/SvgBlocks.kt` | Fence scanner, `extractSvgBlocks`, strict `SvgSanitizer`, a11y label | diagram detection / safety rules |
+| `ui/markdown/DiagramRenderer.kt` | `DiagramRenderer` seam + KSVG parse/draw, LRU cache, timeouts | renderer swap or parse policy |
+| `ui/markdown/DiagramBlock.kt` | Diagram card, aspect-ratio sizing, full-screen view | diagram appearance/interaction |
 | `ui/screens/PlaceholderScreens.kt` | Splash, Home, Chat, Exercise, History screens | screen layout/behaviour |
 | `ui/components/PenguinSheets.kt` | Settings/Setup/Info sheets + usage UI | settings & onboarding |
 | `ui/theme/` | Colors, type, shapes, dimens tokens (360×800 design frame, 1 px = 1 dp) | design tokens |
@@ -270,6 +278,8 @@ PenguinIQAI/
 - `normalizeMathDelimiters` converts `\( \)`, `\[ \]`, and stray single `$` usages to the `$`/`$$` forms the renderer understands.
 - `hideUnmatchedEmphasis` removes **all** dangling `**` markers during streaming but never `_` or single `*` (source ids/bullets stay safe).
 - `orderedListMarker` preserves source numbering across segment splits; the caret `▎` is stripped from copies (`stripCaretForCopy`).
+
+**SVG pipeline (M1–M3).** `buildRenderBlocks(text, streaming)` runs `extractSvgBlocks` on each already-split segment and emits an ordered `List<RenderBlock>` (`Text`, `Diagram`, `DiagramOpen`, `DiagramInvalid`) with per-message ordinals. Ordering is deliberate: extraction happens **before** `normalizeMathDelimiters`/`hideUnmatchedEmphasis`, which apply to `Text` blocks only, so an SVG's literal `$` is never rewritten. Each document passes `SvgSanitizer` (allowlist, 64 KB, 300 elements, depth 16, no DOCTYPE/ENTITY/`on*=`/external href/`data:`/second root) and is then parsed by `KsvgDiagramRenderer` on `Dispatchers.Default` with a 1.2 s timeout and an SHA-256 keyed LRU (24 entries). The card size comes from the document aspect ratio, clamped to 120–340 dp; KSVG honours `preserveAspectRatio`, so a clamped card letterboxes instead of stretching. Content appears at **full opacity immediately** — no fade, matching the streaming invariant.
 
 ### 5.9 UI shell and screens
 - `RootShell` stacks: bottom nav pill, drawer scrim, sheets, dropdowns, toasts — all driven by `AppUiState` booleans; uses system-bar insets and a 400 dp max column on tablets.
@@ -344,12 +354,12 @@ SettingsSheet input → UiEvent.ApiKeyChanged/Save
 
 | Area | Choice | Version |
 |---|---|---|
-| Language | Kotlin | 2.2.10 |
-| Build | Gradle / AGP | 9.6.0 / 9.4.0 |
+| Language | Kotlin | 2.4.20 (AGP 9.4.1 pins 2.2.10; the newer KGP is added on the buildscript classpath) |
+| Build | Gradle / AGP / KSP | 9.6.0 / 9.4.1 / 2.3.14 |
 | JDK | OpenJDK | 17 (source/target compatibility 11 + core library desugaring) |
-| UI | Jetpack Compose + Material 3 | Compose BOM 2025.06.01 |
+| UI | Jetpack Compose + Material 3 | Compose BOM 2026.06.01 (ui 1.11.4, material3 1.4.0) |
 | Navigation | navigation-compose | 2.8.5 |
-| State | ViewModel + StateFlow | lifecycle 2.8.7 |
+| State | ViewModel + StateFlow | lifecycle 2.11.0 (coroutines 1.11.0, activity-compose 1.13.0, core-ktx 1.19.1) |
 | Persistence | Room (KSP) | 2.7.0, schema v6 |
 | Prefs | DataStore Preferences | 1.1.1 |
 | HTTP | OkHttp | 4.12.0 |
@@ -359,9 +369,10 @@ SettingsSheet input → UiEvent.ApiKeyChanged/Save
 | Remote config | Firebase Remote Config (BOM) | 33.7.0 |
 | Markdown | `com.mikepenz:multiplatform-markdown-renderer-m3-android` | 0.40.2 |
 | LaTeX | `io.github.huarangmeng:latex-{base,parser,renderer}` | 1.5.5-kt2.1.0 |
+| SVG | `hu.oandras.ksvg:ksvg` + `filtering` + `compose` | 1.0.0-beta03 |
 | Animation | Lottie | 6.6.0 |
 | Tests | JUnit4 (+ Room migration testing, Compose UI test) | junit 4.13.2 |
-| SDK | minSdk 24, target/compile 37 | — |
+| SDK | minSdk 26, target/compile 37 | — |
 | Version | versionCode 1, versionName "1.0" | — |
 
 **External services:** Google Gemini API (generation + vision + embeddings; user's own key) and Supabase (Postgres + PostgREST + RPC; public anon key from `local.properties`).
@@ -440,6 +451,7 @@ Config comes from `BuildConfig.SUPABASE_URL` / `SUPABASE_ANON_KEY` (generated fr
 ### 9.3 Firebase Remote Config
 - Parameter: `penguiniq_config_v1`; fetch timeout 8 s, 3 attempts, LKG cache ≤24 h.
 - Payload schema v2 (`WirePayload`) validated before activation; secret material, private hosts, and unknown protocols are rejected.
+- Prompt keys are versioned and required: `answer_prompt_v2`, `buddy_prompt_v2`, `exercise_prompt_v2` (bundled `configVersion = "bundled-v2"`). A payload still carrying the v1 keys fails validation, so the app safely falls back to the bundled v2 prompts until the config is regenerated with `scripts/generate_firebase_config.py`.
 
 ### 9.4 Rate limits / quotas (as encoded)
 - Free-tier Gemini: 500 generation RPD, 1000 embedding RPD, reset at America/Los_Angeles midnight.
@@ -491,7 +503,7 @@ python3 scripts/validate-memory.py            # validate memory docs
 - **Untrusted input:** image bytes are MIME-detected and size-capped; EXIF orientation is parsed defensively; JSON decoding is lenient-on-unknown but strict on shape, with corrupt → null fallbacks (citations, Buddy snapshot).
 - **Data scope:** Supabase uses a public anon key with RLS and read-only access; there is no user authentication, no user content upload, and no analytics dependency is declared in `app/build.gradle.kts` (only `firebase-config`).
 - **Backup:** `allowBackup=true` with explicit `backup_rules.xml` / `data_extraction_rules.xml`; chat history is in Room and may be included by those rules — review before storing anything sensitive.
-- **Trust boundary:** the model provider is untrusted output. Generated markdown is rendered as text/content (no HTML/JS execution), and math is rendered by a local parser.
+- **Trust boundary:** the model provider is untrusted output. Generated markdown is rendered as text/content (no HTML/JS execution), math is rendered by a local parser, and SVG documents pass a strict allowlist sanitiser **twice** (extraction + inside the renderer) with `isInternalEntitiesEnabled = false`, `externalFileResolver = null`, and a logger that discards output. Unsupported or hostile documents degrade to a friendly card — never a crash, a network fetch, or a logcat leak.
 
 ---
 
@@ -517,16 +529,17 @@ python3 scripts/validate-memory.py            # validate memory docs
 - **Memory:** attached images downscaled to ≤1280 px and stored as files; math measurement results are cached per settled block.
 - **Battery/background:** no workers, no polling; the only background work is the one-shot Remote Config refresh, image GC, and the optional title call.
 - **Quota awareness:** usage counters visible to the student; title generation is off the main quota.
+- **SVG cost control:** diagrams are extracted inline (one pass over each segment), parsed off the main thread with a 1.2 s timeout, cached by SHA-256 (24 entries), and drawn from KSVG's own render-scene cache; repeated frames reuse the scene instead of re-parsing.
 - **Known bottleneck:** rich markdown+LaTeX re-parsing of the active tail on a very high token-rate stream is the main remaining UI cost.
 
 ---
 
 ## 15. Testing Architecture
 
-- **JVM unit tests (43 files, 503 tests at last run, 12 skipped)** in `app/src/test/java/com/penguiniq/ai/`, organised by development phase (`Phase3RemoteConfigTest`, `Phase5RetrievalTest`, `Phase11RRoutingTest`, …) plus focused suites for rendering (`StreamingRenderPolishTest`, `MarkdownStreamingLexerTest`, `MathMeasureTest`), state (`StateFoundationTest`, `PhaseQueueTest`), and pure logic (`UsageCalculatorTest`, `PromptContractTest`, `MultiQuestion` cases).
-- **Contract tests:** `PromptContractTest` verifies the shared prompt contract section is present and byte-identical across the three assets; prompt integrity is additionally enforced at runtime by SHA-256 comparison in `validateWirePayload`. `Phase1ContractsTest` pins domain contracts; `PenguinTokenTest` pins design tokens.
+- **JVM unit tests (46 files, 568 tests at last run, 12 skipped)** in `app/src/test/java/com/penguiniq/ai/`, organised by development phase (`Phase3RemoteConfigTest`, `Phase5RetrievalTest`, `Phase11RRoutingTest`, …) plus focused suites for rendering (`StreamingRenderPolishTest`, `MarkdownStreamingLexerTest`, `MathMeasureTest`), diagrams (`SvgBlocksTest`, `SvgParseTest`, `PromptDiagramTest`), state (`StateFoundationTest`, `PhaseQueueTest`), and pure logic (`UsageCalculatorTest`, `PromptContractTest`, `MultiQuestion` cases).
+- **Contract tests:** `PromptContractTest` verifies the shared prompt contract section is present and byte-identical across the three assets; `PromptDiagramTest` runs the prompt's own worked SVG example through the real sanitiser + KSVG parser (so the prompts can never teach a format the app cannot draw); prompt integrity is additionally enforced at runtime by SHA-256 comparison in `validateWirePayload`. The prompt directory is declared as a `Test` task input so an asset-only edit re-runs the suite. `Phase1ContractsTest` pins domain contracts; `PenguinTokenTest` pins design tokens.
 - **Live tests are opt-in/skipped** by default (`Phase4LiveTransportTest`, `Phase5LiveRetrievalTest`, `Phase6LiveToolsTest`) — they need real keys and are excluded from the normal green run.
-- **Instrumented tests (4):** `GoldenPathTest` (smoke), `Migration4To5Test`, `Migration5To6Test` (Room `MigrationTestHelper` with committed schema JSONs), `ExampleInstrumentedTest`.
+- **Instrumented tests (5):** `GoldenPathTest` (smoke), `Migration4To5Test`, `Migration5To6Test` (Room `MigrationTestHelper` with committed schema JSONs), `ExampleInstrumentedTest`, and `DiagramRenderTest` (7 cases: ink is actually drawn, dense gradient/clipPath/`<use>` document, ordering, pending/invalid cards, full-screen tap).
 - **Known coverage gaps:** no Compose screenshot tests, no end-to-end test through the real Gemini/Supabase stack in CI, no automated performance regression test.
 
 ---
@@ -550,7 +563,7 @@ python3 scripts/validate-memory.py            # validate memory docs
 
 | Constraint | Detail |
 |---|---|
-| Platform | Android only, minSdk 24 with core-library desugaring for `java.time` |
+| Platform | Android only, **minSdk 26** (KSVG requirement) with core-library desugaring for `java.time` |
 | Class support | **Class 11 only**; Class 12 selectable but rejected ("coming soon") |
 | Language | Product copy is English; prompts support Hinglish for Buddy |
 | Retrieval | Depends on Supabase availability; chapter is a boost, not a filter |
@@ -562,6 +575,9 @@ python3 scripts/validate-memory.py            # validate memory docs
 | Release build | `optimization { enable = false }` in `app/build.gradle.kts` — release is currently unminified |
 | Version gate | `minAppVersionCode` is validated but **not enforced** against the installed app (see `.agent-memory/known-issues.md`) |
 | Unemitted phases | `PhaseKey.RECALLING` and `FINALIZING` are declared but never emitted |
+| SVG renderer | `hu.oandras.ksvg:ksvg:1.0.0-beta03` requires Kotlin 2.4 metadata and minSdk 26; a renderer swap must go through the `DiagramRenderer` interface |
+| Diagram contract | Format is owned by the shared prompt contract (identical across all three assets, max 2 diagrams, 40 elements and 8000 chars each); the sanitiser allowlist must match it |
+| Model output ceiling | `gemini-3.5-flash-lite` allows 65,536 output tokens; app caps are 8192 (Answer), 6144 (Buddy), 8192 (Exercise) |
 | Dev-only code | `practice/PracticeBasics.kt`, `ui/components/ComponentGallery.kt`, `ui/theme/TokenGallery.kt` are preview-only sandboxes |
 | Automation | No CI workflows, no ktlint/detekt; only the local memory validator + optional git hook |
 
@@ -585,6 +601,11 @@ python3 scripts/validate-memory.py            # validate memory docs
 | **Buddy state** | Per-session topic memory (topic, anchors, recent turns) stored as JSON |
 | **RPD** | Requests Per Day (quota unit) |
 | **INTERRUPTED / ERROR** | Persisted message states for abruptly-ended and failed AI replies |
+| **SVG diagram** | A ```svg fenced block in model output, sanitised and rendered on-device as a vector card |
+| **KSVG** | `hu.oandras.ksvg`: the Kotlin SVG parser/renderer used on-device (no network, no WebView) |
+| **RenderBlock** | One ordered piece of a message: `Text`, `Diagram`, `DiagramOpen` (still streaming) or `DiagramInvalid` |
+| **Diagram ordinal** | Per-message index of a diagram, used for stable Compose keys, test tags and TalkBack fallback labels |
+| **Sanitiser** | Allowlist validator that rejects unsupported elements, scripts, external refs, `data:` URIs and oversized documents before parsing |
 
 ---
 

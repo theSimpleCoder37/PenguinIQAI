@@ -11,6 +11,7 @@ Checks (Python standard library only):
   * no unfilled TODO placeholders
   * obvious duplication between memory files
   * documentation freshness vs. the latest git commit (if git is available)
+  * toolchain facts in project-context.md match gradle/libs.versions.toml + app/build.gradle.kts
 
 Output: one line per check with PASS / WARNING / FAIL, then a summary.
 Exit code: 0 when no FAIL, 1 when at least one FAIL.
@@ -174,6 +175,80 @@ def check_project_context(text: str, rep: Report) -> None:
         rep.ok("project-context.md: unknown/unverified items are marked")
     else:
         rep.warn("project-context.md: unknown/unverified marking", "none found; confirm that is intended")
+
+
+def _toml_version(path: Path, key: str) -> str | None:
+    """Reads `key = "x.y.z"` from the [versions] block of a TOML file."""
+    if not path.is_file():
+        return None
+    m = re.search(rf'^\s*{re.escape(key)}\s*=\s*"([^"]+)"', read(path), re.M)
+    return m.group(1) if m else None
+
+
+def _table_row(text: str, first_cell: str) -> str | None:
+    """Returns the full `| a | b | c |` row whose first cell equals first_cell."""
+    for line in text.splitlines():
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if len(cells) >= 2 and cells[0].lower() == first_cell.lower():
+            return " | ".join(cells)
+    return None
+
+
+def check_toolchain_consistency(root: Path, text: str, rep: Report) -> None:
+    """project-context.md must not drift from the build files.
+
+    This is the check that would have caught the 2026-11-24 miss: the KSVG
+    toolchain migration changed Kotlin/AGP/KSP/minSdk, the validator passed, and
+    docs/project-context.md still advertised the old versions. It compares the
+    concrete §7 stack rows, so a stale leftover version anywhere in the row
+    fails instead of being masked by one correct mention elsewhere.
+    """
+    versions = root / "gradle" / "libs.versions.toml"
+    if not versions.is_file():
+        rep.warn("toolchain consistency", "gradle/libs.versions.toml not found")
+        return
+
+    kotlin = _toml_version(versions, "kotlin")
+    agp = _toml_version(versions, "agp")
+    ksp = _toml_version(versions, "ksp")
+    bom = _toml_version(versions, "composeBom")
+
+    min_sdk = None
+    app_gradle = root / "app" / "build.gradle.kts"
+    if app_gradle.is_file():
+        m = re.search(r"minSdk\s*=\s*(\d+)", read(app_gradle))
+        min_sdk = m.group(1) if m else None
+
+    problems: list[str] = []
+
+    def expect_row(first_cell: str, required: list[str]) -> None:
+        row = _table_row(text, first_cell)
+        if row is None:
+            problems.append(f"missing '{first_cell}' row")
+            return
+        for token in required:
+            if token and token not in row:
+                problems.append(f"'{first_cell}' row lacks {token}")
+
+    if kotlin:
+        expect_row("Language", [f"Kotlin", kotlin])
+    if agp or ksp:
+        expect_row("Build", [v for v in (agp, ksp) if v])
+    if bom:
+        expect_row("UI", [bom])
+    if min_sdk:
+        expect_row("SDK", [f"minSdk {min_sdk}"])
+
+    # Contradictions: a stale copy of the old floor/versions must not linger.
+    if min_sdk and re.search(rf"minSdk\s+{min_sdk}\b", text) is None:
+        problems.append(f"minSdk {min_sdk} not stated anywhere")
+    if kotlin and re.search(rf"Kotlin\s*\|\s*{re.escape(kotlin)}", text) is None:
+        problems.append(f"Kotlin version row not {kotlin}")
+
+    if problems:
+        rep.fail("toolchain consistency (docs vs. build)", "; ".join(problems))
+    else:
+        rep.ok("toolchain consistency (docs vs. build)")
 
 
 def check_agents(text: str, rep: Report) -> None:
@@ -413,6 +488,8 @@ def main() -> int:
 
     if "docs/project-context.md" in texts:
         check_project_context(texts["docs/project-context.md"], rep)
+    if "docs/project-context.md" in texts:
+        check_toolchain_consistency(root, texts["docs/project-context.md"], rep)
     if "AGENTS.md" in texts:
         check_agents(texts["AGENTS.md"], rep)
     if ".agent-memory/current-state.md" in texts:
