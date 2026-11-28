@@ -623,19 +623,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Batch 2 (#8): 1 s cooldown on Send to block accidental double-tap API calls. */
     private val sendCooldown = com.penguiniq.ai.net.SendCooldown()
 
-    /**
-     * UI patch coalescing interval (Phase 11R; retuned in Phase 21).
-     *
-     * Gemini deltas can arrive at 10–30 per second. Patch emission is throttled
-     * below that rate so the main thread (and per-patch whole-graph copies)
-     * stays within budget. Latest-wins: every patch carries all text so far,
-     * so nothing is ever lost.
-     *
-     * Phase 21 retuned this from 100 ms to 33 ms (~30 FPS) because at 100 ms
-     * the text visibly jumped between patches. 33 ms matches the frame rate of
-     * modern chat UIs while staying safe for the main thread.
+    /*
+     * P0 streaming cadence: state snapshots are coalesced by
+     * [StreamingPatchGate] at most once per 16 ms, and the renderer samples the
+     * latest snapshot on the display vsync. The old 33 ms timer was not
+     * frame-aligned and capped the visible stream at ~30 FPS even on 90/120 Hz
+     * screens.
      */
-    private val PATCH_MIN_INTERVAL_MS: Long = 33L
 
     /**
      * Queues one phase label for display (never suspends, never blocks the
@@ -798,15 +792,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             s.sessions[tool]?.firstOrNull { it.id == id }
         }
 
-        // Phase 11R: delta coalescing — internal `full` accumulates every
-        // token, but UI patches emit at most every 33 ms (~30 Hz,
-        // latest-wins). Every emitted patch carries ALL text so far, so
-        // nothing is ever lost; the final patch is immediate + unconditional.
-        var lastEmitMs = 0L
-        fun patch(aiText: String, caret: Boolean, force: Boolean = false) {
-            val now = System.currentTimeMillis()
-            if (!force && caret && now - lastEmitMs < PATCH_MIN_INTERVAL_MS) return
-            lastEmitMs = now
+        // P0: delta coalescing — internal `full` accumulates every token in a
+        // StringBuilder, but the UI snapshot is built only AFTER the frame gate
+        // accepts. The old code evaluated `full + "▎"` for every delta, even
+        // when the 33 ms throttle immediately returned it. Every emitted patch
+        // still carries ALL text so far, so nothing is lost.
+        val patchGate = StreamingPatchGate()
+        fun patch(aiText: CharSequence, caret: Boolean, force: Boolean = false) {
+            if (!patchGate.tryEmit(System.nanoTime(), force)) return
+            val visibleText = buildStreamingPatch(aiText, caret)
             _uiState.update {
                 val id = it.activeId[tool] ?: return@update it
                 val sessionList = it.sessions[tool] ?: return@update it
@@ -819,8 +813,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 if (oldMsg.role != com.penguiniq.ai.data.MessageRole.AI) return@update it
                 // Phase 21: indexed mutation — single list copy per layer
                 // instead of map/mapIndexed chains (4x less allocation per
-                // 33 ms tick, less GC pressure during long streams).
-                val newMsg = oldMsg.copy(text = aiText, pending = false, words = null)
+                // tick, less GC pressure during long streams).
+                val newMsg = oldMsg.copy(text = visibleText, pending = false, words = null)
                 val newMessages = session.messages.toMutableList().also { it[lastMsgIndex] = newMsg }
                 val newSession = session.copy(messages = newMessages)
                 val newSessionList = sessionList.toMutableList().also { it[sessionIndex] = newSession }
@@ -842,7 +836,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             aiText: String,
             citations: List<com.penguiniq.ai.net.Citation>? = null,
         ) {
-            lastEmitMs = System.currentTimeMillis()
+            patchGate.markEmitted(System.nanoTime())
             _uiState.update {
                 val id = it.activeId[tool] ?: return@update it.copy(streaming = false)
                 val list = (it.sessions[tool] ?: emptyList()).map { sess ->
@@ -896,7 +890,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         )
 
         try {
-            var full = ""
+            // P0: append-only accumulation without re-copying the answer per delta.
+            val full = StringBuilder()
             // ANSWER MAKER RETRY FIX: never throw inside collect on Failed.
             // Kotlin Flow enforces exception transparency (SafeCollector): a
             // collector that throws on a terminal event corrupts the flow's
@@ -925,16 +920,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     is GenerationEvent.Started -> Unit
                     is GenerationEvent.Delta -> {
                         sawDelta = true
-                        full += event.delta
+                        full.append(event.delta)
                         // B2: first real token ends the phase display. Cleared
                         // unconditionally (queue first, so nothing queued can
                         // surface after content is visible).
                         endPhaseDisplay()
-                        patch(full + "▎", caret = true)
+                        // Allocation-safe: patch() checks the gate before it
+                        // materialises this snapshot + caret.
+                        patch(full, caret = true)
                     }
                     is GenerationEvent.Completed -> {
                         // Bridged Buddy path emits no deltas — full text arrives here.
-                        if (full.isEmpty()) full = event.result.text
+                        if (full.isEmpty()) {
+                            full.setLength(0)
+                            full.append(event.result.text)
+                        }
                         // Batch 4B (#17): capture the retrieved-unit citations.
                         lastCitations = event.result.citations.takeIf { it.isNotEmpty() }
                         // B2: terminal — no phase may survive into the settled reply.
@@ -996,12 +996,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             // The retry never throws, never changes the terminal status, and is
             // skipped for exercise sets (they have no user query).
             if (tool == Tool.ANSWER || tool == Tool.BUDDY) {
-                val needsDiagram = DiagramRequest.needs(query = question, answer = full)
+                // Materialise once for the terminal decision, never per delta.
+                val completedText = full.toString()
+                val needsDiagram = DiagramRequest.needs(query = question, answer = completedText)
                 if (needsDiagram) {
                     val reply = realFacade.diagramOnlyRetry(snapshot)
                     val fence = reply?.let { DiagramRequest.firstDiagramFence(it) }
                     if (fence != null && fence.length <= DiagramRequest.MAX_FENCE_CHARS) {
-                        full = full.trimEnd() + "\n\n" + fence + "\n"
+                        val repaired = completedText.trimEnd() + "\n\n" + fence + "\n"
+                        full.setLength(0)
+                        full.append(repaired)
                         // Show it immediately; settle() below persists the same text.
                         patch(full, caret = false, force = true)
                     }
@@ -1009,7 +1013,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
             // Batch 4B (#17): persist the citation payload alongside the text
             // (via settle → Message.citations → saveSessions → citationsJson).
-            settle(full, lastCitations)
+            settle(full.toString(), lastCitations)
             persistSessions()
             // Phase 8: question-count cap → one small toast (no new UI).
             if (tool == Tool.ANSWER) {
@@ -1204,7 +1208,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         // uncancellable, aur TTFT ke dauraan cancel par streaming = true hamesha atka rehta.
         streamingJob?.cancel()
         streamingJob = viewModelScope.launch {
-            var lastExercisePatchMs = 0L
+            val exerciseGate = StreamingPatchGate()
             try {
                 // Phase 7: exercise flows through the real facade (ONE chunk).
                 val snapshot = RequestSnapshot(
@@ -1232,16 +1236,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                             // B2: first token ends the exercise phase display
                             // (queue cleared first — see endPhaseDisplay).
                             endPhaseDisplay()
-                            // Phase 34: accumulate EVERY delta, patch at most
-                            // every 33 ms. The previous version returned early
+                            // P0: accumulate EVERY delta, patch at most once
+                            // per frame interval. The previous version returned early
                             // before appending, so any delta that arrived inside
                             // the throttle window was dropped for good — a
                             // stopped/interrupted exercise kept the gap, and the
                             // live text disagreed with the final payload.
                             exerciseFull.append(event.delta)
-                            val now = System.currentTimeMillis()
-                            if (now - lastExercisePatchMs < PATCH_MIN_INTERVAL_MS) return@collect
-                            lastExercisePatchMs = now
+                            // Check before toString(): a skipped patch must not allocate.
+                            if (!exerciseGate.tryEmit(System.nanoTime())) return@collect
                             val snapshotText = exerciseFull.toString()
                             _uiState.update {
                                 val list = (it.sessions[Tool.EXERCISE] ?: emptyList()).map { sess ->

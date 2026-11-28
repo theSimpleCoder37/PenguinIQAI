@@ -7,6 +7,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.abs
@@ -133,6 +134,19 @@ class SvgParseTest {
         KsvgDiagramRenderer.parse(simple)
         val after = KsvgDiagramRenderer.parseCount.get()
         assertEquals("second parse must be a cache hit", before + 1, after)
+    }
+
+    @Test
+    fun `cached parse reuses one drawable so scene work is not repeated`() = runBlocking {
+        KsvgDiagramRenderer.clearCache()
+        val first = KsvgDiagramRenderer.parse(simple)
+        val second = KsvgDiagramRenderer.parse(simple)
+        assertNotNull(first)
+        assertNotNull(second)
+        // Drawing through SVG.renderToCanvas() rebuilds KSVG's whole render tree
+        // on every call. The drawable owns and caches the scene; keeping one per
+        // parsed document is what makes scrolling over a diagram cheap.
+        assertSame(first!!.drawable, second!!.drawable)
     }
 
     @Test

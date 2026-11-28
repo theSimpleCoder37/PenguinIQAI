@@ -29,6 +29,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.hrm.latex.renderer.measure.LatexMeasurerState
@@ -129,6 +130,7 @@ private fun unbreakableWidthPx(
     text: AnnotatedString,
     style: TextStyle,
     measurer: TextMeasurer,
+    density: Density,
 ): Float {
     val plain = text.text
     if (plain.isEmpty()) return 0f
@@ -136,32 +138,54 @@ private fun unbreakableWidthPx(
     if (tokens.isEmpty()) return 0f
     var max = 0f
     for (t in tokens) {
-        val m = measurer.measure(
-            text = AnnotatedString(t),
-            style = style,
-            softWrap = false,
-            maxLines = 1,
-        )
-        val w = m.size.width.toFloat()
+        val w = unwrappedWidthPx(AnnotatedString(t), style, measurer, density)
         if (w > max) max = w
     }
     return max
 }
 
+/**
+ * `TextMeasurer.measure` is main-thread work. It was repeated for every cell
+ * token each time LazyColumn re-composed the message, so a table cost the same
+ * on every scroll re-entry. Widths are pure values; cache them by content,
+ * style and the display density. The measurer is deliberately not part of the
+ * key: `rememberTextMeasurer()` returns a new instance on every re-entry, so
+ * keying on it would miss the cache on exactly the scroll path this protects.
+ */
 private fun unwrappedWidthPx(
     text: AnnotatedString,
     style: TextStyle,
     measurer: TextMeasurer,
+    density: Density,
 ): Float {
     if (text.isEmpty()) return 0f
-    val m = measurer.measure(
+    val key = TableMeasureKey(text, style, density.density, density.fontScale)
+    val cached = synchronized(tableMeasureCache) { tableMeasureCache[key] }
+    if (cached != null) return cached
+    val width = measurer.measure(
         text = text,
         style = style,
         softWrap = false,
         maxLines = 1,
-    )
-    return m.size.width.toFloat()
+    ).size.width.toFloat()
+    synchronized(tableMeasureCache) { tableMeasureCache[key] = width }
+    return width
 }
+
+private data class TableMeasureKey(
+    val text: AnnotatedString,
+    val style: TextStyle,
+    val density: Float,
+    val fontScale: Float,
+)
+
+private const val MAX_CACHED_TABLE_MEASURES = 512
+
+private val tableMeasureCache =
+    object : LinkedHashMap<TableMeasureKey, Float>(MAX_CACHED_TABLE_MEASURES, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<TableMeasureKey, Float>): Boolean =
+            size > MAX_CACHED_TABLE_MEASURES
+    }
 
 /**
  * Content-aware Markdown table. Wraps text, distributes column widths
@@ -205,23 +229,23 @@ fun RichMarkdownTable(
     val textMeasurer = rememberTextMeasurer()
     val padPx = with(density) { cellPadding.toPx() } * 2f
 
-    val columnFloorsPx = remember(rawCellTexts, style, textMeasurer, padPx, columnCount) {
+    val columnFloorsPx = remember(rawCellTexts, style, density, padPx, columnCount) {
         maxPerColumn(
             rawCellTexts.map { row ->
                 List(columnCount) { col ->
                     if (col < row.size) {
-                        unbreakableWidthPx(AnnotatedString(row[col]), style, textMeasurer) + padPx
+                        unbreakableWidthPx(AnnotatedString(row[col]), style, textMeasurer, density) + padPx
                     } else 0f
                 }
             },
         )
     }
-    val columnContentPx = remember(rawCellTexts, style, textMeasurer, padPx, columnCount) {
+    val columnContentPx = remember(rawCellTexts, style, density, padPx, columnCount) {
         maxPerColumn(
             rawCellTexts.map { row ->
                 List(columnCount) { col ->
                     if (col < row.size) {
-                        unwrappedWidthPx(AnnotatedString(row[col]), style, textMeasurer) + padPx
+                        unwrappedWidthPx(AnnotatedString(row[col]), style, textMeasurer, density) + padPx
                     } else 0f
                 }
             },

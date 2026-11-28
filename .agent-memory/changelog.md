@@ -6,6 +6,170 @@
 
 ---
 
+## 2026-11-28 — Docs freshness guard for `project-context.md`
+
+**Problem:** `AGENTS.md` required `docs/project-context.md` updates, but the validator only checked
+document structure, links and toolchain versions. It did not catch the header still saying
+`Last verified against source: 2026-11-24` while `.agent-memory/current-state.md` was already at
+2026-11-28. The pre-commit hook only reminded about `.agent-memory/`.
+
+**Change:**
+- `docs/project-context.md`: refreshed the review stamp to 2026-11-28 and removed the stale
+  "device frame timing is still owner QA" sentence.
+- `scripts/validate-memory.py`: requires the `Last verified against source: YYYY-MM-DD` stamp and
+  fails when it is older than `current-state.md`; its existing toolchain check now also verifies the
+  Kotlin/AGP/Compose baseline repeated in `AGENTS.md`.
+- `.githooks/pre-commit`: blocks when deterministic stable-fact paths (build files, manifest,
+  Room schemas, prompts, `net/`, `data/`) are staged without `docs/project-context.md`; keeps a
+  warning for other app source. Bypass remains `git commit --no-verify`.
+- `AGENTS.md` §13/§15: documents the reviewer rule, validator failure and hook behaviour, and
+  fixes the stale Kotlin/AGP/Compose versions in §7.
+
+**Verification:** `python3 scripts/validate-memory.py` → **39 passed, 0 warnings, 0 failures**;
+stale-date branch FAIL, equal-date PASS, stale-AGENTS baseline FAIL; hook tested with a temporary
+git index — stable file without docs blocks (`exit 1`), with docs passes (`exit 0`); `bash -n` clean.
+
+---
+
+## 2026-11-28 — SVG-DRAW: stop rebuilding the KSVG render tree on every scroll frame
+
+**Reported by the owner:** after SVG-P0, streaming is smooth but scrolling still freezes near SVG
+diagrams. A 17.35 s screen recording had frame gaps of 0.3–1.471 s; the largest gaps coincide with
+diagram cards entering the viewport.
+
+**Root cause (proven from KSVG source + device timing):** `KsvgDiagramRenderer.draw()` called
+`SVG.renderToCanvas(canvas)`. In KSVG 1.0.0-beta03, `SVGImpl.renderToCanvas()` has no scene cache:
+it calls `RenderScene.build(...)` on every invocation. Every scroll frame therefore rebuilt the
+complete SVG render tree. A dense fixture measured `first=42.15 ms`, `later=2.47 ms`; with several
+cards visible, the main thread missed frames repeatedly.
+
+**Fix:**
+- `ParsedDiagram` owns one `KSVGDrawable`; `draw()` sets its bounds and calls `drawable.draw()`.
+  The drawable caches the `RenderScene`; card/fullscreen changes only apply a new viewport.
+- During `parse()` on `Dispatchers.Default`, prewarm the scene by drawing once into a discarded
+  512 px software `Picture`. Main-thread first draw dropped to **1.92 ms** (later **1.65 ms**);
+  parse incl. prewarm is **173.87 ms** off-main. The 1.2 s timeout now covers XML parsing only, so
+  a slow prewarm cannot reject a valid document; prewarm failure falls back to lazy drawing.
+- Added `SvgParseTest` drawable-reuse guard and `DiagramRenderTest.diagram_letterboxes_instead_of_stretching`;
+  fixed the streaming-pending test to use a manual clock (the frame sampler intentionally never idles).
+
+**Unchanged:** vector output, fullscreen zoom, aspect letterboxing, 24-entry cache, sanitizer,
+fallbacks and visual content. **Owner QA passed (2026-11-28):** long-chat scrolling now feels
+smooth around SVG diagrams; no hard freeze observed.
+
+**Verification:** 629 JVM tests / 0 failures / 0 errors / 12 skipped (51 files); device
+`DiagramRenderTest` 8/8 (XML `failures="0"`); `:app:assembleDebug` green (APK 34,184,000 bytes);
+`:app:lintDebug` 0 errors / 42 warnings / 3 hints; `adb install -r` succeeded. Owner then confirmed
+smooth scrolling on the installed debug build.
+
+---
+
+## 2026-11-28 — SVG-P0: move diagram preparation off the UI thread
+
+**Reported by the owner:** after the P0 build, scrolling is much smoother and streaming is smooth,
+but an occasional hard freeze remains; the owner noticed it around SVG diagrams.
+
+**Diagnosis (device `framestats` + code):** the worst 37 unique frames were 1.4–2.9 s. In the worst
+frame the traversal phase (`PerformTraversalsStart → DrawStart`) was 1.25 s, draw-record 0.1 ms and
+GPU 5.5 ms; other severe frames had traversal 1.0–1.25 s and draw-record 40–96 ms, with GPU 2–6 ms.
+This is a **main-thread measure/layout** stall, not GPU or draw submission.
+
+**Root cause (code path):** `KsvgDiagramRenderer.parse()` switched to `Dispatchers.Default` only
+around `SVG.getFromString`. Before that switch, `SvgSanitizer.check`, `SvgQuality.polishSvg`,
+SHA-256 cache-key calculation and cache lookup all ran on the caller (main) thread. The first
+diagram entering the viewport could therefore block a scroll frame.
+
+**Fix:** move the complete pipeline (sanitise → quality polish → cache key/lookup → parse) inside
+`withContext(Dispatchers.Default)`; only the finished `ParsedDiagram` or null returns to the UI.
+Cache size, timeout, sanitiser rules, visual output and fallbacks are unchanged.
+
+**Diagnostic incident:** a 1 ms ART sampling trace (`am profile --sampling 1000`) triggered an ANR
+(`Input dispatching timed out ... MotionEvent`) on the debug build and produced a 0-byte trace.
+The profiler was stopped immediately; this was diagnostic overhead, not a product regression. Do
+not use 1 ms sampling for this UI-freeze class; see `known-issues.md` KI-T2.
+
+**Verification:** 628 JVM tests / 0 failures / 0 errors / 12 skipped (51 files);
+`:app:assembleDebug` green (APK 34,184,000 bytes); `:app:lintDebug` 0 errors / 42 warnings / 3
+hints; `adb install -r` succeeded. Device feel after SVG-P0 is **owner QA pending**.
+
+---
+
+## 2026-11-27 — P0-stream: remove O(N²) streaming work, stabilise scroll follow
+
+**Reported by the owner:** scrolling any chat felt jittery, sometimes froze for a moment; asked
+whether LaTeX was the cause. P1d fixed settled-message re-parsing, but the live path still did
+work proportional to the **whole answer** on every delta/frame.
+
+**Diagnosis (code path, verified):**
+1. `streamReply` rebuilt `full + caret` for every Gemini delta *before* the 33 ms throttle could
+   reject it — allocation and copying grew with answer length (`O(N²)` over a stream).
+2. The renderer sampled every 45 ms and `buildRenderBlocks(full)` re-ran SVG extraction, math
+   normalisation, dangling-emphasis repair and markdown splitting over the entire document.
+3. Blocks were keyed by index (`blk-$i`), so inserted diagrams/segments remounted later blocks;
+   the live tail also moved index every patch.
+4. The list followed the **top** of the last item, which jumps once a tall item grows past the
+   viewport; a tall last item also looked like "not at bottom".
+
+**Fix:**
+- new `StreamingPatchGate`: 16 ms latest-wins gate checked **before** the visible string is
+  built; stream accumulates in a `StringBuilder`; terminal path converts once; separate exercise
+  gate.
+- new `StreamingRenderCache`: settled blocks are frozen, only the active suffix is rebuilt;
+  caret-only movement does not invalidate; replacement/CR reseeds; stable content-based keys
+  keep diagram identity and stop live-tail remounts.
+- `AiRichText` samples the latest snapshot with `withFrameNanos` instead of a fixed 45 ms timer.
+- `activeTailRenderMode` caps heavy open fence/math/table tails at 6,000 chars and any live tail
+  at 12,000 chars, falling back to plain/monospace text without dropping content or exposing raw
+  SVG. Open SVG stays in the diagram pipeline.
+- `ScrollFollow` anchors the last item's **bottom**, uses `!canScrollForward` for a real list end,
+  distinguishes user drags from programmatic follow, and force-follows new messages.
+- fixed an open ` ```svg ` fence at EOF throwing `StringIndexOutOfBoundsException`.
+
+**Trade-off / limitation:** active-tail split/scan is still linear in active length (bounded by
+the caps), not a fully incremental lexer; oversized live heavy blocks temporarily show literal
+markdown until they settle. Device smoothness is not yet measured (owner QA).
+
+**Verification:** 628 JVM tests / 0 failures / 0 errors / 12 skipped (51 files); `assembleDebug`
+green (APK 34,184,000 bytes); `lintDebug` 0 errors / 42 warnings / 3 hints. One timing-only
+`RendererPerformanceTest` ratio assertion failed once in the full run and passed isolated; note
+as a flake unless it repeats. Device `gfxinfo` after P0 is **not measured**.
+
+---
+
+## 2026-11-27 — P1d: long-chat scroll jank (markdown/LaTeX work on the main thread)
+
+**Reported by the owner:** "chat mein upar/neeche scroll karte waqt noticeable jitter, kabhi screen
+momentarily freeze" — and asked whether LaTeX rendering was the cause.
+
+**Diagnosis (verified):** GPU time was low (p90 9 ms, p99 21 ms) while the UI thread was slow
+(`Number Slow UI thread: 36` vs `Slow issue draw commands: 11`; p99 frame 800 ms). Code path:
+1. `settledRenderBlocks` split a finished answer at every blank line → one `Markdown` parse tree
+   per paragraph;
+2. LazyColumn disposed off-screen items, so scrolling back rebuilt every tree and re-parsed the
+   document (Loading → content height change per segment);
+3. LaTeX measurement ran synchronously on the main thread and its per-node layout cache was lost;
+4. `MathInlineRun`/`DisplayMathBlock` unconditionally bumped their settle tick on every
+   composition, remounting math and doubling parse/measure work on each re-entry;
+5. table cells measured every token through `TextMeasurer` on every recomposition;
+6. `isRenderableLatex` re-ran `LatexParser().parseWithDiagnostics` in composition.
+
+**Fix:**
+- settled messages are **one** markdown document (`StreamRender.kt`); streaming segmentation is
+  unchanged;
+- new `MarkdownParseCache.kt`: bounded LRU (24) of the library's own `State.Success`, exposed as
+  `MarkdownState`, so a re-entry renders without re-parsing;
+- `ChatScreen` uses `LazyLayoutCacheWindow(ahead = 800.dp, behind = 800.dp)`, keeping a screen of
+  messages composed on both sides;
+- removed the unconditional settle remounts (conditional retry after a failed measurement stays);
+- bounded width caches for table text (512, keyed by text/style/density) and LaTeX renderability
+  (256); `LatexTheme` remembered per `ColorScheme` instead of allocated per composition.
+
+**Trade-off / limitation:** cache window trades memory for smoothness (bounded); the active-tail
+re-parse remains the known streaming CPU cost (KI-09).
+
+**Verification:** 609 JVM tests / 0 failures / 0 errors / 12 skipped (49 files); `assembleDebug`
+green (APK 34,184,000 bytes); `lintDebug` 0 errors / 42 warnings / 3 hints. Device scroll smoothness
+is **not yet measured** — owner QA pending.
 ## 2026-11-24 — Streaming polish + codebase audit cleanup (`ec484a8`)
 
 **Streaming / UX**
@@ -35,7 +199,7 @@ smoke-tested on device `TB336FU`.
 
 ---
 
-## 2026-11-23 — Phase 12: persistence, citations, tables, usage (`2f23627`)
+## 2026-11-23 — Phase 12: persistence, citations, tables, usage (`2f23628`)
 
 - Room schema v5 (`messages.error`) and v6 (`messages.citationsJson`) with non-destructive
   migrations + runtime migration tests (`Migration4To5Test`, `Migration5To6Test`).

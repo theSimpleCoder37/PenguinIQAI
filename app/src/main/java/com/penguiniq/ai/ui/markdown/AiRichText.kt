@@ -18,8 +18,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
@@ -44,17 +46,20 @@ import com.mikepenz.markdown.m3.Markdown
 import com.mikepenz.markdown.m3.markdownColor
 import com.mikepenz.markdown.m3.markdownTypography
 import com.mikepenz.markdown.model.MarkdownAnnotator
+import com.mikepenz.markdown.model.MarkdownState
+import com.mikepenz.markdown.model.State
 import com.mikepenz.markdown.model.rememberMarkdownState
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import org.intellij.markdown.flavours.gfm.GFMElementTypes
 
 /*
  * Phase 11R — AiRichText: segmented streaming render + measured math routing.
  *
- * - Settled-prefix / active-tail segmentation (StreamRender.kt): settled
- *   segments parse ONCE (keyed, frozen); only the active tail reparses per
- *   coalesced patch (~30 Hz from the ViewModel). Whole-document reparse
- *   during streaming is gone by construction.
+ * - Append-only render cache (StreamingRenderCache.kt): settled blocks are
+ *   frozen; only the active suffix is rebuilt, sampled once per display
+ *   frame. Caret-only movement no longer invalidates settled blocks, and
+ *   whole-document reparse during streaming is gone by construction.
  * - Measurement-driven routing: each math node is measured with the SAME
  *   LatexConfig used for rendering; fits -> InlineTextContent, too
  *   wide/tall -> promoted to a full-width display line directly under
@@ -82,6 +87,13 @@ private const val MAX_MATH_RETRY = 4
 fun isTallMath(latex: String): Boolean =
     "\\\\" in latex || "\\begin{" in latex
 
+/** One LaTeX theme per colour scheme, not one per segment composition. */
+@Composable
+private fun rememberLatexTheme(): LatexTheme {
+    val colorScheme = MaterialTheme.colorScheme
+    return remember(colorScheme) { LatexTheme.material3(colorScheme) }
+}
+
 @Composable
 fun AiRichText(
     text: String,
@@ -89,13 +101,10 @@ fun AiRichText(
     streaming: Boolean = false,
     selectable: Boolean = false,
 ) {
-    // Render debounce (Phase 31): sample the LATEST text every 45 ms while
-    // streaming. The previous implementation keyed the effect on `text`, so
-    // every delta cancelled and restarted the delay — at Gemini's
-    // delta rate the body never repainted until the stream ended (verified
-    // on device: 1.68 s frozen then a one-frame jump). Keying only on
-    // `streaming` and reading the latest value via rememberUpdatedState
-    // makes the sampler independent of delta frequency.
+    // P0 frame sampler: read the latest text once per display frame. The old
+    // 45 ms delay was not vsync-aligned and capped the visible stream at
+    // ~22 FPS. Keying only on `streaming` keeps the latest-value contract:
+    // delta frequency cannot starve the sampler (the old key-on-text bug).
     var renderText by remember { mutableStateOf(text) }
     val latestText by rememberUpdatedState(text)
     LaunchedEffect(streaming) {
@@ -104,7 +113,7 @@ fun AiRichText(
             return@LaunchedEffect
         }
         while (true) {
-            delay(45L)
+            withFrameNanos { }
             renderText = latestText
         }
     }
@@ -132,25 +141,34 @@ fun AiRichText(
         // ```svg fence becomes a diagram instead of a code block. Extraction
         // runs BEFORE math normalisation, because `normalizeMathDelimiters`
         // rewrites `$` and an SVG label may legitimately contain one.
+        val renderCache = remember { StreamingRenderCache() }
         val blocks: List<RenderBlock> = remember(renderText, streaming) {
-            buildRenderBlocks(renderText, streaming)
+            renderCache.blocks(renderText, streaming)
         }
+        val blockKeys = remember(blocks) { renderBlockKeys(blocks) }
 
         val content: @Composable () -> Unit = {
             Column(Modifier.fillMaxWidth()) {
                 blocks.forEachIndexed { i, block ->
-                    // Stable ordinal key: block identity is its position, not its
-                    // content (content changes every delta). Keying on content
-                    // re-mounted the subtree and caused the old ghost-text bug.
-                    key("blk-$i") {
+                    // Stable keys: a newly settled diagram no longer shifts every
+                    // block below it, and the one live tail keeps a constant key
+                    // while its content grows. See renderBlockKeys().
+                    key(blockKeys[i]) {
                         when (block) {
-                            is RenderBlock.Text -> SegmentBlock(
-                                segment = block.markdown,
-                                streaming = block.streaming,
-                                measurer = measurer,
-                                availableWidthPx = availableWidthPx,
-                                lineHeightPx = lineHeightPx,
-                            )
+                            is RenderBlock.Text -> if (block.plain) {
+                                PlainTextBlock(
+                                    text = block.markdown,
+                                    monospace = block.monospace,
+                                )
+                            } else {
+                                SegmentBlock(
+                                    segment = block.markdown,
+                                    streaming = block.streaming,
+                                    measurer = measurer,
+                                    availableWidthPx = availableWidthPx,
+                                    lineHeightPx = lineHeightPx,
+                                )
+                            }
 
                             is RenderBlock.Diagram -> DiagramBlock(
                                 svg = block.svg,
@@ -181,42 +199,40 @@ fun AiRichText(
 }
 
 /**
- * Builds the ordered block list for one message.
- *
- * Order matters: SVG extraction runs first so a diagram is never fed to the
- * markdown/math pipeline (its XML would be escaped into a code block, and its
- * `$` characters would be rewritten by the math normaliser). Math normalisation
- * and the dangling-`**` repair then apply to TEXT blocks only, keeping the
- * previous settled/active behaviour exactly.
+ * Settled blocks are parsed once and remembered process-wide; the live streaming
+ * tail stays composition-local because its text changes on every delta.
  */
-internal fun buildRenderBlocks(text: String, streaming: Boolean): List<RenderBlock> {
-    val segments: List<Pair<String, Boolean>> = if (streaming) {
-        val (settled, active) = splitForStreaming(text)
-        buildList(settled.size + 1) {
-            settled.forEach { add(it to false) }
-            if (active.isNotEmpty()) add(active to true)
-        }
-    } else {
-        settledRenderBlocks(text).map { it to false }
+@Composable
+private fun rememberBlockMarkdownState(segment: String, streaming: Boolean): MarkdownState {
+    if (streaming) return rememberMarkdownState(segment, retainState = true)
+    val cached = remember(segment) { MarkdownParseCache.get(segment) }
+    if (cached != null) return cached
+    val live = rememberMarkdownState(segment, retainState = true)
+    LaunchedEffect(live) {
+        val terminal = live.state.first { it !is State.Loading }
+        if (terminal is State.Success) MarkdownParseCache.put(segment, terminal)
     }
+    return live
+}
 
-    val out = ArrayList<RenderBlock>(segments.size)
-    var ordinal = 0
-    for ((segment, isLive) in segments) {
-        val extraction = extractSvgBlocks(segment, streaming = isLive, startOrdinal = ordinal)
-        ordinal = extraction.nextOrdinal
-        for (block in extraction.blocks) {
-            out += when (block) {
-                is RenderBlock.Text -> {
-                    val normalized = normalizeMathDelimiters(block.markdown)
-                    val repaired = if (streaming) hideUnmatchedEmphasis(normalized) else normalized
-                    block.copy(markdown = repaired)
-                }
-                else -> block
-            }
-        }
-    }
-    return out
+/**
+ * Bounded live-tail fallback. Literal text only: no markdown parser, no
+ * LaTeX measurement, no SVG regex. The content appears at full opacity
+ * immediately and is replaced by the rich renderer once the block closes.
+ */
+@Composable
+private fun PlainTextBlock(
+    text: String,
+    monospace: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val base = MaterialTheme.typography.bodyLarge
+    Text(
+        text = text,
+        modifier = modifier.fillMaxWidth(),
+        style = if (monospace) base.copy(fontFamily = FontFamily.Monospace) else base,
+        color = MaterialTheme.colorScheme.onSurface,
+    )
 }
 
 @Composable
@@ -233,9 +249,11 @@ private fun SegmentBlock(
     // re-split swapped their content — read as ghost text / jumbled lines.
     // Content must appear at full opacity the moment it is laid out.
     // Retained across tail updates: no loading flicker while streaming.
-    val state = rememberMarkdownState(segment, retainState = true)
+    // Settled documents additionally live in a process-wide cache, so an item
+    // that LazyColumn disposed while scrolling re-appears already parsed.
+    val state = rememberBlockMarkdownState(segment, streaming)
     val ambientAnnotator = LocalMarkdownAnnotator.current
-    val theme = LatexTheme.material3()
+    val theme = rememberLatexTheme()
     val bodyFontSize = MaterialTheme.typography.bodyLarge.fontSize
     val inlineConfig = remember(theme, bodyFontSize) {
         LatexConfig(
@@ -266,7 +284,7 @@ private fun SegmentBlock(
                         displayMathNode.startOffset.coerceIn(0, it.content.length),
                         displayMathNode.endOffset.coerceIn(0, it.content.length),
                     )
-                    DisplayMathBlock(raw, streaming = streaming, measurer = measurer)
+                    DisplayMathBlock(raw, measurer = measurer)
                 } else when {
                     nodeText.startsWith("Refer") -> {
                         // Legacy Refer-line styling (primary + bold), scoped
@@ -289,7 +307,6 @@ private fun SegmentBlock(
                             inlineConfig = inlineConfig,
                             availableWidthPx = availableWidthPx,
                             lineHeightPx = lineHeightPx,
-                            streaming = streaming,
                         )
                     }
                     else -> MarkdownParagraph(it.content, it.node)
@@ -302,7 +319,7 @@ private fun SegmentBlock(
                         model.node.startOffset.coerceIn(0, model.content.length),
                         model.node.endOffset.coerceIn(0, model.content.length),
                     )
-                    DisplayMathBlock(raw, streaming = streaming, measurer = measurer)
+                    DisplayMathBlock(raw, measurer = measurer)
                 } else {
                     // Preserve the lib's default unknown-type behavior
                     // (recurse into children) instead of swallowing content.
@@ -376,7 +393,6 @@ private fun MarkdownMathParagraph(
     inlineConfig: LatexConfig,
     availableWidthPx: Float,
     lineHeightPx: Float,
-    streaming: Boolean,
 ) {
     // GFM nests `$$...$$` inside the surrounding paragraph (common inside
     // list items). The inline annotated-string path has no block-math
@@ -393,7 +409,6 @@ private fun MarkdownMathParagraph(
             inlineConfig = inlineConfig,
             availableWidthPx = availableWidthPx,
             lineHeightPx = lineHeightPx,
-            streaming = streaming,
         )
         return
     }
@@ -409,7 +424,6 @@ private fun MarkdownMathParagraph(
                         inlineConfig = inlineConfig,
                         availableWidthPx = availableWidthPx,
                         lineHeightPx = lineHeightPx,
-                        streaming = streaming,
                     )
                 }
                 is MathParagraphRun.Block -> {
@@ -417,7 +431,7 @@ private fun MarkdownMathParagraph(
                         run.node.startOffset.coerceIn(0, content.length),
                         run.node.endOffset.coerceIn(0, content.length),
                     )
-                    DisplayMathBlock(raw, streaming = streaming, measurer = measurer)
+                    DisplayMathBlock(raw, measurer = measurer)
                 }
             }
         }
@@ -461,13 +475,12 @@ private fun MathInlineRun(
     inlineConfig: LatexConfig,
     availableWidthPx: Float,
     lineHeightPx: Float,
-    streaming: Boolean,
 ) {
     var tick by remember(content) { mutableIntStateOf(0) }
-    // Settle re-measure: late fonts upgrade the final frame.
-    LaunchedEffect(streaming, content) {
-        if (!streaming && tick <= MAX_MATH_RETRY) tick++
-    }
+    // No unconditional settle remount: the retry below already runs only when a
+    // formula could not be measured. Remounting every math paragraph on every
+    // scroll re-entry doubled LaTeX parse/measure work and added a visible
+    // settle frame.
     val fontScale = LocalDensity.current.fontScale
     val retriesExhausted = tick >= MAX_MATH_RETRY
     key(tick) {
@@ -660,7 +673,7 @@ private fun MathInlineRun(
  */
 @Composable
 private fun PromotedMathLine(latex: String, measurer: LatexMeasurerState) {
-    val theme = LatexTheme.material3()
+    val theme = rememberLatexTheme()
     val config = remember(theme) {
         LatexConfig(
             fontSize = DISPLAY_MATH_SIZE,
@@ -733,10 +746,9 @@ private fun PromotedMathLine(latex: String, measurer: LatexMeasurerState) {
 @Composable
 private fun DisplayMathBlock(
     rawSpan: String,
-    streaming: Boolean,
     measurer: LatexMeasurerState,
 ) {
-    val theme = LatexTheme.material3()
+    val theme = rememberLatexTheme()
     val config = remember(theme) {
         LatexConfig(
             fontSize = DISPLAY_MATH_SIZE,
@@ -784,10 +796,6 @@ private fun DisplayMathBlock(
         return
     }
     var tick by remember(rawSpan) { mutableIntStateOf(0) }
-    // Settle re-measure: late fonts ALWAYS upgrade the final frame.
-    LaunchedEffect(streaming, rawSpan) {
-        if (!streaming && tick <= MAX_MATH_RETRY) tick++
-    }
     // Pre-measure with the SAME config as render: null/zero-area/throw ->
     // styled raw fallback (never an allocated-but-blank block). Phase 3:
     // display measurement is width-independent (the display line scrolls
@@ -1047,9 +1055,27 @@ fun collectInlineLatex(
  */
 fun isRenderableLatex(latex: String): Boolean {
     if (latex.isBlank()) return false
-    return try {
+    // Pure function of the latex string. It runs in composition, and LazyColumn
+    // re-composes an item every time it scrolls back into view, so keep the
+    // parser out of the scroll path with a small bounded cache.
+    synchronized(latexRenderabilityCache) {
+        latexRenderabilityCache[latex]?.let { return it }
+    }
+    val renderable = try {
         com.hrm.latex.parser.LatexParser().parseWithDiagnostics(latex).errors.isEmpty()
     } catch (e: Exception) {
         false
     }
+    synchronized(latexRenderabilityCache) {
+        latexRenderabilityCache[latex] = renderable
+    }
+    return renderable
 }
+
+private const val MAX_CACHED_RENDERABILITY = 256
+
+private val latexRenderabilityCache =
+    object : LinkedHashMap<String, Boolean>(MAX_CACHED_RENDERABILITY, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Boolean>): Boolean =
+            size > MAX_CACHED_RENDERABILITY
+    }

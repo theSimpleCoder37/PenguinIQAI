@@ -76,13 +76,16 @@ survive process death. Pending-and-empty bubbles are pruned on save instead of p
 **Consequences:** users no longer see a stuck "waiting" bubble after a kill.
 
 ## D-010 — Streaming must be jitter-free: freeze settled text, no animation
-**Date:** 2026-09-22 → 2026-11-24 (Phase 11R → polish) · **Status:** ACCEPTED
-**Decision:** settled segments parse once with stable ordinal keys; only the active tail
+**Date:** 2026-09-22 → 2026-11-24 (Phase 11R → polish) · **Status:** SUPERSEDED by D-021
+**Original decision:** settled segments parse once with stable ordinal keys; only the active tail
 re-parses (≤45 ms sampling); no per-segment opacity/layout animation; scrolling is instant and
 never re-targets an in-flight animation; full-opacity appearance on first frame.
-**Alternatives considered:** per-token animated fade (rejected: visible ghosting, remounts);
-plain-text tail during streaming (kept as an optional future step).
-**Consequences:** smooth stream at ~30 Hz patches; the active tail remains the main CPU cost.
+**Alternatives considered (at the time):** per-token animated fade (rejected: visible ghosting,
+remounts); plain-text tail during streaming (deferred, later implemented as a bounded fallback in
+D-021).
+**Why superseded:** 45 ms sampling was not vsync-aligned, and recomputing the full document per
+sample still did work proportional to total answer length. D-021 keeps the no-animation/full-
+opacity rules but moves to a frame-driven, append-only pipeline.
 
 ## D-011 — Phase labels are queued with a minimum dwell
 **Date:** 2026-11-24 (streaming polish) · **Status:** ACCEPTED
@@ -159,3 +162,93 @@ worked example, and `PromptDiagramTest` runs that example through the real sanit
 so the prompts can never teach a format the app cannot draw.
 **Consequences:** editing the format means editing all three assets identically (the contract test
 fails otherwise) and bumping the prompt keys.
+
+## D-020 — Settled messages are one parsed document, cached outside composition
+**Date:** 2026-11-27 · **Status:** ACCEPTED
+**Context:** long-chat scrolling re-parsed a finished answer at every blank-line paragraph whenever
+LazyColumn re-created the item. Parsing and LaTeX measurement ran on the main thread, producing
+jitter and occasional frame freezes; `dumpsys gfxinfo` showed a UI-thread bottleneck (36 slow UI
+frames vs 11 slow draw frames).
+**Decision:** `settledRenderBlocks` returns one trimmed markdown document; a bounded LRU
+(`MarkdownParseCache`, 24 entries) keeps the library's `State.Success` so a disposed item reuses the
+parse instead of rebuilding it. `ChatScreen` additionally uses a `LazyLayoutCacheWindow` of 800 dp
+on each side. Streaming still segments the frozen prefix and active tail.
+**Alternatives rejected:** splitting only at top-level blocks (still one tree per paragraph);
+plain-text streaming tail (D-010) — it would remove rich rendering during live output; unbounded
+per-message caches (memory growth with conversation length).
+**Consequences:** a settled message renders immediately on re-entry and keeps one stable height;
+memory is bounded (~24 parsed documents, plus 512 table-width and 256 renderability entries).
+`MarkdownState.links` is empty for cached states, but reference links render through the retained
+`State.Success` handler; `Markdown` only reads `state.state`.
+
+## D-021 — P0-stream: gate before allocation, append-only render cache, bounded fallback
+**Date:** 2026-11-27 · **Status:** ACCEPTED
+**Context:** the live path was `O(N²)`: each delta built a full visible String before the throttle
+could reject it, and each render tick ran SVG extraction, math normalisation, emphasis repair and
+blank-line splitting over the whole answer. Index-based keys remounted blocks when a diagram or
+the moving live tail changed the block list.
+**Decision:**
+1. `StreamingPatchGate` checks a 16 ms latest-wins interval **before** `buildStreamingPatch()`;
+   `streamReply` accumulates in a `StringBuilder`, converts once at the terminal event, and the
+   exercise stream uses the same gate pattern.
+2. `StreamingRenderCache` freezes settled `RenderBlock` objects and rebuilds only the active
+   suffix. Caret-only changes leave settled blocks untouched; a non-append replacement or `\r`
+   reseeds.
+3. `AiRichText` samples the latest snapshot on every `withFrameNanos`, instead of a fixed 45 ms
+   `delay`; stable content-based keys keep diagram identity and avoid live-tail remounts.
+4. `activeTailRenderMode` detects an open fence, odd `$$`, or open table. Above 6,000 chars of
+   heavy active content (or 12,000 chars of any active tail), the tail falls back to plain or
+   monospace text; open SVG stays in the diagram pipeline. No content is dropped and raw SVG XML
+   is never shown.
+5. Scroll follow anchors the **bottom** of the last item (`viewportEnd - (offset + size)`), uses
+   `!canScrollForward` to distinguish the real end from a tall last item, and only cancels follow
+   on a real user drag. New messages force follow once.
+**Alternatives rejected:** keeping the 33 ms timer (not frame-aligned); rebuilding the full
+document but on a background thread (would race the visible stream and still copy everything);
+removing rich rendering from the live tail entirely (loses diagrams/math while they stream).
+**Consequences:** per-frame work is proportional to newly arrived characters and the bounded active
+tail, not total answer length. Settled blocks are immutable, so reordering/inserting a diagram
+above them does not remount their composables. The active tail still scans/splits linearly within
+the caps (KI-09); device frame timing is still owner QA.
+
+## D-022 — SVG preparation is entirely off the UI thread
+**Date:** 2026-11-28 · **Status:** ACCEPTED
+**Context:** `dumpsys gfxinfo` showed 1.4–2.9 s scroll frames whose 1.0–1.25 s was the traversal
+(measure/layout) phase; GPU and draw-record were small. `KsvgDiagramRenderer.parse()` had a
+`withContext(Dispatchers.Default)` around `SVG.getFromString` only, while sanitising, quality
+polishing, SHA-256 keying and cache lookup still ran on the caller (main) thread. A diagram
+entering the viewport could therefore block a frame.
+**Decision:** run the whole diagram-preparation pipeline inside `withContext(Dispatchers.Default)`.
+Only the completed `ParsedDiagram` (or null) crosses back to the UI. Sanitiser rules, cache size,
+parse timeout, visual output, fallbacks and the `DiagramRenderer` seam are unchanged.
+**Alternatives rejected:** leaving preprocessing on main (the measured bottleneck); rendering SVG
+to a bitmap (would change vector quality/fullscreen zoom and is not justified by the frame phase);
+using a 1 ms ART sampling trace to locate it (caused an ANR; diagnostic overhead).
+**Consequences:** the UI thread waits only for the dispatcher hand-off and the final result; every
+diagram entry, including a cache hit, now costs one background dispatch. If a freeze remains, the
+next suspect is the KSVG `renderToCanvas` draw path, which must be measured with low-overhead
+`framestats`/one-shot timing rather than a sampling profiler.
+
+## D-023 — One cached `KSVGDrawable` per diagram, prewarmed off-main
+**Date:** 2026-11-28 · **Status:** ACCEPTED
+**Context:** SVG-P0 moved XML/sanitise work off the UI thread, but scrolling near diagrams still
+froze. `KsvgDiagramRenderer.draw()` was calling `parsed.svg.renderToCanvas(canvas)`. In KSVG
+1.0.0-beta03, `SVGImpl.renderToCanvas()` owns no scene: it calls `RenderScene.build(...)` on every
+invocation. Every scroll frame therefore rebuilt the complete SVG render tree. A dense fixture
+measured `first=42.15 ms` and `later=2.47 ms` with the old path.
+**Decision:** keep one `KSVGDrawable` in `ParsedDiagram` and draw through it. The drawable caches
+the `RenderScene`; changing bounds (card ↔ fullscreen) only applies a new viewport. During parse
+on `Dispatchers.Default`, force the one-time scene build by drawing into a discarded 512 px
+software `Picture`; the 1.2 s timeout covers XML parsing only, and prewarm failure is ignored so a
+valid document still renders. Main-thread first draw after prewarm measured **1.92 ms**, later
+**1.65 ms**; parse incl. prewarm **173.87 ms** off-main.
+**Alternatives rejected:** prewarming on the main thread (still blocks a frame); rasterising to a
+bitmap (blurry zoom, loses vector fullscreen); leaving the drawable lazy (42 ms+ first draw and
+per-frame rebuilds); caching by canvas size (scene cache already keys content, not viewport).
+**Consequences:** a diagram can show its skeleton ~150 ms longer while the scene warms on
+background CPU; scroll frames stay free of render-tree work. Vector crispness, fullscreen zoom,
+aspect letterboxing, cache size, sanitizer and fallbacks are unchanged. `KSVGDrawable` is
+single-thread-affine: construction/prewarm happen on the Default coroutine, all later draws
+sequentially on main, never concurrently.
+**Outcome (2026-11-28):** owner confirmed long-chat scrolling is smooth around SVG diagrams on the
+installed debug build; no further renderer work is open from this report.

@@ -31,10 +31,29 @@ python3 "$VALIDATOR" --quiet
 STATUS=$?
 
 STAGED="$(git diff --cached --name-only)"
+
+# These paths almost always change a stable technical fact documented in
+# docs/project-context.md. Block rather than warn so the KB cannot silently
+# drift. A legitimate no-doc change can still be committed with --no-verify.
+STABLE_FACT_RE='^(gradle/libs\.versions\.toml|app/build\.gradle\.kts|app/src/main/AndroidManifest\.xml|app/schemas/|app/src/main/assets/prompts/|app/src/main/java/com/penguiniq/ai/(net|data)/)'
+STABLE_CHANGED="$(printf '%s\n' "$STAGED" | grep -E "$STABLE_FACT_RE" || true)"
+if [ -n "$STABLE_CHANGED" ] && ! printf '%s\n' "$STAGED" | grep -qx 'docs/project-context.md'; then
+    echo "[memory] BLOCKED: stable-fact files are staged but docs/project-context.md is not."
+    echo "[memory] Stable paths staged:"
+    printf '%s\n' "$STABLE_CHANGED" | sed 's/^/[memory]   / '
+    echo "[memory] Update docs/project-context.md (and its review stamp), then stage it."
+    echo "[memory] Bypass once only if this change genuinely has no stable fact: git commit --no-verify"
+    exit 1
+fi
+
 if printf '%s\n' "$STAGED" | grep -qE '^app/src/(main|test|androidTest)/'; then
     if ! printf '%s\n' "$STAGED" | grep -qE '^\.agent-memory/'; then
         echo "[memory] reminder: app sources are staged but .agent-memory/ is not updated."
         echo "[memory]           update current-state.md + session-handoff.md after meaningful work."
+    fi
+    if ! printf '%s\n' "$STAGED" | grep -q '^docs/project-context.md$'; then
+        echo "[memory] reminder: app sources are staged but docs/project-context.md is not."
+        echo "[memory]           update it if a stable fact (feature, SDK, DB, prompt, test strategy) changed."
     fi
 fi
 

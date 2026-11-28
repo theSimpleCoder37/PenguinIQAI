@@ -5,6 +5,9 @@ import android.widget.ImageView
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,11 +19,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
@@ -38,6 +41,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -242,6 +246,7 @@ fun HomeScreen(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ChatScreen(
     tool: Tool,
@@ -360,44 +365,104 @@ fun ChatScreen(
             }
         }
 
-        val listState = rememberLazyListState()
+        // Keep a screen's worth of messages composed on both sides of the
+        // viewport. Without it LazyColumn disposes an item as soon as it leaves
+        // the screen, and scrolling back re-parses markdown + re-measures LaTeX
+        // on the main thread (measured: 36 slow UI-thread frames vs 11 draw
+        // frames in gfxinfo). The cache window makes that work happen ahead of
+        // the scroll instead of inside the frame that reveals the item.
+        val listState = rememberLazyListState(
+            cacheWindow = LazyLayoutCacheWindow(ahead = 800.dp, behind = 800.dp),
+        )
         val messages = session?.messages ?: emptyList()
 
-        // Phase 11-Step 5: proper density conversion — the old raw-px 48f was
-        // only ~12–16 dp on high-density devices, so the pinned-to-bottom
-        // window was far too small.
-        val nearBottomPx = with(LocalDensity.current) { 48.dp.roundToPx() }
+        // P0 bottom anchor. The old effect re-targeted scrollToItem(last) on
+        // every text-length change, which pins the TOP of a long answer and
+        // fights the user when they scroll up. New contract:
+        // - follow only while the student is genuinely at the list end;
+        // - each vsync, scroll by the exact newly-appended gap (no animation);
+        // - a drag immediately pauses follow, and scroll settling re-evaluates.
+        val isDragged by listState.interactionSource.collectIsDraggedAsState()
+        var followBottom by remember(listState) { mutableStateOf(true) }
+        var userScroll by remember(listState) { mutableStateOf(false) }
+        // A newly added message is an explicit reason to follow even if its
+        // tall bubble currently starts off-screen. A real drag clears it, so
+        // scrolling up before the first token still wins.
+        var forceFollow by remember(listState) { mutableStateOf(false) }
 
-        // Check if user is near the bottom of the list (for streaming-follow behavior).
-        // FIX: the old formula used `last.offset - last.size`, which is not the
-        // distance from the viewport bottom — it was false for the common case
-        // of a short last message pinned to the bottom, so streaming never
-        // followed. The correct gap is measured from the last item's bottom
-        // edge (offset + size) to the viewport's end offset; a non-positive
-        // gap means the item touches or extends past the viewport end (i.e.
-        // the user is at the very bottom).
-        val atBottom by remember(listState) {
-            derivedStateOf {
-                val info = listState.layoutInfo
-                val last = info.visibleItemsInfo.lastOrNull() ?: return@derivedStateOf true
-                last.index == info.totalItemsCount - 1 &&
-                    info.viewportEndOffset - (last.offset + last.size) <= nearBottomPx
+        // Programmatic follow scrolls and the new-message jump must NOT be
+        // mistaken for the student scrolling away. Only a real drag arms this
+        // observer; the final position is read after a fling settles.
+        LaunchedEffect(listState) {
+            snapshotFlow { listState.isScrollInProgress to userScroll }.collect { (scrolling, user) ->
+                if (!scrolling && user) {
+                    followBottom = listState.isAtListBottom()
+                    userScroll = false
+                }
             }
         }
 
-        // A: New message always scrolls (user sent / AI finished / resume)
-        LaunchedEffect(messages.size) {
-            if (messages.isNotEmpty()) listState.scrollToItem(messages.lastIndex)
+        // While a finger is down, mirror the real bottom state continuously so
+        // dragging up pauses follow before the next frame can fight the gesture.
+        LaunchedEffect(isDragged) {
+            if (isDragged) {
+                userScroll = true
+                forceFollow = false
+                snapshotFlow { listState.isAtListBottom() }.collect { atEnd ->
+                    followBottom = atEnd
+                }
+            }
         }
 
-        // B: Streaming follows only if user is pinned near bottom.
-        // `scrollToItem` (instant), NOT animateScrollToItem: a 30 Hz stream
-        // re-targets an in-flight scroll animation every frame, which is the
-        // single biggest source of visible scroll judder. Instant jumps land
-        // on the next frame and look like a steady paste, not a fight.
-        LaunchedEffect(messages.lastOrNull()?.text?.length) {
-            if (messages.isNotEmpty() && atBottom) {
+        // If a stream starts without a new message (retry/regenerate), respect
+        // the student's current position. A new-message jump keeps its one-shot
+        // force flag, so the first tokens still follow a tall bubble.
+        LaunchedEffect(streaming) {
+            if (streaming) {
+                if (!forceFollow) followBottom = listState.isAtListBottom()
+                forceFollow = false
+            }
+        }
+
+        // A: New message always scrolls (user sent / AI finished / resume).
+        LaunchedEffect(messages.size) {
+            if (messages.isNotEmpty()) {
+                followBottom = true
+                forceFollow = true
                 listState.scrollToItem(messages.lastIndex)
+            }
+        }
+
+        // B: One exact gap scroll per frame while pinned. No per-delta
+        // re-targeting, no animation, and no movement while the user drags.
+        LaunchedEffect(streaming, followBottom, isDragged) {
+            if (!streaming || !followBottom || isDragged) return@LaunchedEffect
+            while (true) {
+                withFrameNanos { }
+                if (isDragged) continue
+                // Do not fight a fling that the student started; resume
+                // following as soon as the list settles.
+                if (listState.isScrollInProgress) continue
+                val info = listState.layoutInfo
+                val last = info.visibleItemsInfo.lastOrNull() ?: continue
+                if (last.index != info.totalItemsCount - 1) continue
+                val gap = info.viewportEndOffset - (last.offset + last.size)
+                val delta = bottomFollowDeltaPx(gap)
+                if (delta > 0) listState.scrollBy(delta.toFloat())
+            }
+        }
+
+        // C: Once a stream ends, settle the bottom exactly once if still pinned.
+        LaunchedEffect(streaming, followBottom) {
+            if (!streaming && followBottom && messages.isNotEmpty()) {
+                withFrameNanos { }
+                val info = listState.layoutInfo
+                val last = info.visibleItemsInfo.lastOrNull()
+                if (last != null && last.index == info.totalItemsCount - 1) {
+                    val gap = info.viewportEndOffset - (last.offset + last.size)
+                    val delta = bottomFollowDeltaPx(gap)
+                    if (delta > 0) listState.scrollBy(delta.toFloat())
+                }
             }
         }
         if (messages.isEmpty()) {

@@ -65,19 +65,25 @@ Severity: **HIGH** (data loss / broken core flow) · **MEDIUM** (degraded featur
 - **Impact:** intentional product gate; no data loss, no crash.
 - **Status:** ACCEPTED.
 
-### KI-09 · Active-tail re-parsing is the remaining streaming CPU cost — LOW
-- **Where:** `ui/markdown/AiRichText.kt` (`active-tail` re-parse every ≤45 ms).
-- **Symptom:** on very high token-rate streams with heavy LaTeX, the active tail still re-parses.
-- **Impact:** possible frame drops on low-end devices; settled text is already frozen.
-- **Status:** OPEN — optional next step: render the tail as plain text during streaming and do one
-  rich parse on settle (`decisions.md` D-010 alternatives).
+### KI-09 · Active-tail scan/split is still linear in active length — LOW
+- **Where:** `ui/markdown/StreamingRenderCache.kt` (`splitForStreaming`/`activeTailRenderMode`),
+  `ui/markdown/AiRichText.kt` (frame sampler).
+- **Symptom:** every state patch still builds `activeBody + delta` and scans/splits that active
+  suffix to detect open fences/math/tables; it is not a fully incremental lexer.
+- **Impact:** bounded, not unbounded: 6,000 chars for heavy open fence/`$$`/table tails and
+  12,000 chars for any live tail, then plain/monospace fallback. Settled blocks are frozen and
+  the caret no longer invalidates them. At normal token rates this is small; a single enormous
+  paragraph/fence can still do bounded per-patch work.
+- **Status:** MITIGATED (2026-11-27, P0-stream). Optional next step: carry `StreamLexer` state
+  across deltas so only the new suffix is scanned; do not remove the caps without a replacement.
 
 ---
 
 ## CONFIRMED — Resolved (kept here only until the next changelog sync)
 
 None outstanding. Recent fixes (dropped exercise text, fence-split regressions, phase coalescing,
-ghost text, scroll judder, dangling `**`) are recorded in `changelog.md` under 2026-11-24.
+ghost text, scroll judder, dangling `**`, SVG-diagram scroll freeze on 2026-11-28) are recorded in
+`changelog.md`.
 
 ---
 
@@ -121,20 +127,14 @@ device) misses the lookup. Instrumentation itself returns `RESULT_OK`; raw
 (not adopted — alpha).
 **Do not** treat this as a test failure when triaging.
 
-## SUSPECTED / UNVERIFIED
-
-
-### KI-S1 · Remote Config refresh cadence vs. config drift — UNVERIFIED
-The refresh is a single attempt per boot (`FETCH_MAX_ATTEMPTS = 3`, 8 s timeout, LKG ≤24 h).
-Long-running sessions may keep a stale provider/model until the next process start. Not
-reproduced; no user report.
-
-### KI-S2 · Backup rules may include chat history — UNVERIFIED
-`android:allowBackup="true"` with `backup_rules.xml` / `data_extraction_rules.xml`. Whether the
-Room database and attachments are included was not inspected. Verify before storing anything
-sensitive; privacy decision, not a bug.
-
-### KI-S3 · `ImageStore` orphan GC timing — UNVERIFIED
-`cleanUpOrphanedAttachments` runs on boot on `Dispatchers.IO` with the set of URIs found in
-sessions. A very early crash before the first save could theoretically leave a referenced file
-unscanned — not reproduced.
+### KI-T2 · 1 ms ART sampling trace causes ANR on debug build — VERIFIED (tooling hazard)
+**Symptom:** while diagnosing the SVG scroll freeze, `adb shell am profile start --sampling 1000
+com.penguiniq.ai /data/local/tmp/pq-scroll2.trace` ran during a scroll; the app stopped responding
+(`Input dispatching timed out ... Waited 5000ms for MotionEvent`), the process was killed/restarted,
+and the trace file was 0 bytes. No product crash, DB migration or data loss occurred.
+**Cause:** 1 ms method sampling is very high overhead on a debug build; the profiler competes with
+the UI thread it is measuring. The ANR appeared only while the profiler was active.
+**Workaround / rule:** never use 1 ms sampling for UI-freeze diagnosis here. Use
+`dumpsys gfxinfo ... framestats`, `atrace`/Perfetto slices, or short one-shot timing around the
+suspect function. Stop any profiler immediately if input stalls; `am profile stop com.penguiniq.ai`.
+**Do not** treat the ANR as evidence of a product-code regression.

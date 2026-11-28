@@ -106,24 +106,25 @@ class StreamingRenderPolishTest {
             Closing paragraph.
         """.trimIndent()
         val blocks = settledRenderBlocks(text)
-        // One block per markdown block, and the fence must survive whole.
-        assertEquals(3, blocks.size)
-        assertTrue(blocks[1].startsWith("```kotlin"))
-        assertTrue(blocks[1].endsWith("```"))
-        assertTrue(blocks[1].contains("fun a() {}"))
-        assertTrue(blocks[1].contains("fun b() {}"))
+        // One document: LazyColumn re-entry must not rebuild one tree per paragraph.
+        assertEquals(1, blocks.size)
+        assertTrue(blocks.single().startsWith("Intro paragraph."))
+        assertTrue(blocks.single().contains("```kotlin"))
+        assertTrue(blocks.single().contains("fun a() {}"))
+        assertTrue(blocks.single().contains("fun b() {}"))
+        assertTrue(blocks.single().endsWith("Closing paragraph."))
     }
 
     @Test
-    fun settled_blocks_split_plain_paragraphs_and_strip_the_caret() {
+    fun settled_blocks_keep_plain_paragraphs_in_one_document_and_strip_the_caret() {
         val blocks = settledRenderBlocks("One.\n\nTwo.$STREAM_CARET")
-        assertEquals(listOf("One.", "Two."), blocks)
+        assertEquals(listOf("One.\n\nTwo."), blocks)
         assertEquals(emptyList<String>(), settledRenderBlocks(""))
     }
 
     @Test
-    fun settled_blocks_never_return_blank_entries() {
+    fun settled_blocks_trim_blank_edges() {
         val blocks = settledRenderBlocks("\n\n  \n\nAlpha\n\n   \n\nBeta")
-        assertEquals(listOf("Alpha", "Beta"), blocks)
+        assertEquals(listOf("Alpha\n\n   \n\nBeta"), blocks)
     }
 }

@@ -5,7 +5,8 @@
 > to be careful about* by reading only this document. It is the stable-technical source of
 > truth; changing status lives in `.agent-memory/`.
 >
-> **Last verified against source:** 2026-11-24 (commits `87b7b9f` + `17da5ec`, `svg-test`).
+> **Last verified against source:** 2026-11-28 (branch `svg-test`, working tree after `9bdfa64`;
+> P1d + P0-stream + SVG fixes + docs-freshness guard uncommitted).
 > **Verification state:** every claim below was read from the actual files listed in §4.
 > Anything marked UNKNOWN/UNVERIFIED was not confirmed.
 
@@ -267,14 +268,17 @@ PenguinIQAI/
 ### 5.7 `ui/state/AppViewModel.kt` — orchestration details
 - **Boot (`boot()`)**: read prefs → migrate legacy plaintext key into Keystore (`migrateLegacyKey`) → validate/repair subject+chapter → save prefs snapshot → load sessions → image-file GC → restore Buddy states → emit state → background remote-config refresh.
 - **`send()`**: guards (streaming/tool/subject/empty) → 1 s cooldown → ensure session + truncation title → append USER + pending AI message (`status = INTERRUPTED`) → persist → `streamReply` job → fire-and-forget Gemma title for new sessions.
-- **`streamReply()`**: builds `RequestSnapshot` (with last 6 turns) → collects events → `Delta` appends to `full` and patches UI at most every **33 ms** with a caret → `Completed` stores citations → `settle()` marks COMPLETE and persists → `Failed` records the failure and calls `markError` **after** the flow ends (Flow exception-transparency rule) → restores the draft on failure so the student can retry/edit.
+- **`streamReply()`**: builds `RequestSnapshot` (with last 6 turns) → collects events → `Delta` appends to a `StringBuilder`; `StreamingPatchGate` admits at most one snapshot per **16 ms** and checks **before** building the visible string → `Completed` stores citations → `settle()` marks COMPLETE and persists → `Failed` records the failure and calls `markError` **after** the flow ends (Flow exception-transparency rule) → restores the draft on failure so the student can retry/edit.
 - **`generate()`**: same shape for Exercise (no session title; keeps partial as INTERRUPTED on failure).
 - **`stopGeneration()`**: cancels the job, clears phase, persists the partial.
 - **`newChat()` / `undo()` / `performDelete()`**: state-only mutations that are then persisted; trailing pending-and-empty AI rows are dropped.
 
 ### 5.8 `ui/markdown/` — the streaming renderer
-- `splitForStreaming(full)` → `(settledSegments, activeTail)`. Settled blocks are split **fence-aware** (never inside ``` / ~~~), and tables/`$$` blocks are kept intact.
-- `AiRichText` parses settled segments **once** (stable ordinal keys `settled-$i`), re-parses only `active-tail`, at most every 45 ms.
+- While streaming, `StreamingRenderCache` freezes settled `RenderBlock`s and rebuilds only the active suffix; `splitForStreaming` remains **fence-aware** (never inside ``` / ~~~) and keeps tables/`$$` blocks intact. `AiRichText` samples the latest snapshot on every display frame via `withFrameNanos`, replacing the old 45 ms `delay`.
+- `activeTailRenderMode` detects an open fence / odd `$$` / open table. Heavy active content above **6,000** chars, or any active tail above **12,000** chars, is painted as plain/monospace text until it settles; open SVG stays in the diagram pipeline. No text is dropped and raw SVG XML is never shown.
+- Block keys are stable and content-based (diagram ordinal for diagrams, content hash/occurrence for settled text, one stable key for the live tail), so inserting a diagram above does not remount later blocks.
+- When streaming ends, `settledRenderBlocks(text)` returns **one** trimmed markdown document, not one tree per blank-line paragraph. A bounded process cache (`MarkdownParseCache`, 24 entries) keeps the library's parsed `State.Success`, so a LazyColumn item that was disposed and scrolled back into view renders immediately instead of re-parsing and changing height. `ChatScreen` also keeps `LazyLayoutCacheWindow(ahead = 800.dp, behind = 800.dp)` composed on both sides of the viewport.
+- The scroll path is kept free of repeat measurement: `isRenderableLatex` (256 entries), table text widths (512, keyed by text/style/density), and `LatexTheme` (remembered per `ColorScheme`) are cached; math settle remounts happen only on a real retry, not on every re-entry.
 - Math routing: measure with the render config; fits → inline `Latex`; too wide/tall → promoted full-width display line (`PromotedMathLine`, horizontally scrollable); measurement failure → visible raw fallback. Nothing is ever blank.
 - `normalizeMathDelimiters` converts `\( \)`, `\[ \]`, and stray single `$` usages to the `$`/`$$` forms the renderer understands.
 - `hideUnmatchedEmphasis` removes **all** dangling `**` markers during streaming but never `_` or single `*` (source ids/bullets stay safe).
@@ -283,16 +287,16 @@ PenguinIQAI/
 Diagram details (compatibility matrix, sanitiser/repair/polish rules, subject expectations) live in
 [`svg-diagram-spec.md`](svg-diagram-spec.md).
 
-**SVG pipeline (M1–M3, widened in M6).** `buildRenderBlocks(text, streaming)` runs `extractSvgBlocks` on each already-split segment and emits an ordered `List<RenderBlock>` (`Text`, `Diagram`, `DiagramOpen`, `DiagramInvalid`) with per-message ordinals. Ordering is deliberate: extraction happens **before** `normalizeMathDelimiters`/`hideUnmatchedEmphasis`, which apply to `Text` blocks only, so an SVG's literal `$` is never rewritten.
+**SVG pipeline (M1–M3, widened in M6).** `StreamingRenderCache.buildRenderBlocks(text, streaming)` runs `extractSvgBlocks` on each already-split segment and emits an ordered `List<RenderBlock>` (`Text`, `Diagram`, `DiagramOpen`, `DiagramInvalid`) with per-message ordinals. Ordering is deliberate: extraction happens **before** `normalizeMathDelimiters`/`hideUnmatchedEmphasis`, which apply to `Text` blocks only, so an SVG's literal `$` is never rewritten.
 
 Detection is deliberately permissive so a real figure is not lost: a fence whose info string is `svg` (strict) is always treated as a diagram, while `xml`/`html`/`svg+xml` fences are consumed only when the body actually validates as SVG; a bare `<svg>…</svg>` in prose is also extracted (guarded by a 160-character floor and a code-region check so a `<svg>` mention inside a code block stays code). Documents that only add decorative markup (`<style>`, `<filter>` defs, `<image>`, an animation element, `filter="…"`) go through `SvgSanitizer.repair()`, which deletes that markup and re-validates — a rescued figure renders instead of being dropped, and the repair must still contain a drawable shape. `SvgQuality.polish()` then drops unusable leaves (empty `<text>`, `<text>` with no `x`/`y`, NaN or negative geometry), clamps out-of-range `font-size` values, and expands the `viewBox` to cover content drawn outside it (KSVG clips to the viewport, which is why edge labels used to appear cut); a clean document is returned byte-identical.
 
-Every document passes `SvgSanitizer` (allowlist incl. `symbol`/`use`, `clipPath`, `mask`, `pattern`, `textPath`; 64 KB, 300 elements, depth 16, no DOCTYPE/ENTITY/`on*=`/external href/`data:`/second root) and is then parsed by `KsvgDiagramRenderer` on `Dispatchers.Default` with a 1.2 s timeout and an SHA-256 keyed LRU (24 entries). The card size comes from the document aspect ratio, clamped to 130 dp–52 % of screen height; KSVG honours `preserveAspectRatio`, so a clamped card letterboxes instead of stretching. The full-screen view is vector and zoomable (pinch 1–4×, pan, double-tap to fit). Content appears at **full opacity immediately** — no fade, matching the streaming invariant.
+Every document passes `SvgSanitizer` (allowlist incl. `symbol`/`use`, `clipPath`, `mask`, `pattern`, `textPath`; 64 KB, 300 elements, depth 16, no DOCTYPE/ENTITY/`on*=`/external href/`data:`/second root) and is then parsed by `KsvgDiagramRenderer` on `Dispatchers.Default` with a 1.2 s timeout and an SHA-256 keyed LRU (24 entries). The parsed document owns one `KSVGDrawable`; KSVG's render scene is built once during parsing (a 512 px software `Picture` prewarm, still off the UI thread), so card and fullscreen draws only update the viewport and replay the cached tree. The card size comes from the document aspect ratio, clamped to 130 dp–52 % of screen height; KSVG honours `preserveAspectRatio`, so a clamped card letterboxes instead of stretching (regression test: `diagram_letterboxes_instead_of_stretching`). The full-screen view is vector and zoomable (pinch 1–4×, pan, double-tap to fit). Content appears at **full opacity immediately** — no fade, matching the streaming invariant.
 
 ### 5.9 UI shell and screens
 - `RootShell` stacks: bottom nav pill, drawer scrim, sheets, dropdowns, toasts — all driven by `AppUiState` booleans; uses system-bar insets and a 400 dp max column on tablets.
 - `PlaceholderScreens.kt` contains the real screens (name is historical): `SplashScreen`, `HomeScreen`, `ChatScreen`, `ExerciseScreen`, `HistoryScreen`.
-- Chat and Exercise use **instant** `scrollToItem`-style following (no animated re-targeting during streams) plus a bottom-follow that respects manual upward drag.
+- Chat and Exercise use **instant** scroll following (no animated re-targeting during streams). The list anchors the **bottom** of the last item, follows only when the user is at the real list end (`!canScrollForward`), and a real user drag releases follow; a newly added message force-follows once.
 - `ChatWidgets.kt`: waiting words, bubbles, `AiText` (rich render), `AiError` + Retry, copy/regenerate meta row, attachment chip, fullscreen viewer, composer input bar.
 - `PenguinSheets.kt`: setup/settings sheet (class, key, theme, usage bars, test connection), info sheets, pickers.
 
@@ -316,7 +320,7 @@ ChatScreen (draft + Send)
           → dedupe → rank → ensureConceptMix → citations u1…uK
       AnswerMaker.streamCombined → GeminiClient.streamText (SSE)
       Phase(DRAFTING) → Delta* → Completed(answeredText + citations)
-  → ViewModel: patch every 33 ms with caret → settle(COMPLETE, citations) → Room save
+  → ViewModel: StringBuilder + 16 ms allocation-safe gate → settle(COMPLETE, citations) → Room save
   → UI: AiRichText renders markdown+LaTeX, citation chips tappable
 ```
 
@@ -473,7 +477,7 @@ Config comes from `BuildConfig.SUPABASE_URL` / `SUPABASE_ANON_KEY` (generated fr
 2. **Chapter mapping** (`net/ChapterMapping.kt`): UI stores the chapter *title*; the engine takes 1-based index (`Syllabus` list order). Chapter is a **boost only** — retrieval is never hard-filtered by chapter, so a wrongly-picked chapter still finds the right unit.
 3. **Hybrid ranking**: weights 0.70/0.20/0.05/0.10 (cosine/keyword/type/chapter), deterministic tie-breaks, concept-mix guarantee of ≥2 concepts in the final 6.
 4. **Exercise selection**: no embeddings; type priority concept>example>table>diagram>note; quality signals (definition/formula/derivation/numbers/theorem); round-robin across sections; budget `min(eligible, max(25, floor(sections × 0.90)))`.
-5. **Streaming renderer**: freeze settled prefix, re-parse only the tail, fence/table/`$$`-aware splitting, measured math routing, instant full-opacity appearance (no fade-in), 33 ms ViewModel patch / 45 ms render sampling.
+5. **Streaming renderer**: freeze settled blocks, rebuild only the active suffix, fence/table/`$$`-aware splitting, measured math routing, instant full-opacity appearance (no fade-in), 16 ms allocation-safe ViewModel gate / per-vsync sampling with bounded tail fallback.
 6. **Phase display**: FIFO queue, adjacent duplicates collapsed, 650 ms minimum dwell, cleared on first delta/terminal; TalkBack-announced politely.
 7. **Usage accounting**: pure `UsageCalculator` state machine; PT rollover and clock-backwards safe; increment only at real HTTP call sites.
 8. **Buddy continuity**: topic + anchors + recent turns; topic switch or stale anchor → query-only turn; state committed only on success.
@@ -487,7 +491,7 @@ Config comes from `BuildConfig.SUPABASE_URL` / `SUPABASE_ANON_KEY` (generated fr
 **Commands (from repo root):**
 ```bash
 ./gradlew :app:assembleDebug          # build debug APK
-./gradlew :app:testDebugUnitTest      # 43 JVM test files, ~503 tests
+./gradlew :app:testDebugUnitTest      # 51 JVM test files, 629 tests
 ./gradlew :app:connectedDebugAndroidTest   # instrumented (needs device/emulator)
 ./gradlew :app:installDebug           # install on connected device
 ./gradlew :app:assembleRelease        # release (note: optimization disabled in config)
@@ -498,7 +502,7 @@ python3 scripts/validate-memory.py            # validate memory docs
 - Unit tests run on JVM (no device). Instrumented tests require a device (wireless ADB is used in practice).
 - `app/src/main/keepRules/rules.keep` exists but no custom R8 rules are defined yet.
 
-**Runtime requirements:** Android 7.0+ (minSdk 24), internet, a valid Gemini API key, and (for grounded answers) reachable Supabase + Remote Config. Without them the app still boots and shows typed, friendly errors.
+**Runtime requirements:** Android 8.0+ (minSdk 26), internet, a valid Gemini API key, and (for grounded answers) reachable Supabase + Remote Config. Without them the app still boots and shows typed, friendly errors.
 
 ---
 
@@ -531,23 +535,23 @@ python3 scripts/validate-memory.py            # validate memory docs
 
 ## 14. Performance and Resource Management
 
-- **Streaming cost control:** 33 ms UI patch coalescing (latest-wins, never dropping text), 45 ms render sampling, settled-prefix freeze, stable keys, no layout animation during streaming, instant scroll follow.
-- **Allocation discipline:** indexed list mutation in the patch path (one copy per layer), `StringBuilder` accumulation for exercise deltas.
+- **Streaming cost control:** 16 ms latest-wins state gate (checked before allocation), per-vsync render sampling, append-only settled-block cache, bounded active-tail fallback (6k heavy / 12k plain), stable keys, no layout animation, bottom-anchored follow that releases on a real manual drag.
+- **Allocation discipline:** `StringBuilder` accumulation for chat + exercise, indexed list mutation in the patch path (one copy per layer), terminal text converted once.
 - **Network:** 2 MiB response cap, 30 s read timeout, single shared OkHttp client, no per-token network calls (SSE stream only).
 - **Memory:** attached images downscaled to ≤1280 px and stored as files; math measurement results are cached per settled block.
 - **Battery/background:** no workers, no polling; the only background work is the one-shot Remote Config refresh, image GC, and the optional title call.
 - **Quota awareness:** usage counters visible to the student; title generation is off the main quota.
-- **SVG cost control:** diagrams are extracted inline (one pass over each segment), parsed off the main thread with a 1.2 s timeout, cached by SHA-256 (24 entries), and drawn from KSVG's own render-scene cache; repeated frames reuse the scene instead of re-parsing.
-- **Known bottleneck:** rich markdown+LaTeX re-parsing of the active tail on a very high token-rate stream is the main remaining UI cost.
+- **SVG cost control:** diagrams are extracted inline (one pass over each segment); the entire preparation pipeline (sanitise, quality polish, SHA-256 cache key, KSVG parse and a one-time scene prewarm) runs on `Dispatchers.Default` with a 1.2 s XML-parse timeout, and parsed documents are cached by SHA-256 (24 entries). Only the finished result returns to the UI. Each document owns a `KSVGDrawable` whose scene is built once, so every scroll/fullscreen frame only updates the viewport and replays the cached tree. Debug-device measurement (TB336FU): old per-frame `renderToCanvas` first draw **42.15 ms**; after the drawable/prewarm fix main-thread first draw **1.92 ms**, later **1.65 ms** (parse incl. prewarm **173.87 ms**, off-main).
+- **Known bottleneck:** active-tail scan/split remains linear in active length within the 6k/12k caps; it is not a fully incremental lexer yet (KI-09). Owner QA confirmed smooth scrolling around SVG diagrams on 2026-11-28.
 
 ---
 
 ## 15. Testing Architecture
 
-- **JVM unit tests (49 files, 607 tests at last run, 12 skipped)** in `app/src/test/java/com/penguiniq/ai/`, organised by development phase (`Phase3RemoteConfigTest`, `Phase5RetrievalTest`, `Phase11RRoutingTest`, …) plus focused suites for rendering (`StreamingRenderPolishTest`, `MarkdownStreamingLexerTest`, `MathMeasureTest`), diagrams (`SvgBlocksTest`, `SvgQualityTest`, `SvgParseTest`, `DiagramSubjectFixturesTest`, `PromptDiagramTest`, `DiagramRequestTest`), state (`StateFoundationTest`, `PhaseQueueTest`), and pure logic (`UsageCalculatorTest`, `PromptContractTest`, `MultiQuestion` cases).
+- **JVM unit tests (51 files, 629 tests at last run, 12 skipped)** in `app/src/test/java/com/penguiniq/ai/`, organised by development phase (`Phase3RemoteConfigTest`, `Phase5RetrievalTest`, `Phase11RRoutingTest`, …) plus focused suites for streaming/scroll (`StreamingPatchGateTest`, `StreamingRenderCacheTest`, `RendererPerformanceTest`), rendering (`StreamingRenderPolishTest`, `MarkdownStreamingLexerTest`, `MathMeasureTest`), diagrams (`SvgBlocksTest`, `SvgQualityTest`, `SvgParseTest`, `DiagramSubjectFixturesTest`, `PromptDiagramTest`, `DiagramRequestTest`), state (`StateFoundationTest`, `PhaseQueueTest`), and pure logic (`UsageCalculatorTest`, `PromptContractTest`, `MultiQuestion` cases).
 - **Contract tests:** `PromptContractTest` verifies the shared prompt contract section is present and byte-identical across the three assets; `PromptDiagramTest` runs the prompt's own worked SVG example through the real sanitiser + KSVG parser (so the prompts can never teach a format the app cannot draw); prompt integrity is additionally enforced at runtime by SHA-256 comparison in `validateWirePayload`. The prompt directory is declared as a `Test` task input so an asset-only edit re-runs the suite. `Phase1ContractsTest` pins domain contracts; `PenguinTokenTest` pins design tokens.
 - **Live tests are opt-in/skipped** by default (`Phase4LiveTransportTest`, `Phase5LiveRetrievalTest`, `Phase6LiveToolsTest`) — they need real keys and are excluded from the normal green run.
-- **Instrumented tests (5):** `GoldenPathTest` (smoke), `Migration4To5Test`, `Migration5To6Test` (Room `MigrationTestHelper` with committed schema JSONs), `ExampleInstrumentedTest`, and `DiagramRenderTest` (7 cases: ink is actually drawn, dense gradient/clipPath/`<use>` document, ordering, pending/invalid cards, full-screen tap).
+- **Instrumented tests (5 classes):** `GoldenPathTest` (smoke), `Migration4To5Test`, `Migration5To6Test` (Room `MigrationTestHelper` with committed schema JSONs), `ExampleInstrumentedTest`, and `DiagramRenderTest` (8 cases: ink is actually drawn, dense gradient/clipPath/`<use>` document, aspect-ratio letterboxing, ordering, pending/invalid cards, full-screen tap).
 - **Known coverage gaps:** no Compose screenshot tests, no end-to-end test through the real Gemini/Supabase stack in CI, no automated performance regression test.
 
 ---
@@ -588,7 +592,7 @@ python3 scripts/validate-memory.py            # validate memory docs
 | Model output ceiling | `gemini-3.5-flash-lite` allows 65,536 output tokens; app caps are 12288 (Answer), 8192 (Buddy), 12288 (Exercise) |
 | Diagram retry cost | at most one extra generation per answer, only when the student explicitly asked for a visual and none appeared; failure is silent |
 | Dev-only code | `practice/PracticeBasics.kt`, `ui/components/ComponentGallery.kt`, `ui/theme/TokenGallery.kt` are preview-only sandboxes |
-| Automation | No CI workflows, no ktlint/detekt; only the local memory validator + optional git hook |
+| Automation | No CI workflows, no ktlint/detekt; the local memory validator checks docs freshness/toolchain, and the optional pre-commit hook blocks stable-fact changes without `project-context.md` |
 
 ---
 

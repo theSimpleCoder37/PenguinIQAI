@@ -1,5 +1,8 @@
 package com.penguiniq.ai
 
+import com.mikepenz.markdown.model.ReferenceLinkHandlerImpl
+import com.mikepenz.markdown.model.State
+import com.penguiniq.ai.ui.markdown.MarkdownParseCache
 import com.penguiniq.ai.ui.markdown.MathMeasureCache
 import com.penguiniq.ai.ui.markdown.MathMeasureState
 import com.penguiniq.ai.ui.markdown.computeTableColumnWidthsPx
@@ -8,8 +11,12 @@ import com.penguiniq.ai.ui.markdown.mathMeasureKey
 import com.penguiniq.ai.ui.markdown.normalizeMathDelimiters
 import com.penguiniq.ai.ui.markdown.splitForStreaming
 import com.penguiniq.ai.ui.markdown.widthBucket
+import org.intellij.markdown.flavours.gfm.GFMFlavourDescriptor
+import org.intellij.markdown.parser.MarkdownParser
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -230,6 +237,34 @@ class RendererPerformanceTest {
             assertEquals(MathMeasureState.Success(100f, 20f), cache.get(key))
         }
         assertEquals(1, cache.size)
+    }
+
+    // ---- settled markdown cache ----
+
+    private fun success(markdown: String): State.Success {
+        val root = MarkdownParser(GFMFlavourDescriptor()).buildMarkdownTreeFromString(markdown)
+        return State.Success(root, markdown, true, ReferenceLinkHandlerImpl())
+    }
+
+    @Test
+    fun parsed_markdown_is_reused_for_the_same_content() {
+        MarkdownParseCache.clearForTests()
+        MarkdownParseCache.put("hello", success("hello"))
+        val first = MarkdownParseCache.get("hello")
+        val second = MarkdownParseCache.get("hello")
+        assertSame("a scroll re-entry must not rebuild the parse state", first, second)
+        val state = first?.state?.value
+        assertTrue(state is State.Success)
+        assertEquals("hello", (state as State.Success).content)
+    }
+
+    @Test
+    fun settled_markdown_cache_is_bounded_and_evicts_the_oldest() {
+        MarkdownParseCache.clearForTests()
+        repeat(30) { i -> MarkdownParseCache.put("doc-$i", success("doc $i")) }
+        assertEquals(24, MarkdownParseCache.sizeForTests())
+        assertNull("oldest document should be evicted", MarkdownParseCache.get("doc-0"))
+        assertTrue(MarkdownParseCache.get("doc-29") != null)
     }
 
     @Test

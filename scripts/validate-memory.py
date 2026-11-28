@@ -11,7 +11,8 @@ Checks (Python standard library only):
   * no unfilled TODO placeholders
   * obvious duplication between memory files
   * documentation freshness vs. the latest git commit (if git is available)
-  * toolchain facts in project-context.md match gradle/libs.versions.toml + app/build.gradle.kts
+  * toolchain facts in project-context.md/AGENTS.md match gradle/libs.versions.toml + app/build.gradle.kts
+  * project-context.md carries a review stamp and is not older than current-state.md
 
 Output: one line per check with PASS / WARNING / FAIL, then a summary.
 Exit code: 0 when no FAIL, 1 when at least one FAIL.
@@ -87,6 +88,9 @@ TODO_PATTERNS = [
 
 LINK_RE = re.compile(r"\[[^\]]*\]\(([^)\s]+)\)")
 DATE_RE = re.compile(r"\b20\d{2}-\d{2}-\d{2}\b")
+PROJECT_CONTEXT_STAMP_RE = re.compile(
+    r"Last verified against source:\**\s*(\d{4}-\d{2}-\d{2})", re.I
+)
 
 
 class Report:
@@ -176,6 +180,15 @@ def check_project_context(text: str, rep: Report) -> None:
     else:
         rep.warn("project-context.md: unknown/unverified marking", "none found; confirm that is intended")
 
+    stamp = PROJECT_CONTEXT_STAMP_RE.search(text)
+    if stamp:
+        rep.ok("project-context.md: review stamp", stamp.group(1))
+    else:
+        rep.fail(
+            "project-context.md: review stamp",
+            "missing 'Last verified against source: YYYY-MM-DD' in the header",
+        )
+
 
 def _toml_version(path: Path, key: str) -> str | None:
     """Reads `key = "x.y.z"` from the [versions] block of a TOML file."""
@@ -194,8 +207,10 @@ def _table_row(text: str, first_cell: str) -> str | None:
     return None
 
 
-def check_toolchain_consistency(root: Path, text: str, rep: Report) -> None:
-    """project-context.md must not drift from the build files.
+def check_toolchain_consistency(
+    root: Path, text: str, rep: Report, agents_text: str = ""
+) -> None:
+    """project-context.md and AGENTS.md must not drift from the build files.
 
     This is the check that would have caught the 2026-11-24 miss: the KSVG
     toolchain migration changed Kotlin/AGP/KSP/minSdk, the validator passed, and
@@ -244,6 +259,14 @@ def check_toolchain_consistency(root: Path, text: str, rep: Report) -> None:
         problems.append(f"minSdk {min_sdk} not stated anywhere")
     if kotlin and re.search(rf"Kotlin\s*\|\s*{re.escape(kotlin)}", text) is None:
         problems.append(f"Kotlin version row not {kotlin}")
+
+    # AGENTS.md repeats the compatibility baseline in §7. It drifted once
+    # (Kotlin 2.2.10 / Compose BOM 2025.06.01) while this validator passed; keep
+    # that exact sentence in sync with the same build files.
+    if agents_text and kotlin and agp and bom:
+        expected = f"Kotlin {kotlin} / AGP {agp} / Compose BOM {bom}"
+        if expected not in agents_text:
+            problems.append(f"AGENTS.md should name '{expected}'")
 
     if problems:
         rep.fail("toolchain consistency (docs vs. build)", "; ".join(problems))
@@ -467,6 +490,42 @@ def check_freshness(root: Path, texts: dict[str, str], rep: Report) -> None:
         )
 
 
+def check_project_context_freshness(texts: dict[str, str], rep: Report) -> None:
+    """Catch a stale project-context after any later current-state update.
+
+    The date is a review stamp, not proof: an agent must re-read the changed
+    stable facts before bumping it. This check exists because a source-only
+    change can update current-state while project-context silently stays old
+    (the exact miss this repo hit on 2026-11-24).
+    """
+    context = texts.get("docs/project-context.md", "")
+    current = texts.get(".agent-memory/current-state.md", "")
+    stamp = PROJECT_CONTEXT_STAMP_RE.search(context)
+    current_date = DATE_RE.search(current)
+    if not stamp:
+        # check_project_context already reports the missing review stamp.
+        return
+    if not current_date:
+        rep.fail(
+            "project-context freshness vs. current-state",
+            "current-state.md has no YYYY-MM-DD date; add a 'Last updated' date",
+        )
+        return
+    context_date = stamp.group(1)
+    state_date = current_date.group(0)
+    if state_date > context_date:
+        rep.fail(
+            "project-context freshness vs. current-state",
+            f"project-context says {context_date}, current-state says {state_date}; "
+            "review the stable facts, update the doc, and bump its review stamp",
+        )
+    else:
+        rep.ok(
+            "project-context freshness vs. current-state",
+            f"{context_date} ≥ {state_date}",
+        )
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Validate PenguinIQ AI's project memory system.")
     parser.add_argument("--quiet", action="store_true", help="only print warnings and failures")
@@ -489,11 +548,15 @@ def main() -> int:
     if "docs/project-context.md" in texts:
         check_project_context(texts["docs/project-context.md"], rep)
     if "docs/project-context.md" in texts:
-        check_toolchain_consistency(root, texts["docs/project-context.md"], rep)
+        check_toolchain_consistency(
+            root, texts["docs/project-context.md"], rep, texts.get("AGENTS.md", "")
+        )
     if "AGENTS.md" in texts:
         check_agents(texts["AGENTS.md"], rep)
     if ".agent-memory/current-state.md" in texts:
         check_current_state(texts[".agent-memory/current-state.md"], rep)
+    if "docs/project-context.md" in texts and ".agent-memory/current-state.md" in texts:
+        check_project_context_freshness(texts, rep)
     if ".agent-memory/decisions.md" in texts:
         check_decisions(texts[".agent-memory/decisions.md"], rep)
     if ".agent-memory/known-issues.md" in texts:

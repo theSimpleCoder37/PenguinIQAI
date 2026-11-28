@@ -286,7 +286,10 @@ private fun countDoubleDollars(line: String): Int {
 }
 
 private fun isOpenTableTail(tail: List<String>): Boolean {
-    val nonBlank = tail.dropWhile { it.isBlank() }
+    // Text ending in a single newline produces one trailing empty split line;
+    // that is not a blank line closing the table. Two empty lines are.
+    val semanticTail = if (tail.isNotEmpty() && tail.last().isBlank()) tail.dropLast(1) else tail
+    val nonBlank = semanticTail.dropWhile { it.isBlank() }
     if (nonBlank.isEmpty()) return false
     // Trailing run of pipe-lines with no blank line after -> table may continue.
     var i = nonBlank.size - 1
@@ -296,6 +299,61 @@ private fun isOpenTableTail(tail: List<String>): Boolean {
         i--
     }
     return run > 0
+}
+
+/** Above this size, an active block with an open fence/math/table is painted plainly. */
+internal const val MAX_ACTIVE_HEAVY_TAIL_CHARS: Int = 6_000
+
+/** Absolute ceiling for any live tail; keeps one runaway paragraph bounded too. */
+internal const val MAX_ACTIVE_PLAIN_TAIL_CHARS: Int = 12_000
+
+/** How the live tail may be rendered without violating the frame budget. */
+internal enum class ActiveTailRenderMode {
+    /** Normal markdown/LaTeX render. */
+    RICH,
+
+    /** Literal body text: no markdown parser, no math measure. */
+    PLAIN,
+
+    /** Literal monospace text for an open code fence/table. */
+    PLAIN_MONOSPACE,
+}
+
+/**
+ * P0 tail guard. A model can leave a code fence, `$$` span, or table open for a
+ * long time; reparsing that whole tail on every frame is the remaining
+ * quadratic path. Below the cap the normal rich renderer runs. Above it, the
+ * tail is shown literally (content is never dropped) and is upgraded to rich
+ * rendering once the block closes and a safe blank-line boundary appears.
+ *
+ * Pure + JVM-testable. The scan is limited to the active tail, not the settled
+ * prefix.
+ */
+internal fun activeTailRenderMode(active: String): ActiveTailRenderMode {
+    if (active.isEmpty()) return ActiveTailRenderMode.RICH
+    val text = active.replace("\r\n", "\n").replace('\r', '\n')
+    val lines = text.split('\n')
+    val lexer = StreamLexer()
+    var openFence = false
+    var oddDollars = false
+    var openDisplay = false
+    for (line in lines) {
+        val scan = lexer.scan(line)
+        openFence = scan.insideFence
+        // A single `$` and a `$$` delimiter are different states: two
+        // consecutive `$` are one opening token, not a closed pair.
+        oddDollars = oddDollars xor ((scan.topLevelDollars and 1) == 1)
+        openDisplay = openDisplay xor ((countDoubleDollars(line) and 1) == 1)
+    }
+    val openTable = isOpenTableTail(lines)
+    val heavyOpen = openFence || oddDollars || openDisplay || openTable
+    val limit = if (heavyOpen) MAX_ACTIVE_HEAVY_TAIL_CHARS else MAX_ACTIVE_PLAIN_TAIL_CHARS
+    if (active.length <= limit) return ActiveTailRenderMode.RICH
+    return if (openFence || openTable) {
+        ActiveTailRenderMode.PLAIN_MONOSPACE
+    } else {
+        ActiveTailRenderMode.PLAIN
+    }
 }
 
 /**
@@ -455,17 +513,19 @@ private fun countToken(text: String, token: String): Int {
  * Final-render blocks for a settled (non-streaming) message. Pure +
  * JVM-testable.
  *
- * Reuses the streaming segmenter instead of a naive blank-line split. A raw
- * `Regex("\n\\s*\n")` split ignored the segmenter's fence protection, so a
- * fenced code block that contains a blank line was cut into two half-fences
- * and rendered as literal text with stray ``` markers.
+ * A settled message is ONE markdown document. Splitting it at blank lines (the
+ * old streaming segmenter) created a separate `Markdown` parse/measure tree per
+ * paragraph, and every one of them was thrown away and re-created whenever
+ * LazyColumn scrolled the message back into view. Long answers paid that cost
+ * dozens of times per screen, with a Loading-to-content height change for each
+ * segment. Streaming still splits because only the frozen prefix/tail boundary
+ * needs that; a finished answer does not.
+ *
+ * The caret is rendering-only and must never reach a parsed document.
  */
 fun settledRenderBlocks(text: String): List<String> {
-    val (settled, tail) = splitForStreaming(stripCaretForCopy(text))
-    val blocks = ArrayList<String>(settled.size + 1)
-    blocks.addAll(settled)
-    if (tail.isNotEmpty()) blocks.add(tail)
-    return blocks.filter { it.isNotBlank() }
+    val settled = stripCaretForCopy(text).trim()
+    return if (settled.isEmpty()) emptyList() else listOf(settled)
 }
 
 /**

@@ -1,5 +1,7 @@
 package com.penguiniq.ai
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,6 +18,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.penguiniq.ai.ui.markdown.AiRichText
+import com.penguiniq.ai.ui.markdown.KsvgDiagramRenderer
+import kotlinx.coroutines.runBlocking
 import com.penguiniq.ai.ui.theme.PenguinIQTheme
 import com.penguiniq.ai.ui.theme.ThemePref
 import org.junit.Assert.assertTrue
@@ -141,6 +145,27 @@ class DiagramRenderTest {
     }
 
     @Test
+    fun diagram_letterboxes_instead_of_stretching() = runBlocking {
+        // A 2:1 document drawn into a square viewport must keep that ratio and
+        // letterbox (default xMidYMid meet). This guards the drawable path:
+        // a wrong viewport would stretch or clip the figure even though the
+        // ink-count tests above still pass.
+        val wide = """
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 50">
+              <rect x="0" y="0" width="100" height="50" fill="#000000"/>
+            </svg>
+        """.trimIndent()
+        val parsed = KsvgDiagramRenderer.parse(wide)!!
+        val bitmap = Bitmap.createBitmap(200, 200, Bitmap.Config.ARGB_8888)
+        KsvgDiagramRenderer.draw(parsed, Canvas(bitmap))
+
+        // The rendered band is 200 x 100, centred vertically: y = 50..150.
+        assertTrue("top letterbox must stay transparent", bitmap.getPixel(100, 10) == 0)
+        assertTrue("diagram centre must be drawn", bitmap.getPixel(100, 100) != 0)
+        assertTrue("bottom letterbox must stay transparent", bitmap.getPixel(100, 190) == 0)
+    }
+
+    @Test
     fun diagram_at_start_and_multiple_diagrams_keep_order() {
         show("${fenced(svg)}\n\nBetween the two.\n\n${fenced(svg)}")
         compose.waitForIdle()
@@ -150,8 +175,11 @@ class DiagramRenderTest {
 
     @Test
     fun open_fence_while_streaming_shows_pending_card_not_xml() {
+        // AiRichText intentionally requests one frame at a time while streaming.
+        // Auto-advancing the test clock therefore never reaches idle; drive it
+        // manually and assert the synchronously-composed pending card.
+        compose.mainClock.autoAdvance = false
         show("Look at this:\n\n```svg\n<svg xmlns=\"http://www.w3.org/2000/svg\"><rect", streaming = true)
-        compose.waitForIdle()
         compose.onNodeWithText("Drawing diagram…").assertExists()
         compose.onNodeWithText("<svg", substring = true).assertDoesNotExist()
     }

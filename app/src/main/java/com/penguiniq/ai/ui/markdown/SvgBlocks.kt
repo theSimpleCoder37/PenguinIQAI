@@ -24,8 +24,19 @@ sealed interface RenderBlock {
      * Normal markdown+LaTeX text. [streaming] keeps the existing per-segment
      * streaming behaviour for math (an incomplete `$$` still renders as a
      * streaming block) even when a message is split into several blocks.
+     *
+     * [plain] is the bounded fallback for an oversized live tail: render the
+     * source literally instead of re-parsing a huge incomplete block on every
+     * frame. [monospace] is used for an open code fence/table; prose stays in
+     * the body font. Plain text is never persisted and is replaced by the rich
+     * render as soon as the block closes.
      */
-    data class Text(val markdown: String, val streaming: Boolean = false) : RenderBlock
+    data class Text(
+        val markdown: String,
+        val streaming: Boolean = false,
+        val plain: Boolean = false,
+        val monospace: Boolean = false,
+    ) : RenderBlock
 
     /** A complete, sanitised SVG document. */
     data class Diagram(val svg: String, val ordinal: Int) : RenderBlock
@@ -217,7 +228,9 @@ fun extractSvgBlocks(
                 blocks += RenderBlock.DiagramOpen(
                     ordinal = ordinal,
                     receivedChars = received,
-                    aspectHint = svgViewBoxAspect(text.substring(line.end + 1)),
+                    aspectHint = svgViewBoxAspect(
+                        text.substring((line.end + 1).coerceAtMost(text.length)),
+                    ),
                 )
             } else {
                 blocks += RenderBlock.DiagramInvalid(ordinal, SvgRejectReason.INCOMPLETE)

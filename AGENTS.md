@@ -124,7 +124,7 @@ validator plus the optional git hook described in §15.
 ## 7. Dependencies
 
 Before adding/upgrading/removing a dependency: check whether existing code already covers it,
-verify version compatibility with Kotlin 2.2.10 / AGP 9.4 / Compose BOM 2025.06.01, consider
+verify version compatibility with Kotlin 2.4.20 / AGP 9.4.1 / Compose BOM 2026.06.01, consider
 maintenance and security, and justify the change. Never mass-upgrade. Never change versions
 for no reason.
 
@@ -210,9 +210,17 @@ milestone, interruption):
    - test commands, test counts, or testing strategy
    A stale knowledge base is worse than none: `.agent-memory/` records *status*, this file records
    *how the project works*. "I updated the memory files" is **not** the same as updating this one.
+   **Review stamp:** keep the header line `Last verified against source: YYYY-MM-DD` accurate.
+   Bump it only after checking the changed stable facts; never bump it blindly. The validator fails
+   if it is missing or older than `current-state.md`, and the pre-commit hook blocks deterministic
+   stable-fact paths (build config, SDK, Room schemas, prompts, `net/`, `data/`) when this file is
+   not staged.
 7. Run `python3 scripts/validate-memory.py` and keep it PASS/WARNING-only. The
-   `toolchain consistency (docs vs. build)` check fails when §7 of `docs/project-context.md`
-   drifts from `gradle/libs.versions.toml` / `app/build.gradle.kts`; fix the doc, never the check.
+   `toolchain consistency (docs vs. build)` check fails when §7 of `docs/project-context.md` or the
+   compatibility baseline in this file drifts from `gradle/libs.versions.toml` /
+   `app/build.gradle.kts`; fix the doc, never the check.
+   The `project-context freshness vs. current-state` check fails when the review stamp is older
+   than `current-state.md`; review the doc and update it, do not fake the date.
 
 **Classification vocabulary (use exactly):** `VERIFIED` · `IN PROGRESS` · `PLANNED` ·
 `UNVERIFIED` · `BLOCKED`. Never turn an assumption into a fact.
@@ -240,8 +248,9 @@ Skip sections that do not apply.
 
 - `scripts/validate-memory.py` — structural validator (PASS / WARNING / FAIL per check).
 - `.githooks/pre-commit` — optional local hook (installed via `scripts/install-git-hooks.sh`):
-  runs the validator, warns when source changed without a memory update, and blocks only on
-  structural FAIL (bypass with `git commit --no-verify`).
+  runs the validator, blocks on structural FAIL or when stable-fact paths are staged without
+  `docs/project-context.md`, and warns when other app source changed without a memory update
+  (bypass once with `git commit --no-verify`).
 - There is **no CI** in this repository. Nothing here can force compliance at the end of a
   session; the instructions plus these checks are the strongest reliable guarantee available.
   Do not claim otherwise.

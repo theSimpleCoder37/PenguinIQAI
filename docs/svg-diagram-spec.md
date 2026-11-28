@@ -68,6 +68,14 @@ SVG.getFromString(
 
 The sanitiser runs **twice**: at extraction and again inside `KsvgDiagramRenderer.parse`.
 
+Drawing uses one `KSVGDrawable` per parsed document, not `SVG.renderToCanvas()`: the latter
+rebuilds KSVG's complete render scene on every call. The drawable's scene is prewarmed once on
+`Dispatchers.Default` (a 512 px software `Picture` whose recording is discarded), so a card or
+fullscreen frame only updates the viewport and replays the cached tree. Debug-device measurement
+on TB336FU: first draw **42.15 ms** before, **1.92 ms** on the main thread after prewarm; later
+draws **1.65 ms**. Prewarming is best-effort: if it fails, the first normal draw still builds the
+scene, so visual output and fallbacks are unchanged.
+
 ---
 
 ## 3. Sanitiser (reject) rules
@@ -229,7 +237,9 @@ Check in this order:
 ```
 
 `DiagramRenderTest` asserts real ink is drawn for a simple figure and for a dense figure using
-gradients, `clipPath`, `use` and `transform` — a placeholder card would fail those pixel checks.
+gradients, `clipPath`, `use` and `transform` — a placeholder card would fail those pixel checks. It
+also draws a 2:1 document into a square bitmap and checks the top/bottom letterbox stays
+transparent, guarding the cached-drawable path against stretching.
 
 ---
 
