@@ -3,8 +3,9 @@
 > **Purpose:** let a fresh agent continue with zero ambiguity. Keep it short; history belongs in
 > `changelog.md`. Update this file at the end of every meaningful session.
 >
-> **Last session:** 2026-11-28 · **Branch:** `svg-test` · **HEAD:** `9bdfa64`
-> **Working tree:** P1d + P0-streaming/scroll + SVG-P0 + SVG-DRAW changes, uncommitted (sources + tests + docs).
+> **Last session:** 2026-11-28 · **Branch:** `test-branch` · **Code HEAD:** `1978f25`
+> **Working tree:** clean; P1d + P0-streaming/scroll + SVG-P0 + SVG-DRAW + docs guard committed and
+> pushed to `origin/test-branch`.
 
 ---
 
@@ -15,7 +16,7 @@ Implemented the approved **P0 streaming/scroll** slice after proving the streami
 for SVG/math/emphasis. Scrolling compounded the cost because live blocks remounted and the list
 followed the top of a growing item.
 
-Changes (all in working tree, not committed):
+Changes (committed in `1978f25`):
 
 - `StreamingPatchGate.kt` (new): 16 ms latest-wins gate; check happens **before** the visible
   string is built, so a rejected delta allocates nothing. `buildStreamingPatch()` appends the
@@ -76,21 +77,21 @@ long-chat scrolling now feels smooth around SVG diagrams.
 
 ## Current focus
 
-**Commit approval.** JVM tests + build + lint are green, device diagram tests are 8/8, and the
-owner confirmed smooth scrolling on the installed SVG-DRAW build. The docs-freshness guard is also
-implemented. Everything is still uncommitted; do not commit until the user explicitly asks.
+**Merged and pushed.** JVM tests + build + lint are green, device diagram tests are 8/8, and the
+owner confirmed smooth scrolling. `svg-test` was fast-forwarded into `test-branch`, pushed as
+`1978f25`, and deleted. Stay on `test-branch`; no commit approval is pending.
 
 ## Incomplete work / open items
 
 1. **Done:** owner confirmed long-chat scrolling feels smooth around SVG diagrams.
-2. Wait for explicit commit approval, then commit P1d + P0-stream + SVG-P0 + SVG-DRAW + the docs
-   guard (no push without explicit permission). Author/committer when asked:
-   `theSimpleCoder37 <thesimplecoder37@gmail.com>`.
+2. **Done:** committed all fixes + docs guard as `1978f25`; fast-forward merged into `test-branch`,
+   pushed to `origin/test-branch`, and deleted the local `svg-test` branch.
 3. If a *new* freeze appears, use low-overhead evidence: reset `dumpsys gfxinfo`, capture
    `framestats`, or add one-shot timing around diagram parse/draw. Do **not** run
    `am profile --sampling 1000` again — it caused an ANR (KI-T2). Known remaining bounded cost:
    active-tail `splitForStreaming`/`activeTailRenderMode` scans within 6k/12k (KI-09).
-4. M5 merge `svg-test` → `test-branch` is still open from earlier work.
+4. **M5 complete** — merge is done; remaining diagram-look decisions are owner decisions in
+   `current-state.md`.
 
 ## Files most relevant now
 
@@ -132,12 +133,13 @@ implemented. Everything is still uncommitted; do not commit until the user expli
 
 ## Exact next action
 
-The owner confirmed smooth scrolling. Wait for an explicit commit request; on approval, review the
-final diff, then commit P1d + P0-stream + SVG-P0 + SVG-DRAW + the docs guard. Do not push unless
-asked. No further performance investigation is needed for this report.
+No code action pending. Stay on `test-branch` at `1978f25` (clean, synced with origin); owner
+confirmed smooth scrolling. Start a new task only on explicit request. No further performance
+investigation is needed for this report.
 
 ## Previous work context (still true)
 
-SVG diagrams render in all three tools; prompts are v2; M0–P1c are committed through `9bdfa64`.
+SVG diagrams render in all three tools; prompts are v2; M0–P1c are committed through `9bdfa64`,
+and all P1d/P0/SVG/docs work is now in `test-branch` at `1978f25`.
 Diagram QA list from M5 (card appears while streaming, sharp/no stretch, full-screen zoom, broken
 diagram card, exercise stimulus diagram, dark-theme paper) is still owner-owned.

@@ -1,7 +1,8 @@
 # Current State — PenguinIQ AI
 
-> **Last updated:** 2026-11-28 · **Branch:** `svg-test` · **HEAD:** `9bdfa64`
-> **Working tree:** P1d + P0-streaming/scroll + SVG-P0 + SVG-DRAW + docs-freshness guard, **uncommitted**.
+> **Last updated:** 2026-11-28 · **Branch:** `test-branch` · **Code HEAD:** `1978f25`
+> **Working tree:** clean; P1d + P0-streaming/scroll + SVG-P0 + SVG-DRAW + docs-freshness guard
+> committed and pushed to `origin/test-branch`.
 > **Last verified:** JVM tests `629 / 0 failures / 0 errors / 12 skipped` (51 test files);
 > `:app:assembleDebug` BUILD SUCCESSFUL (APK 34,184,000 bytes);
 > `:app:lintDebug` 0 errors / 42 warnings / 3 hints;
@@ -21,7 +22,7 @@
 | Overall | SVG diagrams render in all three tools; prompts v2 live; streaming/scroll path rebuilt; diagram scene work removed from scroll frames; owner confirms smooth scrolling |
 | Class support | Class 11 only (Class 12 intentionally gated — `VERIFIED`) |
 | Release readiness | Not ready: release optimization disabled, version gate not enforced, no CI (`VERIFIED`) |
-| Working tree | `svg-test`; four fixes + docs-freshness guard uncommitted; code compiles, JVM/device tests green, owner QA passed |
+| Working tree | `test-branch`; four fixes + docs-freshness guard committed and pushed (`1978f25`); code compiles, JVM/device tests green, owner QA passed |
 
 ---
 
@@ -31,7 +32,7 @@
 |---|---|---|
 | M0 | Toolchain gate: Kotlin 2.4.20, AGP 9.4.1, KSP 2.3.14, minSdk 26, Compose 1.11.4 | **VERIFIED**, committed `fa39df4` |
 | M1–M4 | SVG extraction/sanitiser, KSVG renderer, diagram card + viewer, prompts v2 | **VERIFIED**, committed `87b7b9f`/`17da5ec` |
-| M5 | Hardening + merge to `test-branch` + device QA | **IN PROGRESS** — device QA passed; merge remains |
+| M5 | Hardening + merge to `test-branch` + device QA | **VERIFIED** — device QA passed; fast-forward merge pushed (`1978f25`); `svg-test` deleted |
 | M6 | Diagram-first prompts, repair pass, polished card + zoom viewer | **VERIFIED**, committed `28e11cd` |
 | P0 (SVG) | SVG spec, quality polish, subject fixtures | **VERIFIED**, committed `61b4585` |
 | P1a | Explicit-diagram retry, jitter fixes, prompt de-duplication | **VERIFIED**, committed `222ffc8` |
@@ -62,7 +63,7 @@
   p95 61 ms, p99 800 ms, `Number Slow UI thread: 36`, `Number Slow issue draw commands: 11`.
   GPU p50 4 ms / p90 9 ms / p99 21 ms → main/UI-thread CPU, not GPU.
 
-## P1d changes (uncommitted, still present)
+## P1d changes (committed in `1978f25`)
 
 | File | Change |
 |---|---|
@@ -73,7 +74,7 @@
 | `ui/screens/PlaceholderScreens.kt` | `rememberLazyListState(cacheWindow = LazyLayoutCacheWindow(ahead = 800.dp, behind = 800.dp))`. |
 | tests | Updated settled-block contract; cache reuse/bound tests; now extended by P0-stream suites. |
 
-## P0-stream changes (uncommitted)
+## P0-stream changes (committed in `1978f25`)
 
 | File | Change |
 |---|---|
@@ -86,7 +87,7 @@
 | `ui/screens/ScrollFollow.kt` (new) + `PlaceholderScreens.kt` | Bottom-anchored follow: calculate the last item's **bottom** gap, respect real list end (`!canScrollForward`), distinguish user drag from programmatic follow, keep new-message follow. |
 | tests | `StreamingPatchGateTest`, `StreamingRenderCacheTest` (+19 tests), plus existing performance/polish coverage. |
 
-## SVG-P0 residual freeze (2026-11-28, uncommitted)
+## SVG-P0 residual freeze (2026-11-28, committed `1978f25`)
 
 **Owner report after P0 install:** scroll jitter is much better and streaming is smooth, but an
 occasional **hard freeze** remains during scrolling; owner suspects places containing SVG diagrams.
@@ -111,7 +112,7 @@ profiler was stopped immediately; this was diagnostic overhead, **not** a produc
 and no code/data migration happened. Do not use that profiler for this class of UI freeze again
 (see `known-issues.md` KI-T2).
 
-## SVG-DRAW residual freeze fix (2026-11-28, uncommitted)
+## SVG-DRAW residual freeze fix (2026-11-28, committed `1978f25`)
 
 **Owner report + recording:** after SVG-P0, the remaining jitter/freeze still happens around SVG
 diagram cards; the 17.35 s recording has 0.3–1.47 s frame gaps that coincide with diagram cards
@@ -152,7 +153,7 @@ fallbacks and visual output are unchanged.
 succeeded. **Owner QA passed (2026-11-28):** long-chat scrolling now feels smooth around SVG
 diagrams; no hard freeze observed.
 
-## Docs freshness guard (2026-11-28, uncommitted)
+## Docs freshness guard (2026-11-28, committed `1978f25`)
 
 **Trigger:** the owner noticed `project-context.md` can silently go stale. The validator checked
 its structure/toolchain but not freshness; the header was still 2026-11-24 while current-state was
@@ -174,11 +175,10 @@ updated hook installed and smoke-tested (`exit 0`).
 
 ## In progress
 
-**Commit approval** — P1d + P0-stream + SVG-P0 + SVG-DRAW are complete and owner-confirmed; the
-docs-freshness guard is implemented. All changes remain uncommitted. Do not commit until the user
-explicitly asks.
+**None.** P1d + P0-stream + SVG-P0 + SVG-DRAW + the docs guard are committed and pushed on
+`test-branch`; `svg-test` was merged and deleted. Stay on `test-branch`.
 
-**M5** — merge `svg-test` → `test-branch` still open.
+**M5 complete** — fast-forward merged into `test-branch` and pushed as `1978f25`.
 
 ## Open decisions (owner: user)
 
@@ -193,13 +193,10 @@ explicitly asks.
 
 ## NEXT ACTION
 
-**Owner has confirmed smooth scrolling; wait for explicit commit approval, then commit P1d +
-P0-stream + SVG-P0 + SVG-DRAW + the docs-freshness guard.** No further performance work is needed.
+**No code action pending.** `test-branch` is clean and pushed at `1978f25`; owner confirmed smooth
+scrolling. Stay on `test-branch` and start the next task only on explicit request.
 
-1. On the user's explicit "commit" instruction, stage the four fixes + tests + docs, review the
-   final diff, and commit (no push without permission). Author/committer when asked:
-   `theSimpleCoder37 <thesimplecoder37@gmail.com>`.
-2. If a *new* freeze appears later: use **low-overhead** evidence — reset `dumpsys gfxinfo`,
+1. If a *new* freeze appears later: use **low-overhead** evidence — reset `dumpsys gfxinfo`,
    capture `framestats`, or add one-shot timing around Markdown/LaTeX/table/diagram draw. **Do
    not** run `am profile --sampling 1000` again; it caused an ANR on this debug build (KI-T2).
    Remaining known bounded cost: active-tail scan/split is linear within the 6k/12k caps (KI-09).

@@ -5,8 +5,8 @@
 > to be careful about* by reading only this document. It is the stable-technical source of
 > truth; changing status lives in `.agent-memory/`.
 >
-> **Last verified against source:** 2026-11-28 (branch `svg-test`, working tree after `9bdfa64`;
-> P1d + P0-stream + SVG fixes + docs-freshness guard uncommitted).
+> **Last verified against source:** 2026-11-28 (branch `test-branch`; source commit `1978f25`;
+> P1d + P0-stream + SVG fixes + docs-freshness guard reviewed and pushed).
 > **Verification state:** every claim below was read from the actual files listed in §4.
 > Anything marked UNKNOWN/UNVERIFIED was not confirmed.
 

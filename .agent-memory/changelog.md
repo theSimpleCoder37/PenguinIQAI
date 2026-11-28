@@ -6,6 +6,18 @@
 
 ---
 
+## 2026-11-28 — Performance work merged into `test-branch`
+
+**Result:** the complete P1d + P0-stream + SVG-P0 + SVG-DRAW + docs-freshness guard work was
+committed as `1978f25`, fast-forward merged into `test-branch`, and pushed to
+`origin/test-branch`. The temporary `svg-test` branch was deleted; the working tree is clean.
+
+**Verification:** commit `1978f25` (27 files, 1,880 insertions, 389 deletions); pre-commit memory
+validator passed **39/39** before commit; `git rev-list --left-right --count
+origin/test-branch...test-branch` = `0 0`; final validator **39/39**.
+
+---
+
 ## 2026-11-28 — Docs freshness guard for `project-context.md`
 
 **Problem:** `AGENTS.md` required `docs/project-context.md` updates, but the validator only checked
