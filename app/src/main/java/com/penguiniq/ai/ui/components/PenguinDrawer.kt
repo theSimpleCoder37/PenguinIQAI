@@ -36,6 +36,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.penguiniq.ai.data.Session
 import com.penguiniq.ai.data.Tool
@@ -63,6 +65,7 @@ import com.penguiniq.ai.ui.theme.drawerWidthDp
 @Composable
 fun PenguinDrawer(
     sessionsByTool: Map<Tool, List<Session>>,
+    klass: String? = null,
     onOpenHistory: (Tool) -> Unit,
     onResume: (Tool, String) -> Unit,
     onOpenInfo: (InfoSheetKind) -> Unit,
@@ -98,7 +101,7 @@ fun PenguinDrawer(
                         .navigationBarsPadding()
                         .weight(1f),
                 ) {
-                    DrawerHeader(onClose = onClose)
+                    DrawerHeader(klass = klass, onClose = onClose)
                     DrawerBody(
                         sessionsByTool = sessionsByTool,
                         onOpenHistory = onOpenHistory,
@@ -118,19 +121,29 @@ fun PenguinDrawer(
 }
 
 @Composable
-private fun DrawerHeader(onClose: () -> Unit) {
+private fun DrawerHeader(klass: String?, onClose: () -> Unit) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
             .padding(start = S5, top = S3, end = S2, bottom = S2),
     ) {
-        Text(
-            text = "PenguinIQ AI",
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.weight(1f),
-        )
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = "PenguinIQ AI",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                text = if (klass != null) {
+                    (if (klass.startsWith("Class")) klass else "Class " + klass) + " · HSC Science"
+                } else {
+                    "Not set up yet"
+                },
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         PenguinIconButton(
             icon = PenguinIcons.ChevronLeft,
             contentDescription = "Close drawer",
@@ -191,7 +204,7 @@ private fun DrawerFooter(onOpenInfo: (InfoSheetKind) -> Unit) {
         ).forEach { (label, kind) ->
             TextButton(
                 onClick = { onOpenInfo(kind) },
-                modifier = Modifier.heightIn(min = 36.dp),
+                modifier = Modifier.heightIn(min = 48.dp),
             ) {
                 Text(
                     text = label,
@@ -209,7 +222,8 @@ private fun DrawerHeading(tool: Tool, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 44.dp)
+            .heightIn(min = 48.dp)
+            .semantics { contentDescription = toolLabel(tool.id) + " history" }
             .clickable(onClick = onClick),
     ) {
         Text(

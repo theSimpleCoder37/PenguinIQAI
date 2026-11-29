@@ -1,7 +1,9 @@
 package com.penguiniq.ai.ui.screens
 
+import android.provider.Settings
 import android.view.ViewGroup
 import android.widget.ImageView
+import androidx.compose.foundation.Image
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -16,6 +18,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.PaddingValues
@@ -27,12 +30,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.runtime.Composable
@@ -47,12 +54,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -73,6 +78,7 @@ import com.penguiniq.ai.ui.components.PenguinIcons
 import com.penguiniq.ai.ui.components.PenguinPrimaryButton
 import com.penguiniq.ai.ui.components.PenguinMenuPopup
 import com.penguiniq.ai.ui.components.PenguinMenuItem
+import com.penguiniq.ai.ui.components.PenguinOutlineButton
 import com.penguiniq.ai.ui.components.PenguinTertiaryButton
 import com.penguiniq.ai.ui.components.PenguinTopBar
 import com.penguiniq.ai.ui.components.SegmentedPill
@@ -87,16 +93,31 @@ import com.penguiniq.ai.ui.theme.ThemePref
 import com.penguiniq.ai.ui.theme.S3
 import com.penguiniq.ai.ui.theme.E1
 import com.penguiniq.ai.ui.theme.GateTextMaxWidth
+import com.penguiniq.ai.ui.theme.LocalPenguinColors
 import com.penguiniq.ai.ui.theme.R_XL
+import com.penguiniq.ai.ui.theme.ReaderMaxWidthDp
 import kotlinx.coroutines.delay
 
 @Composable
 fun SplashScreen(full: Boolean, onSplashDone: () -> Unit) {
     val context = LocalContext.current
 
+    // Respect the system "Remove animations" / animator scale setting.
+    val reduceMotion = remember {
+        Settings.Global.getFloat(
+            context.contentResolver,
+            Settings.Global.ANIMATOR_DURATION_SCALE,
+            1f,
+        ) == 0f
+    }
+    // Start visible when animations are disabled, so there is no blank first frame.
+    var shown by remember { mutableStateOf(reduceMotion) }
     val entered by animateFloatAsState(
-        targetValue = 1f,
-        animationSpec = tween(durationMillis = 500, easing = FastOutSlowInEasing),
+        targetValue = if (shown) 1f else 0f,
+        animationSpec = tween(
+            durationMillis = if (reduceMotion) 0 else 450,
+            easing = FastOutSlowInEasing,
+        ),
         label = "splash-entry",
     )
 
@@ -117,23 +138,28 @@ fun SplashScreen(full: Boolean, onSplashDone: () -> Unit) {
         contentAlignment = Alignment.Center,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            AndroidView(
-                factory = { ctx ->
-                    ImageView(ctx).apply {
-                        layoutParams = ViewGroup.LayoutParams(
-                            ViewGroup.LayoutParams.WRAP_CONTENT,
-                            ViewGroup.LayoutParams.WRAP_CONTENT
-                        )
-                        setImageDrawable(drawable)
-                    }
-                },
-                modifier = Modifier
-                    .size(160.dp)
-                    .semantics {
-                        role = Role.Image
-                        contentDescription = "PenguinIQ AI mascot"
+            if (reduceMotion || drawable == null) {
+                Image(
+                    painter = painterResource(R.drawable.penguin_nobg),
+                    contentDescription = null, // decorative: tagline is the message
+                    modifier = Modifier.size(160.dp),
+                )
+            } else {
+                AndroidView(
+                    factory = { ctx ->
+                        ImageView(ctx).apply {
+                            layoutParams = ViewGroup.LayoutParams(
+                                ViewGroup.LayoutParams.WRAP_CONTENT,
+                                ViewGroup.LayoutParams.WRAP_CONTENT
+                            )
+                            setImageDrawable(drawable)
+                        }
                     },
-            )
+                    modifier = Modifier
+                        .size(160.dp)
+                        .clearAndSetSemantics {},
+                )
+            }
             Spacer(Modifier.height(4.dp))
             Text(
                 text = "curious minds, clear answers",
@@ -144,11 +170,12 @@ fun SplashScreen(full: Boolean, onSplashDone: () -> Unit) {
     }
 
     LaunchedEffect(Unit) {
+        shown = true
         if (full) {
-            drawable?.start()
-            delay(2400L)
+            if (!reduceMotion) drawable?.start()
+            delay(1_800L)
         } else {
-            delay(600L)
+            delay(550L)
         }
         onSplashDone()
         drawable?.stop()
@@ -158,92 +185,138 @@ fun SplashScreen(full: Boolean, onSplashDone: () -> Unit) {
 @Composable
 fun HomeScreen(
     isSetup: Boolean,
-    dropdown: com.penguiniq.ai.ui.state.DropdownKind?,
     onOpenDrawer: () -> Unit,
     onOpenSettings: () -> Unit,
-    onToggleDropdown: () -> Unit,
     onPickTool: (Tool) -> Unit,
-    onDismissDropdown: () -> Unit,
 ) {
-    val isInDropdown = dropdown == com.penguiniq.ai.ui.state.DropdownKind.TOOL
-
     Column(
         Modifier
             .fillMaxSize()
-            .navigationBarsPadding(), // Phase 11-Step 1: bottom-safe centered content on short/landscape screens
+            .navigationBarsPadding(),
     ) {
+        // Home is a destination chooser, not a filter screen: no selectable
+        // tool pill in the centre. That duplicate entry point was the main
+        // source of the "what do I tap first?" confusion.
         PenguinTopBar(
             onMenuClick = onOpenDrawer,
-            center = if (isSetup) TopBarCenter.TOOL_PILL else TopBarCenter.NONE,
-            tool = null,
-            title = if (isSetup) "Select" else "",
-            onToolPillClick = if (isSetup) onToggleDropdown else ({}),
+            center = TopBarCenter.NONE,
+            title = "",
             onSettingsClick = onOpenSettings,
-            // Pill-anchored tool menu: the anchor Box wraps the pill itself, so
-            // TopCenter centers on the pill. Offset (named constants):
-            // ToolPillHeight(40) + 4 (gap) = 44 dp below the pill's top edge,
-            // i.e. exactly 4 dp below the pill.
-            centerOverlay = {
-                if (isInDropdown) {
-                    PenguinMenuPopup(
-                        items = Tool.entries.map { t ->
-                            PenguinMenuItem(toolLabel(t.id)) { onPickTool(t) }
-                        },
-                        onDismiss = onDismissDropdown,
-                        alignment = Alignment.TopCenter,
-                        popupOffsetY = 44.dp,
-                    )
-                }
-            },
         )
         Column(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Box(
+            Column(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .padding(24.dp),
-                contentAlignment = Alignment.Center,
+                    .widthIn(max = 640.dp)
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp, vertical = 24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 if (!isSetup) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            text = "Please select your class and add your Gemini API key",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.widthIn(max = GateTextMaxWidth),
-                        )
-                        Spacer(Modifier.height(16.dp))
-                        PenguinPrimaryButton(
-                            text = "Open Settings",
-                            onClick = onOpenSettings,
-                            modifier = Modifier.widthIn(max = 240.dp),
-                        )
-                    }
+                    WelcomeHome(onOpenSettings = onOpenSettings)
                 } else {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            text = "Select a tool from above",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center,
-                        )
-                        Spacer(Modifier.height(24.dp))
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(S3),
-                        ) {
-                            ToolCard(tool = Tool.ANSWER, onClick = { onPickTool(Tool.ANSWER) })
-                            ToolCard(tool = Tool.EXERCISE, onClick = { onPickTool(Tool.EXERCISE) })
-                            ToolCard(tool = Tool.BUDDY, onClick = { onPickTool(Tool.BUDDY) })
-                        }
-                    }
+                    ReadyHome(onPickTool = onPickTool)
                 }
             }
         }
     }
+}
+
+@Composable
+private fun WelcomeHome(onOpenSettings: () -> Unit) {
+    val mascotPlate = LocalPenguinColors.current.mascotPlate
+    Surface(
+        shape = CircleShape,
+        color = mascotPlate,
+        modifier = Modifier.size(120.dp),
+    ) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Image(
+                painter = painterResource(R.drawable.penguin_nobg),
+                contentDescription = null, // decorative: the heading carries the meaning
+                modifier = Modifier.size(88.dp),
+            )
+        }
+    }
+    Spacer(Modifier.height(24.dp))
+    Text(
+        text = "Clear answers. Real practice.",
+        style = MaterialTheme.typography.headlineSmall,
+        color = MaterialTheme.colorScheme.onSurface,
+        textAlign = TextAlign.Center,
+    )
+    Spacer(Modifier.height(8.dp))
+    Text(
+        text = "Class 11 Science help, step by step and grounded in your HSC textbook.",
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = TextAlign.Center,
+        modifier = Modifier.widthIn(max = 360.dp),
+    )
+    Spacer(Modifier.height(24.dp))
+    PenguinPrimaryButton(
+        text = "Set up PenguinIQ",
+        onClick = onOpenSettings,
+        modifier = Modifier.fillMaxWidth(),
+    )
+    Spacer(Modifier.height(12.dp))
+    Text(
+        text = "You'll need a free Gemini API key. It is encrypted on this device.",
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = TextAlign.Center,
+        modifier = Modifier.widthIn(max = GateTextMaxWidth),
+    )
+    Spacer(Modifier.height(8.dp))
+    Text(
+        text = "Class 12 is coming soon.",
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = TextAlign.Center,
+    )
+}
+
+@Composable
+private fun ReadyHome(onPickTool: (Tool) -> Unit) {
+    Text(
+        text = "What are you studying?",
+        style = MaterialTheme.typography.headlineSmall,
+        color = MaterialTheme.colorScheme.onSurface,
+        textAlign = TextAlign.Center,
+    )
+    Spacer(Modifier.height(8.dp))
+    Surface(
+        shape = RoundedCornerShape(100),
+        color = MaterialTheme.colorScheme.primaryContainer,
+    ) {
+        Text(
+            text = "Class 11 · HSC Science",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onPrimaryContainer,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+        )
+    }
+    Spacer(Modifier.height(24.dp))
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(S3),
+    ) {
+        ToolCard(tool = Tool.ANSWER, onClick = { onPickTool(Tool.ANSWER) })
+        ToolCard(tool = Tool.EXERCISE, onClick = { onPickTool(Tool.EXERCISE) })
+        ToolCard(tool = Tool.BUDDY, onClick = { onPickTool(Tool.BUDDY) })
+    }
+    Spacer(Modifier.height(16.dp))
+    Text(
+        text = "Answers can point back to the textbook section they came from.",
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = TextAlign.Center,
+    )
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -313,6 +386,7 @@ fun ChatScreen(
             .fillMaxSize()
             .navigationBarsPadding()
             .imePadding(),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         PenguinTopBar(
             onMenuClick = onBack,
@@ -480,6 +554,7 @@ fun ChatScreen(
                 },
                 modifier = Modifier
                     .weight(1f)
+                    .widthIn(max = ReaderMaxWidthDp)
                     .fillMaxWidth(),
             )
         } else {
@@ -487,7 +562,10 @@ fun ChatScreen(
                 state = listState,
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .weight(1f)
+                    .widthIn(max = ReaderMaxWidthDp)
+                    .fillMaxWidth(),
             ) {
                 // Phase 11R: stable keys — (sessionId + idx + role) survives
                 // text growth (no slot loss mid-stream) and never leaks one
@@ -544,8 +622,8 @@ fun ChatScreen(
                                     // Batch 4 (#12): only the trailing reply of
                                     // the active session can be regenerated
                                     // (positional check: last index and active).
-                                    // Batch 4B (#17): citation chips above the
-                                    // icon row when the reply carried retrieval.
+                                    // Batch 4B (#17): secondary source index in the
+                                    // footer when the reply carried retrieval.
                                     val isTrailing = i == messages.lastIndex
                                     AiMessageMetaRow(
                                         rawText = m.text,
@@ -583,6 +661,19 @@ fun ChatScreen(
             },
             streaming = streaming,
             onStop = onStop,
+            placeholder = when {
+                subject == null -> "Choose a subject to start…"
+                isBuddy -> "Ask Buddy anything…"
+                else -> "Ask a question…"
+            },
+            sendBlockedReason = if (subject == null && !streaming) {
+                "Choose a subject above to send your question."
+            } else {
+                null
+            },
+            modifier = Modifier
+                .widthIn(max = ReaderMaxWidthDp)
+                .fillMaxWidth(),
         )
         Spacer(Modifier.height(16.dp))
     }
@@ -654,10 +745,16 @@ fun ExerciseScreen(
     onNewChat: () -> Unit = {},
     onOpenHistory: () -> Unit = {},
 ) {
+    var confirmReplace by remember { mutableStateOf(false) }
+    val hasExercise = exercise.isNotBlank()
+    val requestGenerate = {
+        if (hasExercise && !streaming) confirmReplace = true else onGenerate()
+    }
     Column(
         Modifier
             .fillMaxSize()
-            .navigationBarsPadding()
+            .navigationBarsPadding(),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
         val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
@@ -698,6 +795,16 @@ fun ExerciseScreen(
             chapter = chapter,
             onOpenSubjectPicker = { onOpenPicker(com.penguiniq.ai.ui.state.PickerKind.SUBJECT) },
             onOpenChapterPicker = { onOpenPicker(com.penguiniq.ai.ui.state.PickerKind.CHAPTER) },
+            chapterOptional = false,
+        )
+        Text(
+            text = "Build one practice set at a time from the chapter you choose.",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier
+                .widthIn(max = ReaderMaxWidthDp)
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 0.dp),
         )
         // Exercise body: a plain scrolling Column (not a LazyColumn — the
         // markdown segment tree must keep its state). Streaming follow is
@@ -716,6 +823,7 @@ fun ExerciseScreen(
         Column(
             modifier = Modifier
                 .weight(1f)
+                .widthIn(max = ReaderMaxWidthDp)
                 .fillMaxWidth()
                 .verticalScroll(exerciseScroll)
                 .padding(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 16.dp),
@@ -749,25 +857,51 @@ fun ExerciseScreen(
                 exerciseError != null -> AiError(error = exerciseError, onRetry = onGenerate)
                 subject == null -> EmptyState(
                     caption = "Ready when you are",
-                    text = "Select a subject and chapter, then tap Generate Exercise.",
+                    text = "Choose a subject and chapter, then generate a practice set.",
                 )
                 chapter == null -> EmptyState(
-                    caption = "Ready when you are",
-                    text = "Now pick a chapter above — then tap Generate Exercise.",
+                    caption = "One more step",
+                    text = "Choose a chapter above, then generate your practice set.",
                 )
                 else -> EmptyState(
                     caption = "Ready when you are",
-                    text = "Tap Generate Exercise to build a practice set.",
+                    text = "Generate a practice set for this chapter.",
                 )
             }
         }
 
         PenguinTertiaryButton(
-            text = "Generate Exercise",
-            onClick = onGenerate,
+            text = if (hasExercise) "Replace exercise" else "Generate exercise",
+            onClick = requestGenerate,
             enabled = subject != null && chapter != null && !streaming,
             busy = streaming,
-            modifier = Modifier.padding(start = 16.dp, top = 0.dp, end = 16.dp, bottom = 16.dp),
+            modifier = Modifier
+                .widthIn(max = ReaderMaxWidthDp)
+                .fillMaxWidth()
+                .padding(start = 16.dp, top = 0.dp, end = 16.dp, bottom = 16.dp),
+        )
+    }
+    if (confirmReplace) {
+        AlertDialog(
+            onDismissRequest = { confirmReplace = false },
+            title = { Text("Replace this practice set?") },
+            text = {
+                Text("The current questions will be replaced by a new set. This can't be undone.")
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmReplace = false
+                    onGenerate()
+                }) {
+                    Text("Replace")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmReplace = false }) {
+                    Text("Cancel")
+                }
+            },
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         )
     }
 }
@@ -792,52 +926,73 @@ fun HistoryScreen(
             leftIcon = PenguinIcons.Back,
             leftContentDescription = "Back",
             center = TopBarCenter.TITLE,
-            title = "${toolLabel(tool.id)} (History)",
+            title = toolLabel(tool.id) + " history",
         )
         if (ordered.isEmpty()) {
-            EmptyState(
-                caption = "All quiet...",
-                text = "No sessions yet",
-                modifier = Modifier.fillMaxSize(),
-            )
-        } else {
-            Surface(
-                shape = RoundedCornerShape(R_XL),
-                color = MaterialTheme.colorScheme.surfaceContainer,
-                shadowElevation = E1,
+            Column(
                 modifier = Modifier
-                    .fillMaxWidth()
                     .weight(1f)
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                    .fillMaxWidth()
+                    .padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
             ) {
-                // Phase 10: LazyColumn (was Column + verticalScroll). items() is
-                // keyed by session id — each row's remembered swipe state lives
-                // and dies with its session (the "red remains after delete" fix
-                // carries over: key() wrapper no longer needed, items-key covers it).
-                // Look preserved exactly: card corners, hairline between rows,
-                // none after the last, 64 dp rows.
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
+                EmptyState(
+                    caption = "No sessions yet",
+                    text = "Your saved " + toolLabel(tool.id).lowercase() + " sessions will appear here.",
+                )
+                Spacer(Modifier.height(16.dp))
+                PenguinOutlineButton(
+                    text = "Go back",
+                    onClick = onBack,
+                    modifier = Modifier.widthIn(max = 240.dp),
+                )
+            }
+        } else {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                contentAlignment = Alignment.TopCenter,
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(R_XL),
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    shadowElevation = E1,
+                    modifier = Modifier
+                        .widthIn(max = ReaderMaxWidthDp)
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
                 ) {
-                    // NOTE: count-overload + explicit id key (the List overload
-                    // needs an import this file deliberately avoids; behavior is
-                    // identical — rows stay keyed by session id).
-                    items(ordered.size, key = { i -> ordered[i].id }) { i ->
-                        val session = ordered[i]
-                        Column {
-                            SessionRow(
-                                session = session,
-                                onClick = { onResume(session.id) },
-                                onDelete = {
-                                    onDelete(session)
-                                },
-                                flat = true,
-                            )
-                            if (i < ordered.lastIndex) {
-                                HorizontalDivider(
-                                    color = MaterialTheme.colorScheme.outlineVariant,
-                                    thickness = 0.5.dp,
+                    // Phase 10: LazyColumn (was Column + verticalScroll). items() is
+                    // keyed by session id — each row's remembered swipe state lives
+                    // and dies with its session (the "red remains after delete" fix
+                    // carries over: key() wrapper no longer needed, items-key covers it).
+                    // Look preserved exactly: card corners, hairline between rows,
+                    // none after the last, 64 dp rows.
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
+                        // NOTE: count-overload + explicit id key (the List overload
+                        // needs an import this file deliberately avoids; behavior is
+                        // identical — rows stay keyed by session id).
+                        items(ordered.size, key = { i -> ordered[i].id }) { i ->
+                            val session = ordered[i]
+                            Column {
+                                SessionRow(
+                                    session = session,
+                                    onClick = { onResume(session.id) },
+                                    onDelete = {
+                                        onDelete(session)
+                                    },
+                                    flat = true,
                                 )
+                                if (i < ordered.lastIndex) {
+                                    HorizontalDivider(
+                                        color = MaterialTheme.colorScheme.outlineVariant,
+                                        thickness = 0.5.dp,
+                                    )
+                                }
                             }
                         }
                     }
@@ -860,12 +1015,9 @@ private fun PreviewHome(
     PenguinIQTheme(themePref = themePref) {
         HomeScreen(
             isSetup = isSetup,
-            dropdown = null,
             onOpenDrawer = {},
             onOpenSettings = {},
-            onToggleDropdown = {},
             onPickTool = {},
-            onDismissDropdown = {},
         )
     }
 }

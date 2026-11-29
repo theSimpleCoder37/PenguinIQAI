@@ -9,6 +9,7 @@ import com.penguiniq.ai.data.Tool
 import com.penguiniq.ai.data.fmtDate
 import com.penguiniq.ai.data.titlize
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -42,6 +43,20 @@ class MockDataTest {
         assertEquals(8, w.size)
         assertEquals(7, MockAi.waitWordsFor(Tool.BUDDY, false).size)
         assertEquals(7, MockAi.waitWordsFor(Tool.EXERCISE, false).size)
+    }
+
+    @Test
+    fun infoCopy_matchesShippedScopeAndPrivacy() {
+        val about = MockAi.INFO.getValue("about").body
+        val help = MockAi.INFO.getValue("help").body
+
+        assertFalse(about.contains("11/12"))
+        assertTrue(about.contains("Class 11 Science"))
+        assertFalse(help.contains("stay on this device"))
+        assertTrue(help.contains("local database"))
+        assertFalse(
+            MockAi.waitWordsFor(Tool.ANSWER, hasImage = false).any { it.contains("NCERT") },
+        )
     }
 
     // 3.4 image → Reading the diagram… first

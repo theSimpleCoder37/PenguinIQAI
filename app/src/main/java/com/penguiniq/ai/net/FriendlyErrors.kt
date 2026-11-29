@@ -17,12 +17,12 @@ fun friendlyMessage(f: NetworkFailure): String? = when (f) {
     is NetworkFailure.Unauthorized, is NetworkFailure.Forbidden ->
         "That API key isn't working. Check the key in Settings, or create a new one at aistudio.google.com."
     is NetworkFailure.RateLimited -> {
-        val base = "Your daily limit is over. You can wait until the limit resets, or use a new API key from another account."
+        val base = "The request limit for this key has been reached. Wait for it to reset, or try a different key in Settings."
         val mins = f.retryAfterSecs?.let { ((it + 59) / 60).coerceAtLeast(1) }
         if (mins != null) "$base Try again in about $mins minutes." else base
     }
     is NetworkFailure.QuotaExceeded ->
-        "Your daily limit is over. You can wait until the limit resets, or use a new API key from another account."
+        "The request limit for this key has been reached. Wait for it to reset, or try a different key in Settings."
     is NetworkFailure.Offline, is NetworkFailure.Dns ->
         "No internet connection. Check your network and try again."
     is NetworkFailure.Timeout ->

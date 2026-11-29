@@ -94,15 +94,15 @@ Q5. Application: describe one real-life use of the principle studied in $ch, sui
     val INFO: Map<String, InfoSheet> = mapOf(
         "about" to InfoSheet(
             "About",
-            "PenguinIQ AI is an RAG-based study companion for HSC Class 11/12 Science students. It answers, drills and explains — straight from your own syllabus and textbooks.",
+            "PenguinIQ AI is a study companion for HSC Class 11 Science. It answers questions, builds practice sets and explains ideas with help from your syllabus and textbook.",
         ),
         "tutorial" to InfoSheet(
             "Tutorial",
-            "1) Add your Gemini API key in Settings. 2) Pick a tool from the top. 3) Choose a subject (and chapter). 4) Ask, attach a photo of your question, or generate an exercise. That's it!",
+            "1) Choose Class 11 and add your Gemini API key in Settings. 2) Pick Answer Maker, Exercise Maker or Learner Buddy. 3) Choose a subject (and, for exercises, a chapter). 4) Ask a question, attach a photo in Answer Maker or Learner Buddy, or generate a practice set in Exercise Maker. Your saved sessions appear in History.",
         ),
         "help" to InfoSheet(
             "Help",
-            "Get a free Gemini key at aistudio.google.com. Your key and chats stay on this device. Stuck somewhere? Close and reopen the tool, or re-check the key in Settings.",
+            "Get a free Gemini API key at aistudio.google.com, then paste it in Settings. Your key is encrypted on this device. Chat and exercise history is stored in the app's local database; if Android backup is on, it may be included in your device backup. A photo you attach is sent to Gemini with that request. If a request fails, check your internet and key, then try again.",
         ),
     )
 
@@ -168,7 +168,7 @@ Refer Fig 4.2 in your textbook for the diagram."""
     private val WAITING_WORDS: Map<Tool, List<String>> = mapOf(
         Tool.ANSWER to listOf(
             "Thinking…", "Pondering…", "Reasoning…", "Recalling…",
-            "Turning pages…", "Scanning NCERT…", "Connecting the dots…", "Almost there…",
+            "Turning pages…", "Searching your textbook…", "Connecting the dots…", "Almost there…",
         ),
         Tool.BUDDY to listOf(
             "Thinking…", "Warming up…", "Breaking it down…", "Finding easy words…",

@@ -36,14 +36,22 @@ val E2 = 4.dp
  */
 val TopBarHeight = 64.dp
 val IconButtonSize = 48.dp
+
+/**
+ * Source-index link: 40 dp wide, 48 dp tall. The height keeps the tap target
+ * comfortable; the narrower width lets six source ids share one footer row
+ * on a 360 dp phone and keeps the label from pushing them onto a second line.
+ */
+val SourceIndexLinkMinWidth = 40.dp
+
 val IconSize = 24.dp
 val IconSizeSm = 18.dp
 
 val ToolPillHeight = 40.dp
 
-val DdButtonHeight = 44.dp
+val DdButtonHeight = 48.dp
 val BlockButtonHeight = 52.dp
-val SegmentedMinHeight = 36.dp
+val SegmentedMinHeight = 48.dp
 val HistoryRowMinHeight = 64.dp
 
 val InputBarMinHeight = 56.dp
@@ -51,15 +59,23 @@ val InputBarMinHeight = 56.dp
 val SheetMaxHeightFraction = 0.78f
 
 /**
+ * Reading-column cap. Below 1000 dp the column follows the window (so an 800 dp tablet uses
+ * almost the full width); on wider tablets it stops at 1000 dp to keep prose measurable and
+ * centred. Chat messages, filters and the composer all use this same column.
+ */
+val ReaderMaxWidthDp = 1000.dp
+
+/**
  * Responsive width rules — no per-device hardcoding, everything derives from
  * the real window width (rotation / multi-window / foldables remeasure).
  *
- * - App content is full-bleed: the content width IS the window width, on every
- *   screen and orientation. Screens lay out with fillMaxSize + weight/fraction
- *   rules, so each one naturally fills whatever it is given. (Centered-column
- *   variants were tried and removed: the drawer scrim is drawn inside the
- *   drawer, so any margin outside it stays undimmed — the white side bars in
- *   the tablet screenshots.)
+ * - Chat/exercise content uses a centred reading column capped by
+ *   [ReaderMaxWidthDp] (1000 dp): below the cap it follows the window; wider
+ *   windows stop at 1000 dp and centre the column. Messages, filters and the
+ *   composer share it.
+ * - Shell chrome (drawer, sheets, scrim) stays full-bleed. The drawer scrim is
+ *   drawn inside the drawer, so a margin outside it would stay undimmed — the
+ *   white side bars in the tablet screenshots.
  * - Dialog sheets keep a proportional content rule ([dialogContentWidthDp]):
  *   full-bleed phones below [CompactMaxWidthDp], else 84 % of the window
  *   capped at 900 dp readability max. The sheet *background* is always
@@ -107,8 +123,11 @@ fun drawerWidthDp(screenWidthDp: Int): Int =
     (screenWidthDp * DrawerWidthFraction).roundToInt()
         .coerceIn(DrawerWidthMinDp, DrawerWidthMaxDp)
 
+// A user prompt may not fill the whole reading column on tablets: cap it at the same
+// readable width as the conversation, then apply the normal 82 % bubble rule.
 fun userBubbleMaxWidthDp(screenWidthDp: Int): Float =
-    contentColumnWidthDp(screenWidthDp) * UserBubbleMaxWidthFraction
+    minOf(contentColumnWidthDp(screenWidthDp), ReaderMaxWidthDp.value.toInt()) *
+        UserBubbleMaxWidthFraction
 
 val UserBubbleMaxWidthFraction = 0.82f
 val AttachedImageSize = 180.dp

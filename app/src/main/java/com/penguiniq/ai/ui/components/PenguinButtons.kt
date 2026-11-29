@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -24,6 +25,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -130,7 +133,7 @@ fun PenguinOutlineButton(
 }
 
 /**
- * §5 `.dd-btn` — flex-1 (filters), h 44, padding 0/12, r12, border outline,
+ * §5 `.dd-btn` — flex-1 (filters), h 48, padding 0/12, r12, border outline,
  * bg surface-container, trailing ArrowDropDown 18; disabled opacity .45.
  */
 @Composable
@@ -139,6 +142,7 @@ fun PenguinDropdownButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    contentDescription: String? = null,
 ) {
     Surface(
         onClick = onClick,
@@ -146,7 +150,13 @@ fun PenguinDropdownButton(
         shape = RoundedCornerShape(R_MD),
         color = if (enabled) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.45f),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-        modifier = modifier.height(DdButtonHeight),
+        modifier = modifier
+            .height(DdButtonHeight)
+            .semantics {
+                if (contentDescription != null) {
+                    this.contentDescription = contentDescription
+                }
+            },
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -171,7 +181,7 @@ fun PenguinDropdownButton(
 }
 
 /**
- * §5 `.seg` segmented pill — min-h 36, group border 1 outline r-full, divider 1px;
+ * §5 `.seg` segmented pill — min-h 48, group border 1 outline r-full, divider 1px;
  * selected: secondary / on-secondary; unselected: transparent / muted.
  */
 @Composable
@@ -237,6 +247,7 @@ private fun SessionRowContent(
     onClick: () -> Unit,
     flat: Boolean,
     modifier: Modifier = Modifier,
+    onDelete: (() -> Unit)? = null,
 ) {
     Surface(
         onClick = onClick,
@@ -249,7 +260,7 @@ private fun SessionRowContent(
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            modifier = Modifier.padding(start = 16.dp, top = 12.dp, end = if (onDelete != null) 4.dp else 16.dp, bottom = 12.dp),
         ) {
             Column(Modifier.weight(1f)) {
                 Text(
@@ -259,6 +270,19 @@ private fun SessionRowContent(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                val context = listOfNotNull(session.subject, session.chapter)
+                    .filter { it.isNotBlank() }
+                    .joinToString(" · ")
+                if (context.isNotEmpty()) {
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = context,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
                 Spacer(Modifier.height(2.dp))
                 Text(
                     text = fmtDate(session.ts),
@@ -267,6 +291,16 @@ private fun SessionRowContent(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+            }
+            if (onDelete != null) {
+                IconButton(onClick = onDelete, modifier = Modifier.size(48.dp)) {
+                    Icon(
+                        imageVector = PenguinIcons.Delete,
+                        contentDescription = "Delete " + session.title,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
             }
         }
     }
@@ -343,7 +377,12 @@ fun SessionRow(
             }
         },
     ) {
-        SessionRowContent(session = session, onClick = onClick, flat = flat)
+        SessionRowContent(
+            session = session,
+            onClick = onClick,
+            flat = flat,
+            onDelete = onDelete,
+        )
     }
 }
 

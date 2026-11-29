@@ -6,6 +6,7 @@ import com.penguiniq.ai.data.Message
 import com.penguiniq.ai.data.MessageStatus
 import com.penguiniq.ai.data.Session
 import com.penguiniq.ai.data.Tool
+import com.penguiniq.ai.net.isValidApiKeyFormat
 
 /*
  * AppUiState — frontend.md §8 field table (roadmap task 5.2).
@@ -24,6 +25,12 @@ data class AppUiState(
     // --- overlays (transient booleans, NOT routes — frontend.md §1) ---
     val drawerOpen: Boolean = false,
     val settingsOpen: Boolean = false,
+    /**
+     * True while Settings is acting as the first-run welcome. Kept separate
+     * from [isSetup] so completing the fields does not swap the sheet's copy
+     * under the user's fingers; it closes on dismissal.
+     */
+    val settingsWelcome: Boolean = false,
     val infoSheet: InfoSheetKind? = null,
     val dropdown: DropdownKind? = null,
     val picker: PickerKind? = null,
@@ -33,6 +40,9 @@ data class AppUiState(
     val klass: String? = null,      // setup.klass — null until picked
     val apiKey: String = "",        // setup.apiKey — raw
     val showKey: Boolean = false,   // setup.showKey — transient, forced false on load
+
+    /** Debounced Keystore save feedback for the API-key field. */
+    val keySaveState: ApiKeySaveState = ApiKeySaveState.Idle,
 
     // --- prefs (persisted via DataStore) ---
     val themePref: com.penguiniq.ai.ui.theme.ThemePref = com.penguiniq.ai.ui.theme.ThemePref.SYSTEM,
@@ -100,9 +110,13 @@ data class AppUiState(
      */
     val activePhase: com.penguiniq.ai.net.PhaseContext? = null,
 ) {
-    /** isSetup() — frontend.md §8: `klass != null && apiKey.trim() != ""` (task 5.9). */
+    /**
+     * A class is chosen and the key passes the same format gate used before a
+     * request. Keeping this stricter than "non-blank" means the Home screen
+     * never promises setup with a value that can't be used.
+     */
     val isSetup: Boolean
-        get() = klass != null && apiKey.trim().isNotEmpty()
+        get() = klass != null && isValidApiKeyFormat(apiKey.trim())
 
     /** Active session of the current tool, if any. */
     fun activeSession(tool: Tool): Session? =
@@ -129,6 +143,9 @@ data class PendingDelete(
     val sessionId: String,
     val title: String,
 )
+
+/** Debounced save status for the API-key field (transient; never persisted). */
+enum class ApiKeySaveState { Idle, Saving, Saved, Failed }
 
 /** Phase 7 Test Connection status (transient; never persisted). */
 data class ConnectionTestState(

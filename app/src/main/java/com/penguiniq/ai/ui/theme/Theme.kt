@@ -40,7 +40,7 @@ internal val PenguinDarkColors = darkColorScheme(
     onSurfaceVariant = MistGrey,           // on-surface-muted
     surfaceContainer = FeatherDark,        // input bar, cards, drawer rows
     surfaceContainerHighest = FlipperSlate, // custom user-bubble slot (§2.2 mapping note)
-    outline = Color(0xFF2F3E52),
+    outline = OutlineStrongDark,           // accessible control border (>=3:1)
     outlineVariant = Color(0xFF2F3E52),    // hairline dividers
     scrim = ScrimDark,
     inverseSurface = SnowField,            // toast bg
@@ -70,8 +70,8 @@ internal val PenguinLightColors = lightColorScheme(
     onSurfaceVariant = StoneGrey,
     surfaceContainer = Color.White,        // pure #FFFFFF (§12 checklist)
     surfaceContainerHighest = IceFloe,     // custom user-bubble slot
-    outline = Color(0xFFC0D3DF),
-    outlineVariant = Color(0xFFC0D3DF),
+    outline = OutlineStrongLight,          // accessible control border (>=3:1)
+    outlineVariant = Color(0xFFC0D3DF),    // hairline dividers
     scrim = ScrimLight,
     inverseSurface = PolarNight,
     inverseOnSurface = BellyWhite,

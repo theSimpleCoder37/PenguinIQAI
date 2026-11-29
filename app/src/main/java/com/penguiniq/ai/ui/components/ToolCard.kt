@@ -1,15 +1,18 @@
 package com.penguiniq.ai.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -28,6 +31,7 @@ import com.penguiniq.ai.ui.theme.S3
 import com.penguiniq.ai.ui.theme.E1
 import com.penguiniq.ai.ui.theme.R_LG
 import com.penguiniq.ai.ui.theme.IconSize
+import com.penguiniq.ai.ui.theme.IconSizeSm
 
 /*
  * ToolCard — a tappable tool destination card (Phase 1).
@@ -39,35 +43,38 @@ fun ToolCard(
     modifier: Modifier = Modifier,
 ) {
     val descriptor = when (tool) {
-        Tool.ANSWER -> "Board-exam-ready answers, step by step"
-        Tool.EXERCISE -> "Practice sets with marks & diagrams"
-        Tool.BUDDY -> "Explain it like a friend would"
+        Tool.ANSWER -> "Step-by-step answers for your HSC questions"
+        Tool.EXERCISE -> "A chapter practice set with marks"
+        Tool.BUDDY -> "Talk it through in English or Hinglish"
     }
 
     Surface(
         onClick = onClick,
         shape = androidx.compose.foundation.shape.RoundedCornerShape(R_LG),
         color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         shadowElevation = E1,
-        modifier = modifier.heightIn(min = 72.dp),
+        modifier = modifier.heightIn(min = 80.dp),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(S3),
+                .padding(horizontal = S3, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .padding(S2),
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.primaryContainer,
+                modifier = Modifier.size(40.dp),
             ) {
-                Icon(
-                    imageVector = toolIcon(tool),
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                    modifier = Modifier.size(IconSize),
-                )
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = toolIcon(tool),
+                        contentDescription = null, // title names the destination
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.size(IconSize),
+                    )
+                }
             }
             Spacer(Modifier.width(S3))
             Column(
@@ -75,20 +82,27 @@ fun ToolCard(
             ) {
                 Text(
                     text = toolLabel(tool.id),
-                    style = MaterialTheme.typography.labelLarge,
+                    style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Spacer(Modifier.height(S2))
+                Spacer(Modifier.height(2.dp))
                 Text(
                     text = descriptor,
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+            Spacer(Modifier.width(S2))
+            Icon(
+                imageVector = PenguinIcons.ArrowFwd,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(IconSizeSm),
+            )
         }
     }
 }

@@ -39,10 +39,17 @@ val CaveatFamily = FontFamily(
  *  --t-label-small  (600, 12/16)          → labelSmall   : timestamps, captions, field labels, menu notes
  *  --t-hand         (Caveat 600, 22/28)   → caveatTitle  : AI waiting words, splash tagline ONLY
  *
- * --t-display (800, 24/32) is DEFINED BUT RESERVED — frontend.md §18.5 says no component
- * uses it; we deliberately do NOT map it to headlineSmall so nobody invents usage.
+ * A 24/32 Bold heading slot (the screen-title role) is exposed as
+ * headlineSmall for Home's welcome and ready-state headings.
  */
 val Typography = Typography(
+    headlineSmall = TextStyle(
+        fontFamily = ManropeFamily,
+        fontWeight = FontWeight.Bold,
+        fontSize = 24.sp,
+        lineHeight = 32.sp,
+        letterSpacing = (-0.01).em,
+    ),
     titleLarge = TextStyle(
         fontFamily = ManropeFamily,
         fontWeight = FontWeight.Bold,

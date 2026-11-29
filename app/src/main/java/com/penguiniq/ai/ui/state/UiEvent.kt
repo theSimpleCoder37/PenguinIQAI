@@ -23,7 +23,7 @@ sealed class UiEvent {
                                             // onDismiss toggle phir se set kar deta)
     data class OpenPicker(val kind: PickerKind) : UiEvent()       // resets pickerQuery
     data object ClearSearch : UiEvent()
-    data class SetApiKey(val key: String) : UiEvent()   // persists on change (§3.7)
+    data class SetApiKey(val key: String) : UiEvent()   // debounced Keystore save (§3.7)
     data class SetPickerQuery(val query: String) : UiEvent()
 
     // --- picks (§7 actions 6–7, 9–10, 12–14) ---

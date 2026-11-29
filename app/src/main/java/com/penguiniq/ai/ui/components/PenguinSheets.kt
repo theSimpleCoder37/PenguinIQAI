@@ -44,6 +44,9 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -55,6 +58,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.penguiniq.ai.data.Syllabus
+import com.penguiniq.ai.net.isValidApiKeyFormat
+import com.penguiniq.ai.ui.state.ApiKeySaveState
 import com.penguiniq.ai.ui.theme.PenguinIQTheme
 import com.penguiniq.ai.ui.theme.R_MD
 import com.penguiniq.ai.ui.theme.SheetTopShape
@@ -494,8 +499,8 @@ private fun UsageSection(
 /**
  * §3.7 SettingsSheet — Class dd (anchored dropdown inside the sheet; Class 12th
  * disabled + "coming soon"), API key box (mask/eye, focus border primary),
- * Theme segment, key link. Persists on change via the passed callbacks.
- * When !isSetup, shows "Welcome" framing with auto-focused key field.
+ * Theme segment, key link. Persists (debounced) via the passed callbacks.
+ * When !isSetup, shows "Welcome" framing instead of usage/theme options.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -514,6 +519,8 @@ fun SettingsSheet(
     onDismissClassMenu: () -> Unit, // P1: dismiss = explicit close (toggle re-open bug)
     classMenuOpen: Boolean,
     modifier: Modifier = Modifier,
+    welcome: Boolean = false,
+    keySaveState: ApiKeySaveState = ApiKeySaveState.Idle,
     connectionTest: com.penguiniq.ai.ui.state.ConnectionTestState? = null,
     onTestConnection: () -> Unit = {},
     // Batch 5A: per-model daily usage. All three default so every existing
@@ -524,21 +531,29 @@ fun SettingsSheet(
     embeddingLimit: Int = 1000,
 ) {
     var focused by remember { mutableStateOf(false) }
-    val focusRequester = remember { FocusRequester() }
-    // Auto-focus key field when in guided welcome state (!isSetup && apiKey empty)
-    LaunchedEffect(isSetup, apiKey.isEmpty()) {
-        if (!isSetup && apiKey.isEmpty()) {
-            focusRequester.requestFocus()
-        }
-    }
 
     val uriHandler = LocalUriHandler.current
 
-    SheetScaffold(title = if (isSetup) "Settings" else "Welcome to PenguinIQ AI", onDismiss = onDismiss, modifier = modifier) {
-        // Guided header when !isSetup
-        if (!isSetup) {
+    SheetScaffold(
+        title = if (welcome) "Welcome to PenguinIQ AI" else "Settings",
+        onDismiss = onDismiss,
+        modifier = modifier,
+    ) {
+        // First-run welcome: explain the promise before asking for credentials.
+        if (welcome) {
             Text(
-                text = "Add your free Gemini API key and pick your class — done in a minute.",
+                text = "Clear, exam-ready help for Class 11 Science — grounded in your HSC textbook.",
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                text = "Ask a question, build a practice set, or talk an idea through with Learner Buddy.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else if (!isSetup) {
+            Text(
+                text = "Add a valid key and choose your class to start studying.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -548,8 +563,9 @@ fun SettingsSheet(
             FieldLabel("Class")
             Box {
                 PenguinDropdownButton(
-                    label = klass ?: "Class 11 / 12th",
+                    label = klass ?: "Choose class",
                     onClick = onOpenClassMenu,
+                    contentDescription = "Class: " + (klass ?: "not selected"),
                     modifier = Modifier.fillMaxWidth(),
                 )
                 if (classMenuOpen) {
@@ -560,8 +576,16 @@ fun SettingsSheet(
                     Column {
                         PenguinMenuPopup(
                             items = listOf(
-                                PenguinMenuItem("Class 11", note = null, enabled = true) { onPickClass("Class 11") },
-                                PenguinMenuItem("Class 12th", note = "coming soon", enabled = false) {},
+                                PenguinMenuItem(
+                                    "Class 11",
+                                    note = "HSC Science",
+                                    enabled = true,
+                                ) { onPickClass("Class 11") },
+                                PenguinMenuItem(
+                                    "Class 12",
+                                    note = "Coming soon",
+                                    enabled = false,
+                                ) {},
                             ),
                             onDismiss = onDismissClassMenu, // P1: close, toggle nahi
                         )
@@ -613,7 +637,6 @@ fun SettingsSheet(
                         .weight(1f)
                         .padding(start = 16.dp)
                         .testTag("api_key_field") // Phase 11-Step 0: placeholder is a plain Text — tests target this tag (same pattern as chat_input)
-                        .focusRequester(focusRequester)
                         .onFocusChanged { focused = it.isFocused },
                     )
                     PenguinIconButton(
@@ -623,12 +646,39 @@ fun SettingsSheet(
                     )
                 }
             }
+            Text(
+                text = "Encrypted on this device. It is sent only to Google's Gemini API to generate your answers.",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (apiKey.isNotBlank() || keySaveState == ApiKeySaveState.Failed) {
+                val statusText = when (keySaveState) {
+                    ApiKeySaveState.Saving -> "Saving…"
+                    ApiKeySaveState.Saved -> "Saved on this device"
+                    ApiKeySaveState.Failed -> "Couldn't update the saved key. Try again."
+                    ApiKeySaveState.Idle -> ""
+                }
+                if (statusText.isNotEmpty()) {
+                    Text(
+                        text = statusText,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (keySaveState == ApiKeySaveState.Failed) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        modifier = Modifier
+                            .testTag("api_key_save_status")
+                            .semantics { liveRegion = LiveRegionMode.Polite },
+                    )
+                }
+            }
             // Phase 7: Test Connection — secondary button exactly below the key
             // field (existing outline style + tokens; no new design). Disabled
             // while the field is blank or a test is already running.
             val testing = connectionTest?.running == true
             PenguinOutlineButton(
-                text = if (testing) "Testing…" else "Test Connection",
+                text = if (testing) "Testing…" else "Test connection",
                 onClick = onTestConnection,
                 enabled = apiKey.isNotBlank() && !testing,
                 modifier = Modifier
@@ -652,7 +702,7 @@ fun SettingsSheet(
         // Batch 5A: daily usage section — only rendered once setup completes
         // (no key = no usage = nothing to show). Sits between the API-key
         // section and Theme, grouped with the key that owns the quota.
-        if (isSetup) {
+        if (isSetup && !welcome) {
             UsageSection(
                 usage = dailyUsage,
                 generationLimit = generationLimit,
@@ -660,39 +710,67 @@ fun SettingsSheet(
             )
         }
 
-        // Theme segment
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            FieldLabel("Theme")
-            SegmentedPill(
-                options = listOf("Light", "Dark", "System"),
-                selectedIndex = when (themePref) {
-                    ThemePref.LIGHT -> 0
-                    ThemePref.DARK -> 1
-                    ThemePref.SYSTEM -> 2
-                },
-                onSelect = { i ->
-                    onThemeChange(
-                        when (i) {
-                            0 -> ThemePref.LIGHT
-                            1 -> ThemePref.DARK
-                            else -> ThemePref.SYSTEM
-                        },
-                    )
-                },
-            )
+        if (!welcome) {
+            // Theme segment
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                FieldLabel("Theme")
+                SegmentedPill(
+                    options = listOf("Light", "Dark", "System"),
+                    selectedIndex = when (themePref) {
+                        ThemePref.LIGHT -> 0
+                        ThemePref.DARK -> 1
+                        ThemePref.SYSTEM -> 2
+                    },
+                    onSelect = { i ->
+                        onThemeChange(
+                            when (i) {
+                                0 -> ThemePref.LIGHT
+                                1 -> ThemePref.DARK
+                                else -> ThemePref.SYSTEM
+                            },
+                        )
+                    },
+                )
+            }
         }
 
-        // Key link (clickable)
-        val url = "https://aistudio.google.com/app/apikey"
-        val text = "Get your key → aistudio.google.com"
-        Text(
-            text = text,
-            modifier = Modifier
-                .clickable(onClick = { uriHandler.openUri(url) })
-                .padding(horizontal = 4.dp),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        // External key help stays a full-width 48 dp target, not a tiny link.
+        PenguinOutlineButton(
+            text = "Get a free Gemini API key",
+            onClick = { uriHandler.openUri("https://aistudio.google.com/app/apikey") },
+            modifier = Modifier.fillMaxWidth(),
         )
+
+        if (welcome) {
+            Text(
+                text = "Your chat and exercise history is stored in the app's local database. If Android backup is on, it may be included in your device backup.",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                text = "You can change your class, key and theme later from Settings.",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            PenguinPrimaryButton(
+                text = "Start studying",
+                onClick = onDismiss,
+                enabled = isSetup,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            if (!isSetup) {
+                val keyReady = isValidApiKeyFormat(apiKey.trim())
+                Text(
+                    text = when {
+                        klass == null && !keyReady -> "Choose a class and add your key to continue."
+                        klass == null -> "Choose a class to continue."
+                        else -> "Add a valid Gemini API key to continue."
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
     }
 }
 

@@ -41,6 +41,7 @@ import com.penguiniq.ai.net.toRef
 import com.penguiniq.ai.net.toSnapshotJson
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -246,6 +247,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             it.copy(
                 klass = prefs.klass,
                 apiKey = memoryKey,
+                keySaveState = if (memoryKey.isNotEmpty()) ApiKeySaveState.Saved else ApiKeySaveState.Idle,
                 themePref = prefs.themePref,
                 tool = prefs.tool,
                 subject = migratedSubject,
@@ -285,11 +287,24 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
             UiEvent.CloseDrawer -> _uiState.update { it.copy(drawerOpen = false) }
             UiEvent.ScrimTap -> _uiState.update {
-                it.copy(drawerOpen = false, settingsOpen = false, infoSheet = null, picker = null, dropdown = null, pendingDelete = null)
+                it.copy(
+                    drawerOpen = false,
+                    settingsOpen = false,
+                    settingsWelcome = false,
+                    infoSheet = null,
+                    picker = null,
+                    dropdown = null,
+                    pendingDelete = null,
+                )
             }
             UiEvent.OpenSettings -> _uiState.update {
                 if (it.splashVisible) it // blocked during splash (§7 action 3)
-                else it.copy(drawerOpen = false, settingsOpen = true, dropdown = null)
+                else it.copy(
+                    drawerOpen = false,
+                    settingsOpen = true,
+                    settingsWelcome = !it.isSetup,
+                    dropdown = null,
+                )
             }
             is UiEvent.OpenInfo -> _uiState.update {
                 if (it.splashVisible) it else it.copy(drawerOpen = false, infoSheet = event.kind)
@@ -313,21 +328,61 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 // key and safely unsets setup via the unchanged isSetup rule.
                 val hadStreaming = _uiState.value.streaming
                 if (hadStreaming) streamingJob?.cancel()
-                _uiState.update { it.copy(apiKey = event.key) }
-                viewModelScope.launch {
+                _uiState.update {
+                    it.copy(
+                        apiKey = event.key,
+                        keySaveState = if (event.key.isBlank()) {
+                            ApiKeySaveState.Idle
+                        } else {
+                            ApiKeySaveState.Saving
+                        },
+                    )
+                }
+                // Debounce Keystore writes while the user types, and expose the
+                // result instead of failing silently. The in-memory key still
+                // drives setup immediately; a failed write is visible and the
+                // next keystroke retries.
+                keySaveJob?.cancel()
+                keySaveJob = viewModelScope.launch {
                     try {
                         val trimmed = event.key.trim()
                         if (trimmed.isEmpty()) {
+                            // Clear immediately: if the user removes their key
+                            // and backgrounds the app, the old secret must not
+                            // reappear on the next launch.
                             credentialStore.clearKey(providerId)
+                            _uiState.update {
+                                if (it.apiKey == event.key) {
+                                    it.copy(keySaveState = ApiKeySaveState.Idle)
+                                } else {
+                                    it
+                                }
+                            }
                         } else {
+                            delay(300L)
                             // Stored trimmed as-is; keyForRequest enforces
                             // format at request time so typing is never
-                            // blocked mid-paste. Failures stay silent apart
-                            // from the memory value driving setup UI.
+                            // blocked mid-paste.
                             credentialStore.saveKey(providerId, trimmed)
+                            _uiState.update {
+                                if (it.apiKey == event.key) {
+                                    it.copy(keySaveState = ApiKeySaveState.Saved)
+                                } else {
+                                    it
+                                }
+                            }
                         }
+                    } catch (e: CancellationException) {
+                        throw e
                     } catch (e: Exception) {
                         // Never log key material.
+                        _uiState.update {
+                            if (it.apiKey == event.key) {
+                                it.copy(keySaveState = ApiKeySaveState.Failed)
+                            } else {
+                                it
+                            }
+                        }
                     }
                 }
                 if (hadStreaming) {
@@ -689,6 +744,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Phase 7 Test Connection: single flight + 3 s cooldown; a failure never deletes the key. */
     private var connectionTestJob: Job? = null
+    private var keySaveJob: Job? = null
     private val connectionTestGate = com.penguiniq.ai.net.ConnectionTestGate()
 
     private fun testConnection(fieldValue: String) {

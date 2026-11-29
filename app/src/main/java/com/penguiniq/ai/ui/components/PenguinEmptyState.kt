@@ -53,7 +53,7 @@ fun EmptyState(
             ) {
                 Image(
                     painter = painterResource(R.drawable.penguin_nobg),
-                    contentDescription = "PenguinIQ AI mascot",
+                    contentDescription = null, // decorative; caption and body carry the message
                     modifier = Modifier.size(penguinSize),
                 )
             }

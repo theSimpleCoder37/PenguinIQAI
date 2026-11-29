@@ -212,7 +212,7 @@ class Phase7WiringTest {
             friendlyMessage(NetworkFailure.Forbidden("r")),
         )
         assertEquals(
-            "Your daily limit is over. You can wait until the limit resets, or use a new API key from another account.",
+            "The request limit for this key has been reached. Wait for it to reset, or try a different key in Settings.",
             friendlyMessage(NetworkFailure.QuotaExceeded("r")),
         )
         assertEquals(
@@ -285,7 +285,7 @@ class Phase7WiringTest {
         )
         // retry-after appends rounded-up minutes
         assertEquals(
-            "Your daily limit is over. You can wait until the limit resets, or use a new API key from another account. Try again in about 3 minutes.",
+            "The request limit for this key has been reached. Wait for it to reset, or try a different key in Settings. Try again in about 3 minutes.",
             friendlyMessage(NetworkFailure.RateLimited("r", retryAfterSecs = 125)),
         )
     }
@@ -387,7 +387,7 @@ class Phase7WiringTest {
             connectionTestMessage(NetworkFailure.Dns("r")),
         )
         assertEquals(
-            "Key works, but its daily limit is over. Wait for reset or use another key.",
+            "Key works, but its request limit is over. Wait for it to reset or try a different key.",
             connectionTestMessage(NetworkFailure.RateLimited("r")),
         )
         assertEquals(

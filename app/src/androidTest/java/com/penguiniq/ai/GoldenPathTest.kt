@@ -74,17 +74,17 @@ class GoldenPathTest {
 
     @Test
     fun goldenPath() {
-        // 1. Splash auto-advances -> Home visible (splash holds ~2.4s on first launch)
-        waitForText("Open Settings", timeoutMs = 15_000)
+        // 1. Splash auto-advances -> first-run Home visible
+        waitForText("Set up PenguinIQ", timeoutMs = 15_000)
 
-        // Click Open Settings -> Settings sheet opens (either "Settings" or "Welcome to PenguinIQ AI")
-        composeTestRule.onNodeWithText("Open Settings").performClick()
+        // 2. Open the welcome Settings sheet
+        composeTestRule.onNodeWithText("Set up PenguinIQ").performClick()
 
-        // 2. Type fake API key (target the editable node, not the placeholder Text)
+        // Type fake API key (target the editable node, not the placeholder Text)
         composeTestRule.onNodeWithTag("api_key_field").performTextInput("AIzaSyK-test-key-123")
 
         // Open Class dropdown and select Class 11
-        composeTestRule.onNodeWithText("Class 11 / 12th").performClick()
+        composeTestRule.onNodeWithText("Choose class").performClick()
         composeTestRule.onNodeWithText("Class 11").performClick()
 
         // Dismiss Settings via system Back (Home's top bar has Menu, no "Back" node)
@@ -97,14 +97,14 @@ class GoldenPathTest {
 
         // Click Answer Maker -> Chat screen opens
         composeTestRule.onNodeWithText("Answer Maker").performClick()
-        composeTestRule.onNodeWithText("Select Subject").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Choose subject").assertIsDisplayed()
 
         // 4. Open subject picker -> select Physics
-        composeTestRule.onNodeWithText("Select Subject").performClick()
+        composeTestRule.onNodeWithText("Choose subject").performClick()
         composeTestRule.onNodeWithText("Physics").performClick()
 
         // Open chapter picker -> select Optics
-        composeTestRule.onNodeWithText("Select Chapter").performClick()
+        composeTestRule.onNodeWithText("Choose chapter").performClick()
         composeTestRule.onNodeWithText("Optics").performClick()
 
         // 5. Type question and send (target the editable node, not the placeholder Text)
@@ -130,7 +130,7 @@ class GoldenPathTest {
 
         // 7. Click History icon in chat TopBar -> History screen opens
         composeTestRule.onNodeWithContentDescription("History").performClick()
-        composeTestRule.onNodeWithText("Answer Maker (History)").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Answer Maker history").assertIsDisplayed()
 
         // Delete session: swipe row right → left -> confirmation dialog.
         // Phase 10: the row snaps back; only the dialog deletes.
@@ -155,8 +155,11 @@ class GoldenPathTest {
         // Verify content visible
         composeTestRule.onNodeWithText("Why does the sky look blue?", substring = true).assertIsDisplayed()
 
-        // 8. Press system back -> Home (History really has a Back icon)
+        // 8. History Back returns to the chat it came from; a second Back
+        // reaches Home (no unexplained double-pop).
         composeTestRule.onNodeWithContentDescription("Back").performClick()
-        composeTestRule.onNodeWithText("Answer Maker").assertIsDisplayed() // Home visible
+        composeTestRule.onNodeWithTag("chat_input").assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription("Back").performClick()
+        waitForText("What are you studying?") // Home visible
     }
 }

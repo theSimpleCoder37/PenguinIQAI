@@ -5,8 +5,8 @@
 > to be careful about* by reading only this document. It is the stable-technical source of
 > truth; changing status lives in `.agent-memory/`.
 >
-> **Last verified against source:** 2026-11-28 (branch `test-branch`; source commit `1978f25`;
-> P1d + P0-stream + SVG fixes + docs-freshness guard reviewed and pushed).
+> **Last verified against source:** 2026-11-29 (branch `test-branch`; source commit `ff6e909`;
+> adaptive chat width, balanced top bar and compact citation source index reviewed).
 > **Verification state:** every claim below was read from the actual files listed in §4.
 > Anything marked UNKNOWN/UNVERIFIED was not confirmed.
 
@@ -28,7 +28,7 @@
 | Platform floor | Android 8.0 / API 26 (raised from 24 by KSVG; 16 KB page-size compatible) |
 
 **Core product principles (derived from code + prompt assets):**
-1. **Grounded, not generative-bragging** — answers must use retrieved textbook units; citations are surfaced as chips.
+1. **Grounded, not generative-bragging** — answers must use retrieved textbook units; citations are surfaced as a compact source index.
 2. **Exam-oriented** — the Answer Maker prompt optimises for *marks, correctness, clarity, learnability*, not length.
 3. **Never lie about state** — no fake progress; phase labels describe real pipeline steps.
 4. **User data is sacred** — Room migrations are strictly non-destructive; chat history and citations survive upgrades.
@@ -39,37 +39,37 @@
 ## 2. Complete Functional Overview
 
 ### 2.1 Setup / onboarding
-- **What:** the student picks a class (only `Class 11` is usable today) and pastes a Gemini API key.
+- **What:** a state-driven first-run Home (no new route) opens `SettingsSheet` in welcome mode. The student picks `Class 11` and pastes a Gemini API key.
 - **Why:** generation is billed to the student's own Google account; the app ships no secret.
-- **How:** `SetupSheet`/`SettingsSheet` in `ui/components/PenguinSheets.kt` write through `AppViewModel.onEvent(UiEvent…)`; the key is validated by `isValidApiKeyFormat` (`net/Credentials.kt`) and saved to the Keystore-backed store (`net/KeystoreCredentialStore.kt`). Only a *memory* copy is exposed to the UI (`AppUiState.apiKey`), and it is zeroed/forced-hidden on load.
-- **Gate:** `AppUiState.isSetup` = `klass != null && apiKey.trim().isNotEmpty()`.
-- **Limitation:** `Class 12` is selectable but rejected with a friendly "coming soon" message; `classNumberOf()` maps only `"Class 11"` → `11`.
+- **How:** `SettingsSheet` in `ui/components/PenguinSheets.kt` writes through `AppViewModel.onEvent(UiEvent…)`. `SetApiKey` updates the in-memory value immediately and debounces the Keystore write by 300 ms; the sheet shows `Saving…` / `Saved on this device` / a retryable failure. Clearing the field clears the stored key immediately. The key is validated by `isValidApiKeyFormat` (`net/Credentials.kt`) and saved through `net/KeystoreCredentialStore.kt`. Only a *memory* copy is exposed to the UI (`AppUiState.apiKey`), and it is force-hidden on load.
+- **Gate:** `AppUiState.isSetup` = `klass != null && isValidApiKeyFormat(apiKey.trim())`.
+- **Limitation:** `Class 12` is visible but disabled with "Coming soon"; `classNumberOf()` maps only `"Class 11"` → `11`.
 
 ### 2.2 Tool: Answer Maker (`Tool.ANSWER`)
 - **What:** answer a question (or up to 10 numbered questions) with a structured, exam-ready answer plus citations.
 - **Inputs:** question text, optional image, current subject + chapter filter, last 6 USER→AI turns as context.
-- **Output:** streamed markdown+LaTeX answer, optionally with up to 3 rendered **SVG diagrams**; [S1]…[Sn] citation chips; citation detail sheet.
+- **Output:** streamed markdown+LaTeX answer, optionally with up to 3 rendered **SVG diagrams**; compact [S1]…[Sn] source index; citation detail sheet.
 - **Implementation:** `net/RealFacade.kt::streamAnswer` → `MultiQuestion.parseQuestions` → `RetrievalEngine.retrieve` per question → `ToolsEngine.AnswerMaker.streamCombined`.
 - **Limitations:** 10-question cap (toast `Only the first N questions were sent.`), 2000 chars/question, 12000 chars total.
 
 ### 2.3 Tool: Learner Buddy (`Tool.BUDDY`)
 - **What:** a tutor-style conversational turn that explains, detects confusion, and remembers the topic.
 - **Inputs:** question, optional image, `BuddyMode` (`SIMPLE` / `HINGLISH`), persisted `BuddyState`.
-- **Output:** streamed explanation + citations, optionally with 1–3 rendered **SVG diagrams**; updated topic state persisted to Room (`sessions.buddyState`).
+- **Output:** streamed explanation + compact citation source index, optionally with 1–3 rendered **SVG diagrams**; updated topic state persisted to Room (`sessions.buddyState`).
 - **Implementation:** `net/ToolsEngine.kt::LearnerBuddy.streamTurn`, state types `BuddyState`/`BuddyTurn`, JSON snapshot via `toSnapshotJson`/`buddyStateFromJson`, history rebuild `rebuildBuddyHistory`.
 - **Limitations:** state is per-session and restored from a JSON snapshot; a corrupt snapshot falls back to rebuilt history (query-only turn). `PhaseKey.RECALLING` (anchor-assist) is declared but **not emitted**.
 
 ### 2.4 Tool: Exercise Maker (`Tool.EXERCISE`)
 - **What:** generate a complete HSC-style question set for a chapter, using chapter sources as grounding.
 - **Inputs:** subject + chapter only (no free-text question).
-- **Output:** streamed question set (markdown) that includes 1–3 **SVG stimulus diagrams** whenever the chapter is visual (parts marked `A`, `B`, `C`, never the answers), citations, persisted as `Session.exercise` with `exerciseStatus`.
+- **Output:** streamed question set (markdown) that includes 1–3 **SVG stimulus diagrams** whenever the chapter is visual (parts marked `A`, `B`, `C`, never the answers), a compact citation source index, persisted as `Session.exercise` with `exerciseStatus`.
 - **Implementation:** `RealFacade.streamExercise` → `RetrievalEngine.selectChapterUnits` (**no embeddings**) → `ExerciseMaker.streamExercise`.
 - **Selection algorithm:** deterministic per-section round-robin over type-prioritised units, budget `min(eligible, max(25, floor(sections × 0.90)))`.
 - **Limitations:** requires a chapter; failure keeps the partial text and shows an inline error + retry.
 
 ### 2.5 Chat, history, sessions (Room)
 - Every tool has its own session list (`sessions` table keyed by `tool`), latest-first.
-- History screen groups by tool, supports delete with **Undo** (`ToastData.undoPayload` restores exact ts/filters/draft/attachment/Buddy snapshot).
+- The drawer groups recent sessions by tool; the History screen shows the selected tool's sessions. History supports delete (visible button or swipe) with confirmation and **Undo** (`ToastData.undoPayload` restores exact ts/filters/draft/attachment/Buddy snapshot).
 - Resume-last-active-session per tool (`PrefsStore.activeIds`).
 - Images are stored as **file paths**, never blobs (§8).
 
@@ -81,8 +81,12 @@
 
 ### 2.7 Citations
 - Each retrieved unit → `Citation` (id, title, unit type, source path, pages, full text).
-- Rendered as tappable chips (`ui/components/CitationChips.kt`) opening `CitationDetailSheet`.
-- Persisted as JSON in `messages.citationsJson` (schema v6) so chips survive process death / restart.
+- Rendered as a compact footnote-style source index (`ui/components/CitationChips.kt`):
+  a muted "Sources" label plus text-only `S1…S6` links, with no filled pill and no
+  truncated title. Each link has a 40 × 48 dp hit area and opens `CitationDetailSheet`;
+  the full title is exposed to TalkBack. On ≥600 dp the index shares one 48 dp footer row
+  with copy/regenerate; on phones the action row sits below it.
+- Persisted as JSON in `messages.citationsJson` (schema v6) so source links survive process death / restart.
 
 ### 2.8 Remote configuration (prompts, providers, flags, quotas)
 - Firebase Remote Config parameter **`penguiniq_config_v1`** holds one JSON document (`WirePayload`).
@@ -294,7 +298,7 @@ Detection is deliberately permissive so a real figure is not lost: a fence whose
 Every document passes `SvgSanitizer` (allowlist incl. `symbol`/`use`, `clipPath`, `mask`, `pattern`, `textPath`; 64 KB, 300 elements, depth 16, no DOCTYPE/ENTITY/`on*=`/external href/`data:`/second root) and is then parsed by `KsvgDiagramRenderer` on `Dispatchers.Default` with a 1.2 s timeout and an SHA-256 keyed LRU (24 entries). The parsed document owns one `KSVGDrawable`; KSVG's render scene is built once during parsing (a 512 px software `Picture` prewarm, still off the UI thread), so card and fullscreen draws only update the viewport and replay the cached tree. The card size comes from the document aspect ratio, clamped to 130 dp–52 % of screen height; KSVG honours `preserveAspectRatio`, so a clamped card letterboxes instead of stretching (regression test: `diagram_letterboxes_instead_of_stretching`). The full-screen view is vector and zoomable (pinch 1–4×, pan, double-tap to fit). Content appears at **full opacity immediately** — no fade, matching the streaming invariant.
 
 ### 5.9 UI shell and screens
-- `RootShell` stacks: bottom nav pill, drawer scrim, sheets, dropdowns, toasts — all driven by `AppUiState` booleans; uses system-bar insets and a 400 dp max column on tablets.
+- `RootShell` stacks: bottom nav pill, drawer scrim, sheets, dropdowns, toasts — all driven by `AppUiState` booleans; uses system-bar insets and caps the drawer at 400 dp. Chat/exercise use a 1000 dp reading-column cap on tablets, and the top bar balances its leading/trailing slots on ≥600 dp so the centre pill is on the true window centre.
 - `PlaceholderScreens.kt` contains the real screens (name is historical): `SplashScreen`, `HomeScreen`, `ChatScreen`, `ExerciseScreen`, `HistoryScreen`.
 - Chat and Exercise use **instant** scroll following (no animated re-targeting during streams). The list anchors the **bottom** of the last item, follows only when the user is at the real list end (`!canScrollForward`), and a real user drag releases follow; a newly added message force-follows once.
 - `ChatWidgets.kt`: waiting words, bubbles, `AiText` (rich render), `AiError` + Retry, copy/regenerate meta row, attachment chip, fullscreen viewer, composer input bar.
@@ -321,7 +325,7 @@ ChatScreen (draft + Send)
       AnswerMaker.streamCombined → GeminiClient.streamText (SSE)
       Phase(DRAFTING) → Delta* → Completed(answeredText + citations)
   → ViewModel: StringBuilder + 16 ms allocation-safe gate → settle(COMPLETE, citations) → Room save
-  → UI: AiRichText renders markdown+LaTeX, citation chips tappable
+  → UI: AiRichText renders markdown+LaTeX, source-index links tappable
 ```
 
 ### 6.2 Exercise request
@@ -355,9 +359,11 @@ MainActivity → AppViewModel.init → boot()
 
 ### 6.5 Settings / key save
 ```
-SettingsSheet input → UiEvent.ApiKeyChanged/Save
-  → isValidApiKeyFormat → CredentialStore.saveKey (Keystore, AES via androidx.security)
-  → AppUiState.apiKey (memory only) → showKey forced false on load
+SettingsSheet input → UiEvent.SetApiKey
+  → AppUiState.apiKey + keySaveState=Saving (memory)
+  → 300 ms debounce → CredentialStore.saveKey (Keystore, AES via androidx.security)
+  → keySaveState=Saved/Failed; blank input clears immediately and resets Idle
+  → showKey forced false on load
 ```
 
 ---
@@ -491,7 +497,7 @@ Config comes from `BuildConfig.SUPABASE_URL` / `SUPABASE_ANON_KEY` (generated fr
 **Commands (from repo root):**
 ```bash
 ./gradlew :app:assembleDebug          # build debug APK
-./gradlew :app:testDebugUnitTest      # 51 JVM test files, 629 tests
+./gradlew :app:testDebugUnitTest      # 51 JVM test files, 630 tests
 ./gradlew :app:connectedDebugAndroidTest   # instrumented (needs device/emulator)
 ./gradlew :app:installDebug           # install on connected device
 ./gradlew :app:assembleRelease        # release (note: optimization disabled in config)
@@ -548,7 +554,7 @@ python3 scripts/validate-memory.py            # validate memory docs
 
 ## 15. Testing Architecture
 
-- **JVM unit tests (51 files, 629 tests at last run, 12 skipped)** in `app/src/test/java/com/penguiniq/ai/`, organised by development phase (`Phase3RemoteConfigTest`, `Phase5RetrievalTest`, `Phase11RRoutingTest`, …) plus focused suites for streaming/scroll (`StreamingPatchGateTest`, `StreamingRenderCacheTest`, `RendererPerformanceTest`), rendering (`StreamingRenderPolishTest`, `MarkdownStreamingLexerTest`, `MathMeasureTest`), diagrams (`SvgBlocksTest`, `SvgQualityTest`, `SvgParseTest`, `DiagramSubjectFixturesTest`, `PromptDiagramTest`, `DiagramRequestTest`), state (`StateFoundationTest`, `PhaseQueueTest`), and pure logic (`UsageCalculatorTest`, `PromptContractTest`, `MultiQuestion` cases).
+- **JVM unit tests (51 files, 630 tests at last run, 12 skipped)** in `app/src/test/java/com/penguiniq/ai/`, organised by development phase (`Phase3RemoteConfigTest`, `Phase5RetrievalTest`, `Phase11RRoutingTest`, …) plus focused suites for streaming/scroll (`StreamingPatchGateTest`, `StreamingRenderCacheTest`, `RendererPerformanceTest`), rendering (`StreamingRenderPolishTest`, `MarkdownStreamingLexerTest`, `MathMeasureTest`), diagrams (`SvgBlocksTest`, `SvgQualityTest`, `SvgParseTest`, `DiagramSubjectFixturesTest`, `PromptDiagramTest`, `DiagramRequestTest`), state (`StateFoundationTest`, `PhaseQueueTest`), and pure logic (`UsageCalculatorTest`, `PromptContractTest`, `MultiQuestion` cases).
 - **Contract tests:** `PromptContractTest` verifies the shared prompt contract section is present and byte-identical across the three assets; `PromptDiagramTest` runs the prompt's own worked SVG example through the real sanitiser + KSVG parser (so the prompts can never teach a format the app cannot draw); prompt integrity is additionally enforced at runtime by SHA-256 comparison in `validateWirePayload`. The prompt directory is declared as a `Test` task input so an asset-only edit re-runs the suite. `Phase1ContractsTest` pins domain contracts; `PenguinTokenTest` pins design tokens.
 - **Live tests are opt-in/skipped** by default (`Phase4LiveTransportTest`, `Phase5LiveRetrievalTest`, `Phase6LiveToolsTest`) — they need real keys and are excluded from the normal green run.
 - **Instrumented tests (5 classes):** `GoldenPathTest` (smoke), `Migration4To5Test`, `Migration5To6Test` (Room `MigrationTestHelper` with committed schema JSONs), `ExampleInstrumentedTest`, and `DiagramRenderTest` (8 cases: ink is actually drawn, dense gradient/clipPath/`<use>` document, aspect-ratio letterboxing, ordering, pending/invalid cards, full-screen tap).
@@ -576,7 +582,7 @@ python3 scripts/validate-memory.py            # validate memory docs
 | Constraint | Detail |
 |---|---|
 | Platform | Android only, **minSdk 26** (KSVG requirement) with core-library desugaring for `java.time` |
-| Class support | **Class 11 only**; Class 12 selectable but rejected ("coming soon") |
+| Class support | **Class 11 only**; Class 12 is visible but disabled ("Coming soon") |
 | Language | Product copy is English; prompts support Hinglish for Buddy |
 | Retrieval | Depends on Supabase availability; chapter is a boost, not a filter |
 | Embedding model | Fixed at `gemini-embedding-2`; changing it invalidates stored vectors |
@@ -602,7 +608,7 @@ python3 scripts/validate-memory.py            # validate memory docs
 |---|---|
 | **RAG** | Retrieval-Augmented Generation: look up textbook units first, then generate from them |
 | **Unit** | One chunk of textbook content (concept/example/table/diagram/note) with section + page metadata |
-| **Citation** | The reference to a retrieved unit shown as a chip (`[S1]`) and opened in a detail sheet |
+| **Citation** | The reference to a retrieved unit shown as a compact `[S1]` source-index link and opened in a detail sheet |
 | **Facade** | `StreamingFacade` / `RealStreamingFacade`: the boundary between UI layer and network engines |
 | **Snapshot (`RequestSnapshot`)** | Immutable per-send copy of everything a request needs, so later UI edits cannot alter it |
 | **Phase** | A real pipeline step shown to the student ("Searching chapter 7 textbook…") |

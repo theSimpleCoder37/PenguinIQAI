@@ -107,10 +107,10 @@ fun RootShell(
         viewModel.onEvent(UiEvent.ScrimTap)
     }
 
-    // Toast auto-dismiss 3000 ms (§3.11).
+    // Toast auto-dismiss: 5 s so Undo is reachable for a delete.
     LaunchedEffect(uiState.toast) {
         if (uiState.toast != null) {
-            delay(3000)
+            delay(5_000)
             viewModel.onEvent(UiEvent.DismissToast)
         }
     }
@@ -119,6 +119,7 @@ fun RootShell(
     val drawerAndOverlays: @Composable () -> Unit = {
         PenguinDrawer(
             sessionsByTool = uiState.sessions,
+            klass = uiState.klass,
             onOpenHistory = { tool ->
                 // M4: reducer sirf state set karta hai — navigation yahin (NavController ka owner).
                 // Callback-based navigate one-shot-safe hai; LaunchedEffect(historyTool) same-tool
@@ -161,6 +162,8 @@ fun RootShell(
                         isSetup = uiState.isSetup,
                         klass = uiState.klass,
                         apiKey = uiState.apiKey,
+                        welcome = uiState.settingsWelcome,
+                        keySaveState = uiState.keySaveState,
                         themePref = uiState.themePref,
                         showKey = uiState.showKey,
                         onDismiss = { viewModel.onEvent(UiEvent.ScrimTap) },

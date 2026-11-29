@@ -89,10 +89,8 @@ fun AppNavHost(
         composable(Routes.HOME) {
             HomeScreen(
                 isSetup = uiState.isSetup,
-                dropdown = uiState.dropdown,
                 onOpenDrawer = { onEvent(com.penguiniq.ai.ui.state.UiEvent.OpenDrawer) },
                 onOpenSettings = { onEvent(com.penguiniq.ai.ui.state.UiEvent.OpenSettings) },
-                onToggleDropdown = { onEvent(com.penguiniq.ai.ui.state.UiEvent.OpenDropdown(com.penguiniq.ai.ui.state.DropdownKind.TOOL)) },
                 onPickTool = { tool ->
                     onEvent(com.penguiniq.ai.ui.state.UiEvent.PickTool(tool))
                     // pick-tool stack move (§7 action 6): from home → push
@@ -101,7 +99,6 @@ fun AppNavHost(
                         else -> navController.navigate(Routes.chat(tool))
                     }
                 },
-                onDismissDropdown = { onEvent(com.penguiniq.ai.ui.state.UiEvent.CloseDropdown) }, // dismiss = close, toggle NAHI (selection re-open bug)
             )
         }
         composable(
@@ -203,10 +200,10 @@ fun AppNavHost(
                     onEvent(com.penguiniq.ai.ui.state.UiEvent.RequestDelete(tool, session.id))
                 },
                 onBack = {
-                    // 13.1: Back -> goHome(). HOME stack mein na ho to plain pop fallback.
-                    if (!navController.popBackStack(Routes.HOME, inclusive = false)) {
-                        navController.popBackStack()
-                    }
+                    // Standard one-step Back: History may have been opened from
+                    // the drawer over Chat/Exercise, so jumping straight Home
+                    // would skip the screen the student came from.
+                    navController.popBackStack()
                 },
             )
         }

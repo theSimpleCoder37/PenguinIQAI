@@ -17,6 +17,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -50,7 +51,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -73,13 +75,16 @@ import com.penguiniq.ai.ui.theme.AttachChipNameMaxWidth
 import com.penguiniq.ai.ui.theme.AttachThumbSize
 import com.penguiniq.ai.ui.theme.BubbleShape
 import com.penguiniq.ai.ui.theme.CaveatTitle
+import com.penguiniq.ai.ui.theme.CompactMaxWidthDp
 import com.penguiniq.ai.ui.theme.E1
 import com.penguiniq.ai.ui.theme.InputBarMinHeight
 import com.penguiniq.ai.ui.theme.PenguinIQTheme
 import com.penguiniq.ai.ui.theme.R_MD
 import com.penguiniq.ai.ui.theme.R_SM
+import com.penguiniq.ai.ui.theme.S2
 import com.penguiniq.ai.ui.theme.ThemePref
 import com.penguiniq.ai.ui.theme.AttachedImageSize
+import kotlin.math.roundToInt
 
 /*
  * Chat widgets (frontend.md §5/§6 chat section; roadmap 6.9–6.12 + InputBar).
@@ -283,6 +288,10 @@ fun AiError(
  * streaming caret (stripped defensively). Feedback uses the existing
  * toast channel via onCopied. Tokens only: 24dp glyph, 48dp touch target,
  * onSurfaceVariant tint, bodySmall caption.
+ *
+ * Citations are a compact footnote-style source index, not pills. On
+ * medium+ windows the index and the actions share one 48 dp footer row; on
+ * compact phones the action row sits below so the links keep their width.
  */
 @Composable
 fun AiMessageMetaRow(
@@ -294,50 +303,125 @@ fun AiMessageMetaRow(
     // Batch 4 (#12): Regenerate affordance (only rendered for COMPLETE/INTERRUPTED,
     // never for ERROR — that path has its own Retry button).
     onRegenerate: (() -> Unit)? = null,
-    // Batch 4B (#17): citation chips rendered above the icon row. Null or
-    // empty hides the chips (no visual change for messages without retrieval).
+    // Batch 4B (#17): secondary source index rendered with the footer. Null
+    // or empty hides it (no visual change for messages without retrieval).
     citations: List<com.penguiniq.ai.net.Citation>? = null,
     onCitationClick: ((com.penguiniq.ai.net.Citation) -> Unit)? = null,
 ) {
     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
-    Column(modifier = modifier.fillMaxWidth()) {
-        if (!citations.isNullOrEmpty() && onCitationClick != null) {
-            CitationChips(citations = citations, onCitationClick = onCitationClick)
-            Spacer(Modifier.height(4.dp))
-        }
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.End,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            if (status == com.penguiniq.ai.data.MessageStatus.INTERRUPTED) {
-                Text(
-                    text = "Stopped — partial answer",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.weight(1f),
-                )
+    val copyText: () -> Unit = {
+        val payload = com.penguiniq.ai.ui.markdown.stripCaretForCopy(rawText)
+        clipboard.setText(AnnotatedString(payload))
+        onCopied()
+    }
+    val citationList = citations.orEmpty()
+
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        val wide = maxWidth >= CompactMaxWidthDp.dp
+        Column(modifier = Modifier.fillMaxWidth()) {
+            if (citationList.isNotEmpty() && onCitationClick != null) {
+                if (wide) {
+                    // One footer row on medium+ windows: the source index and the
+                    // two actions share 48 dp instead of stacking another block
+                    // under the answer.
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        if (status == com.penguiniq.ai.data.MessageStatus.INTERRUPTED) {
+                            Text(
+                                text = "Stopped — partial answer",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(end = S2),
+                            )
+                        }
+                        CitationChips(
+                            citations = citationList,
+                            onCitationClick = onCitationClick,
+                            modifier = Modifier.weight(1f),
+                        )
+                        MetaActionIcons(
+                            showCopy = showCopy,
+                            onRegenerate = onRegenerate,
+                            onCopy = copyText,
+                        )
+                    }
+                } else {
+                    // Compact phones keep the source line and the action row
+                    // separate so six links are never squeezed by the icons.
+                    CitationChips(
+                        citations = citationList,
+                        onCitationClick = onCitationClick,
+                    )
+                    MetaActionRow(
+                        status = status,
+                        showCopy = showCopy,
+                        onRegenerate = onRegenerate,
+                        onCopy = copyText,
+                    )
+                }
             } else {
-                Spacer(Modifier.weight(1f))
-            }
-            if (onRegenerate != null) {
-                PenguinIconButton(
-                    icon = PenguinIcons.Regenerate,
-                    contentDescription = "Regenerate",
-                    onClick = onRegenerate,
+                MetaActionRow(
+                    status = status,
+                    showCopy = showCopy,
+                    onRegenerate = onRegenerate,
+                    onCopy = copyText,
                 )
             }
-            if (showCopy) {
-                PenguinIconButton(
-                    icon = PenguinIcons.Copy,
-                    contentDescription = "Copy",
-                    onClick = {
-                        val payload = com.penguiniq.ai.ui.markdown.stripCaretForCopy(rawText)
-                        clipboard.setText(AnnotatedString(payload))
-                        onCopied()
-                    },
-                )
-            }
+        }
+    }
+}
+
+@Composable
+private fun MetaActionRow(
+    status: com.penguiniq.ai.data.MessageStatus,
+    showCopy: Boolean,
+    onRegenerate: (() -> Unit)?,
+    onCopy: () -> Unit,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        if (status == com.penguiniq.ai.data.MessageStatus.INTERRUPTED) {
+            Text(
+                text = "Stopped — partial answer",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
+        } else {
+            Spacer(Modifier.weight(1f))
+        }
+        MetaActionIcons(
+            showCopy = showCopy,
+            onRegenerate = onRegenerate,
+            onCopy = onCopy,
+        )
+    }
+}
+
+@Composable
+private fun MetaActionIcons(
+    showCopy: Boolean,
+    onRegenerate: (() -> Unit)?,
+    onCopy: () -> Unit,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        if (onRegenerate != null) {
+            PenguinIconButton(
+                icon = PenguinIcons.Regenerate,
+                contentDescription = "Regenerate",
+                onClick = onRegenerate,
+            )
+        }
+        if (showCopy) {
+            PenguinIconButton(
+                icon = PenguinIcons.Copy,
+                contentDescription = "Copy",
+                onClick = onCopy,
+            )
         }
     }
 }
@@ -361,15 +445,17 @@ internal fun annotateReferLines(text: String, primary: Color): AnnotatedString =
 }
 
 /**
- * 82 % of the CONTENT column (§6 user bubble max-width).
- * Sirf Expanded (tablet ≥840 dp) par content 400 dp column hota hai (16.5);
- * phone par poora screen hi column hai — wahin clamp lagaane se bubble
- * chhota ho jata hai, jo §6 ke khilaf hai.
+ * 82 % of the reading column (§6 user bubble max-width), capped by
+ * [com.penguiniq.ai.ui.theme.ReaderMaxWidthDp] on tablets. Phones stay
+ * full-window, so the 412 dp regression guard still applies there.
  */
 @Composable
-private fun maxWidthFractionDp(): Dp =
-    com.penguiniq.ai.ui.theme
-        .userBubbleMaxWidthDp(LocalConfiguration.current.screenWidthDp).dp
+private fun maxWidthFractionDp(): Dp {
+    val widthDp = with(LocalDensity.current) {
+        LocalWindowInfo.current.containerSize.width.toDp().value.roundToInt()
+    }
+    return com.penguiniq.ai.ui.theme.userBubbleMaxWidthDp(widthDp).dp
+}
 
 /**
  * §6.12 AttachChip — 32 thumb r8, name label-small muted max-w 132 ellipsis, close 32×32.
@@ -483,83 +569,99 @@ fun InputBar(
     onSend: () -> Unit,
     onAttach: () -> Unit,
     modifier: Modifier = Modifier,
-    placeholder: String = "Ask anything…",
+    placeholder: String = "Ask a question…",
     streaming: Boolean = false,
     onStop: () -> Unit = {},
+    sendBlockedReason: String? = null,
 ) {
-    Surface(
-        shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-        shadowElevation = E1,
+    Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp)
-            .heightIn(min = InputBarMinHeight),
+            .padding(horizontal = 16.dp),
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(4.dp),
-        ) {
-            PenguinIconButton(
-                icon = PenguinIcons.Attach,
-                contentDescription = "Attach image",
-                onClick = onAttach,
-            )
-            BasicTextField(
-                value = draft,
-                onValueChange = onDraftChange,
-                // Phase 10: multi-line composer, max 3 lines, then scrolls within.
-                // IME Send still sends (keyboard offers newline + send — standard
-                // chat behavior). Capsule grows via heightIn(min) — send guard unchanged.
-                singleLine = false,
-                maxLines = 3,
-                keyboardOptions = KeyboardOptions(
-                    imeAction = ImeAction.Send,
-                ),
-                keyboardActions = androidx.compose.foundation.text.KeyboardActions(
-                    onSend = { if (sendEnabled) onSend() },
-                ),
-                textStyle = MaterialTheme.typography.bodyLarge.copy(
-                    color = MaterialTheme.colorScheme.onSurface,
-                ),
-                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                decorationBox = { inner ->
-                    Box {
-                        if (draft.isEmpty()) {
-                            Text(
-                                text = placeholder,
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        inner()
-                    }
-                },
+        if (sendBlockedReason != null) {
+            Text(
+                text = sendBlockedReason,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier
-                    .weight(1f)
-                    .testTag("chat_input") // Phase 11-Step 0: placeholder is a plain Text, not the editable node — tests target this tag
-                    .padding(vertical = 8.dp),
+                    .padding(start = 8.dp, bottom = 6.dp)
+                    .testTag("send_blocked_reason"),
             )
-            if (streaming) {
-                // Batch 2 (#6): while a response is streaming, Send becomes Stop.
-                // Same slot, same size, primary tint — one-tap cancel that keeps
-                // any partial text (ViewModel's stopGeneration handles the rest).
+        }
+        Surface(
+            shape = RoundedCornerShape(24.dp),
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+            shadowElevation = E1,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = InputBarMinHeight),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(4.dp),
+            ) {
                 PenguinIconButton(
-                    icon = PenguinIcons.Stop,
-                    contentDescription = "Stop generating",
-                    onClick = onStop,
-                    tint = MaterialTheme.colorScheme.primary,
+                    icon = PenguinIcons.Attach,
+                    contentDescription = "Attach image",
+                    onClick = onAttach,
                 )
-            } else {
-                PenguinIconButton(
-                    icon = PenguinIcons.Send,
-                    contentDescription = "Send",
-                    onClick = onSend,
-                    enabled = sendEnabled,
-                    tint = if (sendEnabled) MaterialTheme.colorScheme.primary
-                           else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
+                BasicTextField(
+                    value = draft,
+                    onValueChange = onDraftChange,
+                    // Phase 10: multi-line composer, max 3 lines, then scrolls within.
+                    // IME Send still sends (keyboard offers newline + send — standard
+                    // chat behavior). Capsule grows via heightIn(min) — send guard unchanged.
+                    singleLine = false,
+                    maxLines = 3,
+                    keyboardOptions = KeyboardOptions(
+                        imeAction = ImeAction.Send,
+                    ),
+                    keyboardActions = androidx.compose.foundation.text.KeyboardActions(
+                        onSend = { if (sendEnabled) onSend() },
+                    ),
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(
+                        color = MaterialTheme.colorScheme.onSurface,
+                    ),
+                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                    decorationBox = { inner ->
+                        Box {
+                            if (draft.isEmpty()) {
+                                Text(
+                                    text = placeholder,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            inner()
+                        }
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("chat_input") // Phase 11-Step 0: placeholder is a plain Text, not the editable node — tests target this tag
+                        .padding(vertical = 8.dp),
                 )
+                if (streaming) {
+                    // Batch 2 (#6): while a response is streaming, Send becomes Stop.
+                    // Same slot, same size, primary tint — one-tap cancel that keeps
+                    // any partial text (ViewModel's stopGeneration handles the rest).
+                    PenguinIconButton(
+                        icon = PenguinIcons.Stop,
+                        contentDescription = "Stop generating",
+                        onClick = onStop,
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
+                } else {
+                    PenguinIconButton(
+                        icon = PenguinIcons.Send,
+                        contentDescription = "Send",
+                        onClick = onSend,
+                        enabled = sendEnabled,
+                        tint = if (sendEnabled) MaterialTheme.colorScheme.primary
+                               else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
+                    )
+                }
             }
         }
     }

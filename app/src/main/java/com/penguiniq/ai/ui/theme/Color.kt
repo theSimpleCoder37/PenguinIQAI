@@ -25,6 +25,13 @@ val MistGrey = Color(0xFF97A7B8)      // --mist-grey: dark on-surface-muted
 val StoneGrey = Color(0xFF4F6579)     // --stone-grey: light on-surface-muted
 
 /*
+ * Accessible outline tokens — 3:1 non-text contrast on each theme's main
+ * surfaces. The decorative hairlines stay on the old outlineVariant values.
+ */
+val OutlineStrongLight = Color(0xFF6B8496) // 3.56:1 on SnowField, 3.91:1 on white
+val OutlineStrongDark = Color(0xFF5C7187)  // 3.44:1 on FeatherDark, 3.73:1 on PolarNight
+
+/*
  * Scrim role colors — frontend.md §2.2 (rgba → ARGB).
  */
 val ScrimDark = Color(0x9904080E)     // rgba(4, 8, 14, .60)

@@ -1,6 +1,7 @@
 package com.penguiniq.ai.ui.components
 
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -12,69 +13,82 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.penguiniq.ai.net.Citation
+import com.penguiniq.ai.ui.theme.IconButtonSize
 import com.penguiniq.ai.ui.theme.PenguinIQTheme
+import com.penguiniq.ai.ui.theme.R_SM
+import com.penguiniq.ai.ui.theme.S1
+import com.penguiniq.ai.ui.theme.SourceIndexLinkMinWidth
 import com.penguiniq.ai.ui.theme.ThemePref
 
 /*
- * Batch 4B (#17): citation chips rendered above the AI message meta row.
- * One chip per retrieved unit; tap → CitationDetailSheet (full source text).
- * Chips scroll horizontally when they exceed the answer width — capped at
- * 140 dp per title so long textbook headings stay readable without
- * crowding the row.
+ * Batch 4B (#17) → UI refresh: citations are secondary metadata, not actions.
+ *
+ * The earlier 48 dp filled pills carried a 140 dp truncated title each. Six
+ * sources therefore outweighed a three-line answer, looked like buttons and
+ * wrapped a lone S6 onto a second row. This is a footnote-style index now:
+ * no container, no truncated title, one row of S1…S6 links. The full title
+ * stays available to TalkBack and in CitationDetailSheet on tap.
  */
 
-/** One tappable pill: "[S1] Drift Speed". */
+/**
+ * One source link: visually just the citation id, with a 40 × 48 dp hit area.
+ * The fill/background was removed deliberately; the height keeps the tap
+ * target comfortable while the row stays visually quiet.
+ */
 @Composable
-fun CitationChip(
+private fun CitationLink(
     citation: Citation,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier,
 ) {
-    // Prefer the unit title ("Drift Speed"); fall back to the last segment
-    // of the source path (e.g. "7.5.3 Drift speed") when the title is absent.
-    val label = citation.title?.takeIf { it.isNotBlank() }
-        ?: citation.section?.substringAfterLast(">")?.trim()?.takeIf { it.isNotBlank() }
-        ?: ""
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(100),
-        color = MaterialTheme.colorScheme.primaryContainer,
-        modifier = modifier.heightIn(min = 32.dp),
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-        ) {
-            Text(
-                text = citation.citationId,
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.primary,
+    val title = citationDisplayTitle(citation)
+    val description = if (title.isEmpty()) {
+        "Source ${citation.citationId}"
+    } else {
+        "Source ${citation.citationId}: $title"
+    }
+    Box(
+        modifier = Modifier
+            .heightIn(min = IconButtonSize)
+            .widthIn(min = SourceIndexLinkMinWidth)
+            .clip(RoundedCornerShape(R_SM))
+            .clickable(
+                onClickLabel = "Open source",
+                role = Role.Button,
+                onClick = onClick,
             )
-            if (label.isNotEmpty()) {
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.widthIn(max = 140.dp),
-                )
-            }
-        }
+            .semantics { contentDescription = description }
+            .padding(horizontal = S1),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = citation.citationId,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.primary,
+            maxLines = 1,
+            // The link's full description above replaces the bare "S1"
+            // text for screen readers; avoid announcing both.
+            modifier = Modifier.clearAndSetSemantics { },
+        )
     }
 }
 
-/** Wrapping row of citation chips. No-op when empty. */
+/**
+ * Wrapping row of citation links, prefixed by a quiet Source/Sources label.
+ * No-op when empty. FlowRow is only a narrow-window fallback; six links fit
+ * on one line at 360 dp, and the full-width tablet footer fits all of them.
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CitationChips(
@@ -83,21 +97,31 @@ fun CitationChips(
     modifier: Modifier = Modifier,
 ) {
     if (citations.isEmpty()) return
-    // FlowRow instead of a horizontal scroller: the last chip was previously
-    // clipped at the screen edge with no affordance that the row scrolls.
-    // Wrapping keeps every citation visible and tappable on all widths.
-    FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
         modifier = modifier.fillMaxWidth(),
     ) {
-        citations.forEach { citation ->
-            CitationChip(citation = citation, onClick = { onCitationClick(citation) })
+        Text(
+            text = if (citations.size == 1) "Source" else "Sources",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.width(S1))
+        FlowRow(modifier = Modifier.weight(1f)) {
+            citations.forEach { citation ->
+                CitationLink(citation = citation, onClick = { onCitationClick(citation) })
+            }
         }
     }
 }
 
-@Preview(name = "Citation chips — Dark", showBackground = true, widthDp = 360, heightDp = 200)
+/** Prefer the unit title; fall back to the section's last segment. */
+private fun citationDisplayTitle(citation: Citation): String =
+    citation.title?.takeIf { it.isNotBlank() }
+        ?: citation.section?.substringAfterLast(">")?.trim()?.takeIf { it.isNotBlank() }
+        ?: ""
+
+@Preview(name = "Citation index — Dark (360×800)", showBackground = true, widthDp = 360, heightDp = 160)
 @Composable
 private fun CitationChipsDarkPreview() {
     PenguinIQTheme(themePref = ThemePref.DARK) {
@@ -109,7 +133,7 @@ private fun CitationChipsDarkPreview() {
     }
 }
 
-@Preview(name = "Citation chips — Light", showBackground = true, widthDp = 360, heightDp = 200)
+@Preview(name = "Citation index — Light (360×800)", showBackground = true, widthDp = 360, heightDp = 160)
 @Composable
 private fun CitationChipsLightPreview() {
     PenguinIQTheme(themePref = ThemePref.LIGHT) {
@@ -136,5 +160,20 @@ private fun previewCitations(): List<Citation> = listOf(
         citationId = "S3", unitId = "u3", chapter = null,
         section = "Physics > Ch7 > 7.5.5", pageStart = 117, pageEnd = 117,
         title = "Circuit Diagram", unitType = "diagram", text = null,
+    ),
+    Citation(
+        citationId = "S4", unitId = "u4", chapter = null,
+        section = "Physics > Ch7 > 7.5.6", pageStart = 118, pageEnd = 118,
+        title = "Resistance", unitType = "concept", text = null,
+    ),
+    Citation(
+        citationId = "S5", unitId = "u5", chapter = null,
+        section = "Physics > Ch7 > 7.5.7", pageStart = 119, pageEnd = 120,
+        title = "Series and parallel circuits", unitType = "concept", text = null,
+    ),
+    Citation(
+        citationId = "S6", unitId = "u6", chapter = null,
+        section = "Physics > Ch7 > 7.5.8", pageStart = 121, pageEnd = 121,
+        title = "Electrical power", unitType = "concept", text = null,
     ),
 )

@@ -29,6 +29,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.penguiniq.ai.data.Tool
 import com.penguiniq.ai.data.toolLabel
+import com.penguiniq.ai.ui.theme.CompactMaxWidthDp
 import com.penguiniq.ai.ui.theme.IconButtonSize
 import com.penguiniq.ai.ui.theme.IconSize
 import com.penguiniq.ai.ui.theme.IconSizeSm
@@ -43,8 +44,10 @@ import com.penguiniq.ai.ui.theme.toolPillWidthDp
  *
  * Geometry: height 64, horizontal padding 8, gap 4. Left: Menu | Back | 48 spacer.
  * Center: tool pill (stable device width 128–176, h 40, r full, border outline) | title | empty.
- * Right: optional NewChat then Settings; else spacer. IconButtons 48×48 r-full,
+ * Right: optional NewChat, History, then Settings; else spacer. IconButtons 48×48 r-full,
  * pressed fill = surface-variant (ripple), disabled opacity .38.
+ * On medium+ windows an extra leading inset balances the wider trailing action cluster, so
+ * the pill/title sits on the window's true centre instead of the centre of the remaining slot.
  */
 
 /** §5 IconButton — 48×48, radius full, icon 24 (or 18 `.sm`), disabled opacity .38. */
@@ -152,6 +155,23 @@ fun PenguinTopBar(
         // shows the app background behind the status bar while the TopBar row
         // stays exactly 64 dp (pixel parity preserved; no more icon overlap).
         Column(modifier = Modifier.statusBarsPadding()) {
+        // The right cluster can be three 48 dp buttons while the left is one
+        // Back. Without balancing, the weighted centre slot starts after the
+        // 48 dp Back but ends before 144 dp of actions, so the pill renders
+        // 48 dp left of the window centre (visible in the tablet landscape
+        // screenshot). On medium+ windows, add the difference on the leading
+        // side so both clusters reserve the same width; a 600 dp floor keeps
+        // the compact phone pill from being squeezed to its hard minimum.
+        val isWide = LocalConfiguration.current.screenWidthDp >= CompactMaxWidthDp
+        val trailingSlots = (if (showNewChat) 1 else 0) +
+            (if (showHistory) 1 else 0) +
+            (if (showSettings) 1 else 1) // else spacer keeps the edge stable
+        val leadingBalance = if (isWide) {
+            IconButtonSize * (trailingSlots - 1).coerceAtLeast(0).toFloat()
+        } else {
+            0.dp
+        }
+
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
@@ -168,6 +188,7 @@ fun PenguinTopBar(
                     onClick = onMenuClick,
                 )
             }
+            if (leadingBalance > 0.dp) Spacer(Modifier.width(leadingBalance))
 
             // Center: pill | title | empty. BoxWithConstraints measures the
             // slot's REAL available width (left/right icons already placed),

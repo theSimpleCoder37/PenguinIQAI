@@ -61,7 +61,7 @@ fun connectionTestMessage(f: NetworkFailure): String = when (f) {
     is NetworkFailure.Offline, is NetworkFailure.Dns ->
         "No internet — connect and try again."
     is NetworkFailure.RateLimited, is NetworkFailure.QuotaExceeded ->
-        "Key works, but its daily limit is over. Wait for reset or use another key."
+        "Key works, but its request limit is over. Wait for it to reset or try a different key."
     is NetworkFailure.Timeout ->
         "Google's server didn't respond. Try again in a bit."
     is NetworkFailure.Unknown ->

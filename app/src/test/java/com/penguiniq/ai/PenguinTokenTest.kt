@@ -104,7 +104,7 @@ class PenguinTokenTest {
         assertEquals(Color(0xFF1B2634), dark.surfaceVariant)   // feather-mid
         assertEquals(Color(0xFF263345), dark.surfaceContainerHighest) // flipper-slate = user bubble
         assertEquals(Color(0xFF97A7B8), dark.onSurfaceVariant) // mist-grey
-        assertEquals(Color(0xFF2F3E52), dark.outline)
+        assertEquals(Color(0xFF5C7187), dark.outline)
         assertEquals(Color(0xFFEFF5F9), dark.inverseSurface)   // toast bg
         assertEquals(Color(0xFF131B22), dark.inverseOnSurface) // toast text
         assertEquals(Color(0xFF0B7895), dark.inversePrimary)   // toast Undo
@@ -126,7 +126,7 @@ class PenguinTokenTest {
         assertEquals(Color(0xFFDFEAF2), light.surfaceVariant)  // ice-mist
         assertEquals(Color(0xFFC9E1F0), light.surfaceContainerHighest) // ice-floe = user bubble
         assertEquals(Color(0xFF4F6579), light.onSurfaceVariant) // stone-grey
-        assertEquals(Color(0xFFC0D3DF), light.outline)
+        assertEquals(Color(0xFF6B8496), light.outline)
         assertEquals(Color(0xFF0C121A), light.inverseSurface)
         assertEquals(Color(0xFFF4F8FB), light.inverseOnSurface)
         assertEquals(Color(0xFF80D3E6), light.inversePrimary)
@@ -196,6 +196,11 @@ class PenguinTokenTest {
 
     @Test
     fun typographySlots_matchSpecSizesWeightsLineHeights() {
+        Typography.headlineSmall.let {
+            assertEquals(24.sp, it.fontSize)
+            assertEquals(32.sp, it.lineHeight)
+            assertEquals(androidx.compose.ui.text.font.FontWeight.Bold, it.fontWeight)
+        }
         Typography.titleLarge.let {
             assertEquals(19.sp, it.fontSize)
             assertEquals(26.sp, it.lineHeight)

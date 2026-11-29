@@ -19,6 +19,7 @@ class StateFoundationTest {
         assertFalse(AppUiState().isSetup)
         assertFalse(AppUiState(klass = "11").isSetup)
         assertFalse(AppUiState(klass = "11", apiKey = "   ").isSetup)
+        assertFalse(AppUiState(klass = "11", apiKey = "bad\nkey").isSetup)
         assertTrue(AppUiState(klass = "11", apiKey = "AIza..").isSetup)
     }
 
@@ -312,11 +313,13 @@ class StateFoundationTest {
         assertEquals(860, com.penguiniq.ai.ui.theme.dialogContentWidthDp(1024))
         assertEquals(900, com.penguiniq.ai.ui.theme.dialogContentWidthDp(1280))
         assertEquals(900, com.penguiniq.ai.ui.theme.dialogContentWidthDp(1920))
-        // §6: bubble = 82 % of the window — 412 dp phone REGRESSION GUARD
+        // §6: bubble = 82 % of the reading column, not of an unbounded tablet window —
+        // 412 dp phone REGRESSION GUARD stays full-width.
         assertEquals(360 * 0.82f, com.penguiniq.ai.ui.theme.userBubbleMaxWidthDp(360), 0.001f)
         assertEquals(412 * 0.82f, com.penguiniq.ai.ui.theme.userBubbleMaxWidthDp(412), 0.001f)
         assertEquals(800 * 0.82f, com.penguiniq.ai.ui.theme.userBubbleMaxWidthDp(800), 0.001f)
-        assertEquals(1280 * 0.82f, com.penguiniq.ai.ui.theme.userBubbleMaxWidthDp(1280), 0.001f)
+        assertEquals(1000 * 0.82f, com.penguiniq.ai.ui.theme.userBubbleMaxWidthDp(1280), 0.001f)
+        assertEquals(1000 * 0.82f, com.penguiniq.ai.ui.theme.userBubbleMaxWidthDp(1920), 0.001f)
     }
 
     // 11.5 — pill: proportional, clamped, space-capped, floored.
