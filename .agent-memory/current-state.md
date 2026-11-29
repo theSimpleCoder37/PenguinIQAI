@@ -1,15 +1,16 @@
 # Current State — PenguinIQ AI
 
-> **Last updated:** 2026-11-28 · **Branch:** `test-branch` · **Code HEAD:** `1978f25`
-> **Working tree:** clean; P1d + P0-streaming/scroll + SVG-P0 + SVG-DRAW + docs-freshness guard
-> committed and pushed to `origin/test-branch`.
-> **Last verified:** JVM tests `629 / 0 failures / 0 errors / 12 skipped` (51 test files);
-> `:app:assembleDebug` BUILD SUCCESSFUL (APK 34,184,000 bytes);
-> `:app:lintDebug` 0 errors / 42 warnings / 3 hints;
-> `DiagramRenderTest` **8/8 passed** on TB336FU; SVG-DRAW build installed;
-> memory validator **39/39**, including new project-context freshness guard.
-> **Owner QA (2026-11-28):** long-chat scrolling now feels smooth around SVG diagrams; no hard
-> freeze observed after SVG-DRAW.
+> **Last updated:** 2026-11-29 · **Branch:** `test-branch` · **Code HEAD:** `ff6e909`
+> **Working tree:** **32 modified files, uncommitted** (22 app source, 5 tests, project-context,
+> 4 memory) — approved UI/UX refresh + adaptive tablet chat + compact citation footer.
+> **Last verified:** JVM tests `630 / 0 failures / 0 errors / 12 skipped` (51 test files);
+> `:app:assembleDebug` + `:app:assembleDebugAndroidTest` BUILD SUCCESSFUL;
+> `:app:lintDebug` 0 errors / 42 warnings / 3 hints (warnings are pre-existing dependency/resource
+> advice). The latest debug APK was installed on **TB336FU** on 2026-11-29 at 08:51 (versionCode 1);
+> the owner controls visual QA, so structured visual QA and the instrumented run remain
+> **UNVERIFIED**.
+> **Previous owner QA (2026-11-28):** SVG/scroll work committed at `1978f25` and included in HEAD
+> `ff6e909`; long-chat scrolling was confirmed smooth.
 > Status vocabulary: **VERIFIED / IN PROGRESS / PLANNED / UNVERIFIED / BLOCKED**.
 
 ---
@@ -18,11 +19,11 @@
 
 | Field | Value |
 |---|---|
-| Development phase | M0–P1c **committed**; P1d + P0-stream + SVG-P0 + SVG-DRAW **in working tree** |
-| Overall | SVG diagrams render in all three tools; prompts v2 live; streaming/scroll path rebuilt; diagram scene work removed from scroll frames; owner confirms smooth scrolling |
-| Class support | Class 11 only (Class 12 intentionally gated — `VERIFIED`) |
+| Development phase | M0–P1c and SVG performance committed at `1978f25`/`ff6e909`; **UI/UX refresh in working tree** |
+| Overall | SVG diagrams render in all three tools; streaming/scroll path hardened; first-run Home + welcome Settings, clearer filters/history, stronger contrast and 48 dp targets implemented; chat adapts to tablet width, top-bar pill is centred, citations are a quiet footer index |
+| Class support | Class 11 only; Class 12 visible but **disabled** with "Coming soon" (`VERIFIED`) |
 | Release readiness | Not ready: release optimization disabled, version gate not enforced, no CI (`VERIFIED`) |
-| Working tree | `test-branch`; four fixes + docs-freshness guard committed and pushed (`1978f25`); code compiles, JVM/device tests green, owner QA passed |
+| Working tree | `test-branch` at `ff6e909`; **32 uncommitted files** for the UI refresh; code + JVM builds + lint green; latest APK installed on TB336FU (2026-11-29 08:51); owner visual review pending |
 
 ---
 
@@ -41,6 +42,8 @@
 | P0-stream | Streaming/scroll P0: allocation-before-gate fix, frame-driven sampler, incremental settled-block cache, tail fallback, bottom-anchored follow | **VERIFIED** in JVM/build/lint; owner confirms current streaming/scroll smooth |
 | SVG-P0 | Residual scroll freeze near diagrams: move sanitise/polish/hash off the UI thread | **VERIFIED** in JVM/build/lint/install; superseded by SVG-DRAW on device |
 | SVG-DRAW | Remaining freeze: cache the KSVG render scene in one drawable per document, prewarm it off-main, keep vector/fullscreen/aspect | **VERIFIED** by JVM 629/629, device pixel/aspect 8/8, build/lint/install and **owner scroll QA** |
+| UI-1 | Approved UI/UX refresh: first-run Home, welcome Settings, readable width, filter/history clarity, contrast, 48 dp targets, accurate copy | **VERIFIED** by JVM 630/630 + builds + lint; **UNVERIFIED** on a device visually |
+| UI-2 | Tablet follow-up: 1000 dp adaptive reading column, true-centre top bar, compact footnote-style citation source index | **VERIFIED** by JVM 630/630 + builds + lint + install; **UNVERIFIED** on a device visually (owner QA pending) |
 
 ### Verified facts that must not be re-litigated
 
@@ -173,10 +176,61 @@ its structure/toolchain but not freshness; the header was still 2026-11-24 while
 baseline FAIL; hook temp-index test blocks without docs and passes with docs; `bash -n` clean;
 updated hook installed and smoke-tested (`exit 0`).
 
+## UI/UX refresh (2026-11-28, uncommitted)
+
+**Scope:** the approved design audit, implemented without adding routes, dependencies, prompts,
+Room schema changes or destructive migrations. The existing five-route graph is unchanged.
+
+| Area | Change |
+|---|---|
+| First run | Home shows a welcome card + "Set up PenguinIQ"; opening Settings sets `settingsWelcome`, which hides theme/usage and shows "Welcome to PenguinIQ AI", the class/key fields, privacy wording and "Start studying". |
+| Home | Removed the duplicate tool-selector pill; tool cards use a 40 dp icon plate, clear descriptor, arrow and 48 dp+ row; static "Class 11 · HSC Science" context; honest Class 12 "coming soon" line. |
+| Settings | Class 12 visible but disabled ("Coming soon"); 48 dp class/dropdown/link/test targets; no auto-focus; live-region `Saving…/Saved/Failed` state; clearer missing-field message; accurate backup/privacy copy. |
+| API key | `SetApiKey` updates memory immediately, debounces the Keystore write by 300 ms, and clears immediately on blank; `isSetup` now requires a format-valid key. |
+| Chat / Exercise | Visible "Subject" and "Chapter · optional" labels; dynamic composer placeholder plus a blocked-send reason; centered 1000 dp reading column; exercise replace now asks for confirmation and distinguishes Generate/Replace. |
+| History / drawer | "Tool history" title, real Back (single pop), visible metadata + 48 dp delete button, empty-state "Go back"; drawer shows class context and 48 dp headings/footer rows. |
+| Accessibility / theme | Stronger outline roles for AA UI contrast; 48 dp segmented/dropdown targets; 40 × 48 dp citation links with full TalkBack titles; decorative images cleared from the accessibility tree; reduced-motion splash uses a static mascot. |
+
+**Copy corrections:** no "Class 11/12" or "NCERT" claims; MSBSHSE/HSC wording; quota errors no
+longer suggest another account; Help explains local history, Android backup and image upload.
+
+**Files:** theme tokens (`Color.kt`, `Theme.kt`, `Type.kt`, `Dimens.kt`); state
+(`AppUiState.kt`, `AppViewModel.kt`, `UiEvent.kt`); shell/screens/overlays
+(`RootShell.kt`, `AppNavHost.kt`, `PlaceholderScreens.kt`, `PenguinSheets.kt`,
+`PenguinDrawer.kt`, `ToolCard.kt`, `FilterRow.kt`, `PenguinButtons.kt`,
+`ChatWidgets.kt`, `CitationChips.kt`, `PenguinEmptyState.kt`); copy (`MockAi.kt`,
+`FriendlyErrors.kt`, `ConnectionTest.kt`); tests (`GoldenPathTest.kt`,
+`PenguinTokenTest.kt`, `Phase7WiringTest.kt`, `StateFoundationTest.kt`,
+`MockDataTest.kt`).
+
+**Verification:** JVM **630/0/0**, `assembleDebug` + `assembleDebugAndroidTest` green,
+`lintDebug` 0 errors (42 warnings/3 hints). Device visual QA and instrumented `GoldenPathTest`
+are **UNVERIFIED**; the owner controls device testing. No commit/push.
+
+## UI-2 — tablet chat + citation hierarchy (2026-11-29, uncommitted)
+
+| Area | Change |
+|---|---|
+| Reading column | `ReaderMaxWidthDp` **760 → 1000 dp**. At 1280 dp landscape the column is ~78 % of the window (was 59 %); at 800 dp it follows the window. User bubbles are 82 % of the capped column, not the unbounded window. |
+| Top bar | On ≥600 dp the leading slot gets a spacer equal to `(trailingSlots - 1) × 48 dp`, balancing a 48 dp Back against the NewChat/History/Settings cluster. The weighted centre slot (and pill) now sits on the true window centre; compact phones keep the old layout so the pill is not squeezed. |
+| Citations | Replaced six 48 dp filled pills (140 dp truncated titles) with a muted `Source/Sources` label and text-only `S1…S6` links. Each link is 40 × 48 dp; no fill, no truncation; full title is in the TalkBack label and `CitationDetailSheet`. On ≥600 dp the index and copy/regenerate share one 48 dp row; on phones the action row sits below. |
+| Bubble width | `maxWidthFractionDp()` now derives the actual window width from `LocalWindowInfo.containerSize` instead of the deprecated `Configuration.screenWidthDp` read, clearing a lint warning. |
+
+**Files:** `ui/theme/Dimens.kt`, `ui/components/PenguinTopBar.kt`,
+`ui/components/CitationChips.kt`, `ui/components/ChatWidgets.kt`,
+`ui/screens/PlaceholderScreens.kt`, `StateFoundationTest.kt`, `docs/project-context.md`,
+memory files.
+
+**Verification:** JVM **630 / 0 failures / 0 errors / 12 skipped** (51 files); `assembleDebug` +
+`assembleDebugAndroidTest` BUILD SUCCESSFUL; `lintDebug` **0 errors / 42 warnings / 3 hints**
+(no warning in changed files). The latest APK was **installed** on TB336FU (2026-11-29 08:51);
+owner visual QA is pending and remains **UNVERIFIED**.
+
 ## In progress
 
-**None.** P1d + P0-stream + SVG-P0 + SVG-DRAW + the docs guard are committed and pushed on
-`test-branch`; `svg-test` was merged and deleted. Stay on `test-branch`.
+**Owner visual review of the UI refresh + UI-2 on the installed APK** is the only pending step.
+The code is uncommitted in the working tree; existing P1d/SVG work remains committed at `ff6e909`.
+The agent did not take screenshots, tap through the app, or run device tests.
 
 **M5 complete** — fast-forward merged into `test-branch` and pushed as `1978f25`.
 
@@ -193,20 +247,24 @@ updated hook installed and smoke-tested (`exit 0`).
 
 ## NEXT ACTION
 
-**No code action pending.** `test-branch` is clean and pushed at `1978f25`; owner confirmed smooth
-scrolling. Stay on `test-branch` and start the next task only on explicit request.
+**Owner visual QA is the only pending step.** The latest APK is installed. Ask the owner to check
+the 360 dp and 1280 × 800 landscape layouts: source footer (one row, no pill), top-bar pill
+centred, chat column ≈1000 dp, first-run flow, key save feedback, history delete/undo and
+reduced-motion splash. Do **not** take screenshots or tap through the app unless the owner asks.
+If the owner approves, commit the **32-file** diff and update this file with the commit hash; do
+**not** commit before the owner asks.
 
 1. If a *new* freeze appears later: use **low-overhead** evidence — reset `dumpsys gfxinfo`,
    capture `framestats`, or add one-shot timing around Markdown/LaTeX/table/diagram draw. **Do
    not** run `am profile --sampling 1000` again; it caused an ANR on this debug build (KI-T2).
    Remaining known bounded cost: active-tail scan/split is linear within the 6k/12k caps (KI-09).
 
-### P0-stream evidence (this session)
+### P0-stream evidence (earlier reference)
 
 | Check | Result |
 |---|---|
-| JVM unit tests | **629 / 0 failures / 0 errors / 12 skipped** (51 files) |
-| `:app:assembleDebug` | SUCCESSFUL, APK 34,184,000 bytes; `adb install -r` **Success** |
+| JVM unit tests | **630 / 0 failures / 0 errors / 12 skipped** (51 files) |
+| `:app:assembleDebug` | SUCCESSFUL, APK 34,184,000 bytes (2026-11-29); `adb install -r` **Success** 2026-11-29 08:51 |
 | `:app:lintDebug` | 0 errors, 42 warnings, 3 hints |
 | Focused P0 suites | `StreamingPatchGateTest` + `StreamingRenderCacheTest` green |
 | SVG-P0 fix | `KsvgDiagramRenderer.parse()` runs sanitise + polish + hash + KSVG parse on `Dispatchers.Default` |
@@ -232,7 +290,7 @@ Workaround: read the XML/report, or use a USB serial.
 
 | Suite | Command | State |
 |---|---|---|
-| JVM unit | `./gradlew :app:testDebugUnitTest` | green, 629 tests (12 skipped live-tests) |
+| JVM unit | `./gradlew :app:testDebugUnitTest` | green, 630 tests (12 skipped live-tests) |
 | Instrumented | `./gradlew :app:connectedDebugAndroidTest` | compiles; needs a USB device (spurious FAILED, see above) |
 | Build | `./gradlew :app:assembleDebug` | green |
 | Memory | `python3 scripts/validate-memory.py` | PASS, 39 checks (includes project-context freshness) |

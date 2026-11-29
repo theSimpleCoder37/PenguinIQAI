@@ -6,6 +6,75 @@
 
 ---
 
+## 2026-11-29 — Tablet chat width, centred top bar, calm citation footer (uncommitted)
+
+**Problem:** a 1280 × 800 landscape tablet still rendered chat in a narrow 760 dp strip; the
+tool-selection pill sat 48 dp left of the window centre because the top bar balanced one leading
+Back against three trailing actions; and six filled citation pills with truncated 140 dp titles
+outweighed short answers, wrapped S6 onto a lonely second row and repeated the same references.
+
+**Change:**
+- **Reading column:** `ReaderMaxWidthDp` 760 → **1000 dp**; filters, messages and composer stay
+  aligned. User bubbles cap at 82 % of the reading column.
+- **Top bar:** on ≥600 dp a leading spacer equal to `(trailingSlots − 1) × 48 dp` balances the
+  action cluster, making the weighted centre slot and pill truly centred; compact phones unchanged.
+- **Citations:** removed the filled, truncated pills. A muted `Source/Sources` label plus
+  text-only `S1…S6` links (40 × 48 dp hit area) now opens the existing `CitationDetailSheet`;
+  full titles live in the TalkBack label. On ≥600 dp the index shares one 48 dp row with
+  copy/regenerate; on phones the actions sit below.
+- **Window width:** bubble cap now reads `LocalWindowInfo.current.containerSize` instead of the
+  lint-flagged `Configuration.screenWidthDp`.
+
+**Files:** `Dimens.kt`, `PenguinTopBar.kt`, `CitationChips.kt`, `ChatWidgets.kt`,
+`PlaceholderScreens.kt`, `StateFoundationTest.kt`, `docs/project-context.md`, memory files.
+
+**Verification:** JVM **630 tests / 0 failures / 0 errors / 12 skipped** (51 files);
+`:app:assembleDebug` **BUILD SUCCESSFUL**; `:app:lintDebug` **0 errors / 42 warnings / 3 hints**
+(no warning in the changed files). The latest APK was **installed** on TB336FU on 2026-11-29 at
+08:51; the owner controls visual QA, which remains **UNVERIFIED**. No commit/push; HEAD stays
+`ff6e909`.
+
+---
+
+## 2026-11-28 — UI/UX refresh: clearer first run, controls, history and copy (uncommitted)
+
+**Problem:** first-run users landed on a tool picker with no explanation and a key field that
+auto-focused; the Home screen repeated the class selector; filter labels were only placeholders;
+History's empty CTA implied a chooser; exercise regeneration replaced attempts without warning;
+several targets were 32–36 dp and the outline role was below AA for UI text.
+
+**Change:**
+- **First run:** Home now renders a welcome state when `isSetup` is false. "Set up PenguinIQ"
+  opens the existing Settings sheet in welcome mode (`settingsWelcome`), with a plain-language
+  promise, the class/key fields, privacy copy and "Start studying". No route was added.
+- **Home:** removed the duplicate tool pill; 40 dp tool icon plates, clearer descriptors, full-row
+  targets, static class context and an honest Class 12 "Coming soon" line.
+- **Settings:** Class 12 is disabled; 48 dp class/theme/link/test controls; no auto-focus; live
+  `Saving…/Saved/Failed` status for the debounced Keystore write; dynamic missing-field message;
+  corrected backup and privacy wording.
+- **State:** `SetApiKey` debounces saves by 300 ms, clears immediately on blank, ignores stale
+  completions and rethrows cancellation. `isSetup` uses `isValidApiKeyFormat`, so the app never
+  promises setup with an unusable key.
+- **Chat/exercise:** visible Subject and Chapter labels, dynamic composer placeholder and
+  blocked-send reason, 760 dp centered reading column; replacing an exercise requires confirmation.
+- **History/drawer:** "Go back" empty state, single `popBackStack()`, visible tool/subject/chapter
+  metadata and 48 dp delete; drawer shows the class context.
+- **A11y/theme:** stronger `outline` token for AA UI contrast; 48 dp citations/segments/dropdowns;
+  decorative mascot removed from semantics; reduced-motion splash shows a static mascot.
+- **Copy:** corrected About/Tutorial/Help to Class 11 MSBSHSE/HSC, local-history and Android-backup
+  facts, image-upload disclosure and quota errors that no longer suggest another account.
+
+**Files:** 31 modified (21 app source, 5 tests, `docs/project-context.md`, 4 memory files); no new
+files, dependencies, prompts, routes or Room changes.
+
+**Verification:** `testDebugUnitTest` **630 tests, 0 failures, 0 errors, 12 skipped** (51 files);
+`assembleDebug` and `assembleDebugAndroidTest` **BUILD SUCCESSFUL**; `lintDebug` **0 errors, 42
+warnings, 3 hints** (same pre-existing advice). The debug APK was installed on **TB336FU**;
+structured visual QA and the instrumented `GoldenPathTest` are still **UNVERIFIED**. Not
+committed; HEAD remains `ff6e909`.
+
+---
+
 ## 2026-11-28 — Performance work merged into `test-branch`
 
 **Result:** the complete P1d + P0-stream + SVG-P0 + SVG-DRAW + docs-freshness guard work was

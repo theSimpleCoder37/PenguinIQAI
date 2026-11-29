@@ -252,3 +252,77 @@ single-thread-affine: construction/prewarm happen on the Default coroutine, all 
 sequentially on main, never concurrently.
 **Outcome (2026-11-28):** owner confirmed long-chat scrolling is smooth around SVG diagrams on the
 installed debug build; no further renderer work is open from this report.
+## D-024 — First run is Home + a state-driven welcome sheet, not a new route
+**Date:** 2026-11-28 · **Status:** ACCEPTED
+**Context:** a new user landed on the tool picker with no explanation, while Settings auto-focused
+the key field. A dedicated onboarding route would add navigation state and duplicate the existing
+class/key controls.
+**Decision:** keep the five-route graph. `HomeScreen` renders a welcome state when setup is
+incomplete; the setup CTA opens the existing `SettingsSheet` with `settingsWelcome = true`. That
+flag (not `isSetup`) controls the welcome copy, so finishing the fields does not swap the sheet
+under the user's hands; dismissal clears it. `ScrimTap`/`OpenSettings` own the transition.
+**Alternatives rejected:** a new onboarding destination (more nav state, duplicate controls);
+auto-focusing the key field (keyboard hides context, poor for screen readers).
+**Consequences:** setup and later edits share one sheet. The welcome state is transient and resets
+on dismissal; a process restart with a valid key goes straight to the normal Home.
+
+## D-025 — 760 dp reading column applies to content, not the whole shell
+**Date:** 2026-11-28 · **Status:** SUPERSEDED (2026-11-29 by D-027)
+**Context:** full-width chat/filter/input rows are hard to read on tablets, but capping the shell
+would also shrink the drawer and dialogs.
+**Decision:** `ReaderMaxWidthDp = 760.dp` caps message content, filters and the composer; the
+drawer, sheets and background remain full-window. No nav rail or two-pane layout was added.
+**Alternatives rejected:** a navigation rail (new navigation model, unapproved); capping the whole
+shell (overlays become unnecessarily narrow).
+**Consequences:** the reading measure stays comfortable at large widths without changing existing
+`contentColumnWidthDp` callers or navigation. Visual QA on a tablet is still required.
+
+## D-026 — API-key saves are debounced and visibly acknowledged; clearing is immediate
+**Date:** 2026-11-28 · **Status:** ACCEPTED
+**Context:** a Keystore write on every keystroke is wasteful and can race, while a silent write
+gives no confidence that the key will survive a restart.
+**Decision:** `SetApiKey` updates the in-memory value immediately, sets `Saving`, waits 300 ms, then
+writes; completion sets `Saved` or retryable `Failed` only if the field still holds that value
+(stale-event guard). A blank value clears the stored key immediately before the debounce, so
+backgrounding after deletion cannot restore an old secret. `CancellationException` is rethrown,
+never shown as a save failure. `isSetup` uses
+`isValidApiKeyFormat`, matching the request gate.
+**Alternatives rejected:** saving only on dismiss (closing during a write is ambiguous); saving on
+every keystroke (I/O churn, races); silent save (no recovery path).
+**Consequences:** the sheet needs a visible live-region status; failure is shown even after the
+field is cleared, because the old key may still be stored. No key value is ever logged.
+
+## D-027 — Adaptive 1000 dp reading column and a truly centred top bar
+**Date:** 2026-11-29 · **Status:** ACCEPTED
+**Context:** on a 1280 × 800 landscape tablet the 760 dp reading column used only 59 % of the
+window, so a short chat still looked like a portrait strip with 260 dp gutters. Separately, the top
+bar's centre slot was weighted between a 48 dp leading Back and a 144 dp trailing cluster
+(New Chat, History, Settings), so its midpoint — and the tool pill — sat 48 dp left of the window
+centre.
+**Decision:** raise `ReaderMaxWidthDp` to **1000 dp** (78 % at 1280 dp; 800 dp windows follow the
+window) and keep filters, messages and composer on the same column. Cap user bubbles at 82 % of
+that column, not of the unbounded window. On ≥600 dp, add a leading spacer of
+`(trailingSlots − 1) × 48 dp` so both top-bar clusters reserve equal width; below 600 dp keep the
+old layout because a 96 dp spacer would squeeze the 176 dp pill floor.
+**Alternatives rejected:** 840–900 dp cap (still narrow at 1280); absolute-positioning the pill
+(breaks compact/multi-window); widening only the message list (filters/composer would misalign);
+fixing the shift by shrinking trailing icons (loses 48 dp targets).
+**Consequences:** prose at 1000 dp is long; the owner explicitly asked for a tablet-wide chat, and
+the cap still leaves 140 dp gutters at 1280. Compact phones are unchanged. Device visual QA is
+still required.
+
+## D-028 — Citations are a compact footnote-style source index, not pills
+**Date:** 2026-11-29 · **Status:** ACCEPTED
+**Context:** six 48 dp filled citation pills with 140 dp ellipsized titles outweighed a 3–4 line
+answer, looked like primary buttons, wasted two rows (a lone S6 on the second), and repeated the
+same reference alongside inline `[S1]` and the model's `Sources:` line.
+**Decision:** render a muted `Source/Sources` label plus text-only `S1…S6` links. No fill, no
+truncated title; the full title is exposed to TalkBack and in `CitationDetailSheet` on tap. Links
+keep a 40 × 48 dp hit area. On ≥600 dp the index shares one 48 dp footer row with copy/regenerate;
+on compact phones the action row sits below. FlowRow is only a narrow-window fallback.
+**Alternatives rejected:** smaller/tonal pills (still button-like and ellipsized); a single
+`Sources · 6` row opening a new all-sources sheet (extra tap, new state, less direct mapping);
+clickable inline citations only (markdown hit-testing is a larger, riskier change).
+**Consequences:** source titles are no longer visible at a glance, but they were truncated and
+unreadable before; six ids fit one 360 dp row. The model-generated `Sources:` line is unchanged —
+removing it belongs to a versioned prompt change, not a UI hack.
