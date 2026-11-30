@@ -85,11 +85,12 @@ fun TokenGallery(modifier: Modifier = Modifier) {
 
         SectionTitle("Shapes — §2.4")
         Row(horizontalArrangement = Arrangement.spacedBy(S3)) {
-            ShapeSample("r-sm 8", RoundedCornerShape(R_SM))
-            ShapeSample("r-md 12", RoundedCornerShape(R_MD))
+            ShapeSample("mark 8", RoundedCornerShape(R_SM))
+            ShapeSample("surface 16", SurfaceShape)
+            ShapeSample("selector 12", SelectorChipShape)
             ShapeSample("bubble 16", BubbleShape)
-            ShapeSample("sheet/input 24", SheetTopShape)
-            ShapeSample("pill 999", PillShape)
+            ShapeSample("sheet 16", SheetTopShape)
+            ShapeSample("pill full", PillShape)
         }
 
         SectionTitle("Spacing — S1..S6")

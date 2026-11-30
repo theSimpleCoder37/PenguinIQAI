@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -31,10 +30,11 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.penguiniq.ai.ui.state.ToastData
+import com.penguiniq.ai.ui.theme.SurfaceShape
 
 /*
  * Toast / Snackbar (frontend.md §3.11; roadmap 7.6) — inverse surface, inset
- * 16, bottom 88 dp (floats above the input bar), min-h 48, r12, e2; optional
+ * 16, bottom 88 dp (floats above the input bar), min-h 48, shared surface radius, e2; optional
  * trailing Undo; liveRegion semantics (§13 accessibility mapping).
  *
  * 15.3: enter/exit 250 ms — opacity + translateY 8→0 (§9 "Toast show 250 ms
@@ -74,7 +74,7 @@ fun PenguinToastHost(
         ) {
             shown?.let { data ->
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
+                    shape = SurfaceShape,
                     color = MaterialTheme.colorScheme.inverseSurface,
                     shadowElevation = com.penguiniq.ai.ui.theme.E2,
                     modifier = Modifier

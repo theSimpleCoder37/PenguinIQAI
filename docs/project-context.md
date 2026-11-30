@@ -5,8 +5,8 @@
 > to be careful about* by reading only this document. It is the stable-technical source of
 > truth; changing status lives in `.agent-memory/`.
 >
-> **Last verified against source:** 2026-11-29 (branch `test-branch`; source commit `ff6e909`;
-> adaptive chat width, balanced top bar and compact citation source index reviewed).
+> **Last verified against source:** 2026-11-29 (branch `test-branch`; source commit `7e3b8e8`
+> plus the uncommitted Phase 18.12 tree; compact selectors, adaptive 1000 dp width, three shape roles).
 > **Verification state:** every claim below was read from the actual files listed in §4.
 > Anything marked UNKNOWN/UNVERIFIED was not confirmed.
 
@@ -191,7 +191,7 @@ PenguinIQAI/
 │       │   │   ├── ui/           # compose: shell, navigation, screens, components, markdown, theme
 │       │   │   └── practice/     # preview-only sandbox (unreferenced by app)
 │       │   └── res/              # theme, drawables (penguin art), xml backup rules
-│       ├── test/java/…           # 49 JVM test files (607 tests)
+│       ├── test/java/…           # 52 JVM test files (640 tests)
 │       └── androidTest/java/…    # 5 instrumented tests (golden path, migrations 4→5, 5→6, diagrams)
 ```
 
@@ -298,7 +298,7 @@ Detection is deliberately permissive so a real figure is not lost: a fence whose
 Every document passes `SvgSanitizer` (allowlist incl. `symbol`/`use`, `clipPath`, `mask`, `pattern`, `textPath`; 64 KB, 300 elements, depth 16, no DOCTYPE/ENTITY/`on*=`/external href/`data:`/second root) and is then parsed by `KsvgDiagramRenderer` on `Dispatchers.Default` with a 1.2 s timeout and an SHA-256 keyed LRU (24 entries). The parsed document owns one `KSVGDrawable`; KSVG's render scene is built once during parsing (a 512 px software `Picture` prewarm, still off the UI thread), so card and fullscreen draws only update the viewport and replay the cached tree. The card size comes from the document aspect ratio, clamped to 130 dp–52 % of screen height; KSVG honours `preserveAspectRatio`, so a clamped card letterboxes instead of stretching (regression test: `diagram_letterboxes_instead_of_stretching`). The full-screen view is vector and zoomable (pinch 1–4×, pan, double-tap to fit). Content appears at **full opacity immediately** — no fade, matching the streaming invariant.
 
 ### 5.9 UI shell and screens
-- `RootShell` stacks: bottom nav pill, drawer scrim, sheets, dropdowns, toasts — all driven by `AppUiState` booleans; uses system-bar insets and caps the drawer at 400 dp. Chat/exercise use a 1000 dp reading-column cap on tablets, and the top bar balances its leading/trailing slots on ≥600 dp so the centre pill is on the true window centre.
+- `RootShell` stacks: bottom nav pill, drawer scrim, sheets, dropdowns, toasts — all driven by `AppUiState` booleans; uses system-bar insets and caps the drawer at 400 dp. Chat/exercise use a 1000 dp adaptive reading-column cap (78% at 1280 landscape); Subject and Chapter are two independent filled form chips in one row, and Buddy's reply-language toggle sits below the composer. The top bar balances its leading/trailing slots on ≥600 dp so the centre pill is on the true window centre.
 - `PlaceholderScreens.kt` contains the real screens (name is historical): `SplashScreen`, `HomeScreen`, `ChatScreen`, `ExerciseScreen`, `HistoryScreen`.
 - Chat and Exercise use **instant** scroll following (no animated re-targeting during streams). The list anchors the **bottom** of the last item, follows only when the user is at the real list end (`!canScrollForward`), and a real user drag releases follow; a newly added message force-follows once.
 - `ChatWidgets.kt`: waiting words, bubbles, `AiText` (rich render), `AiError` + Retry, copy/regenerate meta row, attachment chip, fullscreen viewer, composer input bar.
@@ -497,7 +497,7 @@ Config comes from `BuildConfig.SUPABASE_URL` / `SUPABASE_ANON_KEY` (generated fr
 **Commands (from repo root):**
 ```bash
 ./gradlew :app:assembleDebug          # build debug APK
-./gradlew :app:testDebugUnitTest      # 51 JVM test files, 630 tests
+./gradlew :app:testDebugUnitTest      # 52 JVM test files, 640 tests
 ./gradlew :app:connectedDebugAndroidTest   # instrumented (needs device/emulator)
 ./gradlew :app:installDebug           # install on connected device
 ./gradlew :app:assembleRelease        # release (note: optimization disabled in config)
@@ -554,7 +554,7 @@ python3 scripts/validate-memory.py            # validate memory docs
 
 ## 15. Testing Architecture
 
-- **JVM unit tests (51 files, 630 tests at last run, 12 skipped)** in `app/src/test/java/com/penguiniq/ai/`, organised by development phase (`Phase3RemoteConfigTest`, `Phase5RetrievalTest`, `Phase11RRoutingTest`, …) plus focused suites for streaming/scroll (`StreamingPatchGateTest`, `StreamingRenderCacheTest`, `RendererPerformanceTest`), rendering (`StreamingRenderPolishTest`, `MarkdownStreamingLexerTest`, `MathMeasureTest`), diagrams (`SvgBlocksTest`, `SvgQualityTest`, `SvgParseTest`, `DiagramSubjectFixturesTest`, `PromptDiagramTest`, `DiagramRequestTest`), state (`StateFoundationTest`, `PhaseQueueTest`), and pure logic (`UsageCalculatorTest`, `PromptContractTest`, `MultiQuestion` cases).
+- **JVM unit tests (52 files, 640 tests at last run, 12 skipped)** in `app/src/test/java/com/penguiniq/ai/`, organised by development phase (`Phase3RemoteConfigTest`, `Phase5RetrievalTest`, `Phase11RRoutingTest`, …) plus focused suites for streaming/scroll (`StreamingPatchGateTest`, `StreamingRenderCacheTest`, `RendererPerformanceTest`), rendering (`StreamingRenderPolishTest`, `MarkdownStreamingLexerTest`, `MathMeasureTest`), diagrams (`SvgBlocksTest`, `SvgQualityTest`, `SvgParseTest`, `DiagramSubjectFixturesTest`, `PromptDiagramTest`, `DiagramRequestTest`), state (`StateFoundationTest`, `PhaseQueueTest`), and pure logic (`UsageCalculatorTest`, `PromptContractTest`, `MultiQuestion` cases).
 - **Contract tests:** `PromptContractTest` verifies the shared prompt contract section is present and byte-identical across the three assets; `PromptDiagramTest` runs the prompt's own worked SVG example through the real sanitiser + KSVG parser (so the prompts can never teach a format the app cannot draw); prompt integrity is additionally enforced at runtime by SHA-256 comparison in `validateWirePayload`. The prompt directory is declared as a `Test` task input so an asset-only edit re-runs the suite. `Phase1ContractsTest` pins domain contracts; `PenguinTokenTest` pins design tokens.
 - **Live tests are opt-in/skipped** by default (`Phase4LiveTransportTest`, `Phase5LiveRetrievalTest`, `Phase6LiveToolsTest`) — they need real keys and are excluded from the normal green run.
 - **Instrumented tests (5 classes):** `GoldenPathTest` (smoke), `Migration4To5Test`, `Migration5To6Test` (Room `MigrationTestHelper` with committed schema JSONs), `ExampleInstrumentedTest`, and `DiagramRenderTest` (8 cases: ink is actually drawn, dense gradient/clipPath/`<use>` document, aspect-ratio letterboxing, ordering, pending/invalid cards, full-screen tap).

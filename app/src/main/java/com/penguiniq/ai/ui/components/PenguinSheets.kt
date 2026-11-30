@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -45,7 +44,10 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.text.KeyboardOptions
@@ -61,13 +63,14 @@ import com.penguiniq.ai.data.Syllabus
 import com.penguiniq.ai.net.isValidApiKeyFormat
 import com.penguiniq.ai.ui.state.ApiKeySaveState
 import com.penguiniq.ai.ui.theme.PenguinIQTheme
-import com.penguiniq.ai.ui.theme.R_MD
+import com.penguiniq.ai.ui.theme.PillShape
 import com.penguiniq.ai.ui.theme.SheetTopShape
+import com.penguiniq.ai.ui.theme.SurfaceShape
 import com.penguiniq.ai.ui.theme.ThemePref
 
 /*
  * Bottom sheets (frontend.md §3.7–3.9; roadmap 7.2–7.4).
- * Shared geometry: handle 36×4 r-full, max-h 78%, top r24, e2, 250 ms slide;
+ * Shared geometry: handle 36×4 r-full, max-h 78%, top shared surface radius, e2, 250 ms slide;
  * persist-on-change (no save button). Body column: gap 16, padding 12/24/32.
  */
 
@@ -106,7 +109,7 @@ internal fun SheetScaffold(
         dragHandle = {
             Surface(
                 color = MaterialTheme.colorScheme.outline,
-                shape = RoundedCornerShape(100),
+                shape = PillShape,
                 modifier = Modifier
                     .padding(top = 12.dp, bottom = 4.dp)
                     .width(36.dp)
@@ -207,13 +210,13 @@ private fun UsageBar(
         modifier = modifier
             .fillMaxWidth()
             .height(8.dp)
-            .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(100)),
+            .background(MaterialTheme.colorScheme.surfaceVariant, PillShape),
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth(fraction)
                 .height(8.dp)
-                .background(fillColor, RoundedCornerShape(100)),
+                .background(fillColor, PillShape),
         )
     }
 }
@@ -338,7 +341,7 @@ private fun UsageWarningBanner(
     }
 
     Surface(
-        shape = RoundedCornerShape(R_MD),
+        shape = SurfaceShape,
         color = container,
         modifier = Modifier.fillMaxWidth(),
     ) {
@@ -427,7 +430,7 @@ private fun UsageSection(
 
         // Main usage card — subtle surfaceContainer so it reads as a group
         Surface(
-            shape = RoundedCornerShape(R_MD),
+            shape = SurfaceShape,
             color = MaterialTheme.colorScheme.surfaceContainer,
             modifier = Modifier.fillMaxWidth(),
         ) {
@@ -598,7 +601,7 @@ fun SettingsSheet(
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             FieldLabel("Gemini API key")
             Surface(
-                shape = RoundedCornerShape(R_MD),
+                shape = SurfaceShape,
                 color = Color.Transparent,
                 border = BorderStroke(
                     1.dp,
@@ -824,7 +827,7 @@ fun PickerSheet(
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         // Search box — leading Search icon, trailing Clear when query non-empty
         Surface(
-            shape = RoundedCornerShape(R_MD),
+            shape = SurfaceShape,
             color = Color.Transparent,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
             modifier = Modifier
@@ -935,7 +938,12 @@ private fun PickerRow(
         // primary text + check. surfaceVariant resolves per theme (token-pure).
         color = if (selected) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
                 else Color.Transparent,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics {
+                this.selected = selected
+                role = Role.RadioButton
+            },
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -975,7 +983,7 @@ private fun PickerRow(
             if (selected) {
                 androidx.compose.material3.Icon(
                     imageVector = PenguinIcons.Check,
-                    contentDescription = "Selected",
+                    contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(24.dp),
                 )

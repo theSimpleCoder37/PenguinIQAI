@@ -6,6 +6,61 @@
 
 ---
 
+## 2026-11-29 — Phase 18.12b adaptive width + selector-chip refinement (uncommitted)
+
+**Problem:** after the first install the owner saw two regressions. The new 800 dp reading cap made
+1280 × 800 landscape look like a centred portrait box with 240 dp gutters. The Subject/Chapter
+chips still looked like the full tool pill, and tapping one flashed a rectangular ripple around
+the invisible 48 dp hit box.
+
+**Change:**
+- **Adaptive width:** `ReaderMaxWidthDp` restored **1000 dp** (78% at 1280, follows the window
+  below that). The prior tablet behaviour is back; D-027a is superseded by D-031.
+- **Distinct selectors:** chips now use a dedicated `SelectorChipShape` (**12 dp**), a neutral
+  `surfaceVariant` fill and a 1 dp outline. The tool pill remains a 40 dp transparent full pill;
+  surfaces remain 16 dp. Value-only labels, 32 dp visual and 48 dp touch are unchanged.
+- **No rectangle flash:** outer `clickable` uses `indication = null`; press feedback is an
+  animated inside-chip fill/border color (primary border + caret) clipped to the visible chip.
+- **Tests/docs:** bubble-width expectations now use the 1000 dp cap; token tests assert the 12 dp
+  selector role and 1000 dp width.
+
+**Verification:** JVM **640 / 0 failures / 0 errors / 12 skipped** (52 files);
+`:app:assembleDebug` green; installed on TB336FU **2026-11-29 16:47** (34,184,000 bytes; SHA-256
+`473f77fd…158ed2`). Owner visual QA remains **UNVERIFIED**. No commit/push; HEAD stays `7e3b8e8`.
+
+## 2026-11-29 — Phase 18.12 compact selectors, Buddy mode footer, two shape roles (uncommitted)
+
+**Problem:** the chat header spent 263 dp on two labelled filter rows and a Buddy language
+segmented control; at 1280 × 800 that left only 450 dp (56.3%) for the answer. The app also mixed
+8/12/16/24/100 dp radii, so sheets, composer and drawer looked like different materials.
+
+**Change:**
+- **Selectors:** Subject and Chapter remain **two independent, always-visible chips** (the owner
+  rejected merging them). One 48 dp row; 32 dp visual pill + 48 dp tap box; value-only labels
+  `Subject`, `All chapters`, `Chapter`; transparent + 1 dp outline; single-line ellipsis; the
+  existing `PickerSheet` is the menu. Chapter is disabled until a subject exists and keeps AA text.
+- **Widths:** compact cap 45% (148/130 dp at 328/288 rows), wide 55%; reading column 1000 → **800 dp**
+  (768 dp content at 1280).
+- **Buddy mode:** removed the header segmented pill; a 28 dp visual / 48 dp touch
+  `⇄ Hinglish` / `⇄ English` chip sits below the composer and toggles the persisted mode directly;
+  absent on Answer/Exercise.
+- **Shapes:** new `SurfaceShape = 16 dp` is the only rounded-rectangle role; `PillShape = full`
+  is the only pill. All M3 slots map to 16; sheets/composer/drawer/toast/cards/dropdown/buttons/
+  citation panels use it. Segmented selection is quiet `secondaryContainer`.
+- **A11y:** full chip/mode descriptions and action labels; picker rows expose selected + radio
+  role; decorative check icon excluded.
+
+**Files:** `Dimens.kt`, `Shape.kt`, `SelectorChipModel.kt` (new), `FilterRow.kt`,
+`ChatWidgets.kt`, `PenguinSheets.kt`, `PenguinButtons.kt`, `PenguinTopBar.kt`,
+`PenguinDrawer.kt`, `PenguinDropdownMenu.kt`, `PenguinToast.kt`, `CitationSheet.kt`,
+`ToolCard.kt`, `PlaceholderScreens.kt`, `TokenGallery.kt`; tests
+`Phase18_12SelectorChipTest.kt` (new), `PenguinTokenTest.kt`, `StateFoundationTest.kt`.
+
+**Verification:** JVM **640 tests / 0 failures / 0 errors / 12 skipped** (52 files);
+`:app:assembleDebug` **BUILD SUCCESSFUL**; latest APK **installed** on TB336FU 2026-11-29 16:25.
+Lint was not re-run after the shape sweep. Owner visual QA remains **UNVERIFIED**. No commit/push;
+HEAD stays `7e3b8e8`.
+
 ## 2026-11-29 — Tablet chat width, centred top bar, calm citation footer (uncommitted)
 
 **Problem:** a 1280 × 800 landscape tablet still rendered chat in a narrow 760 dp strip; the

@@ -27,9 +27,9 @@ import com.penguiniq.ai.data.Tool
 import com.penguiniq.ai.data.toolLabel
 import com.penguiniq.ai.ui.theme.PenguinIQTheme
 import com.penguiniq.ai.ui.theme.S2
+import com.penguiniq.ai.ui.theme.SurfaceShape
 import com.penguiniq.ai.ui.theme.S3
 import com.penguiniq.ai.ui.theme.E1
-import com.penguiniq.ai.ui.theme.R_LG
 import com.penguiniq.ai.ui.theme.IconSize
 import com.penguiniq.ai.ui.theme.IconSizeSm
 
@@ -50,7 +50,7 @@ fun ToolCard(
 
     Surface(
         onClick = onClick,
-        shape = androidx.compose.foundation.shape.RoundedCornerShape(R_LG),
+        shape = SurfaceShape,
         color = MaterialTheme.colorScheme.surfaceContainer,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         shadowElevation = E1,

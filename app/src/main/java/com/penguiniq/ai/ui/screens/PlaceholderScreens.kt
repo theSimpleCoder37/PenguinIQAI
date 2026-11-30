@@ -34,7 +34,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
@@ -81,7 +80,6 @@ import com.penguiniq.ai.ui.components.PenguinMenuItem
 import com.penguiniq.ai.ui.components.PenguinOutlineButton
 import com.penguiniq.ai.ui.components.PenguinTertiaryButton
 import com.penguiniq.ai.ui.components.PenguinTopBar
-import com.penguiniq.ai.ui.components.SegmentedPill
 import com.penguiniq.ai.ui.components.SessionRow
 import com.penguiniq.ai.ui.components.TopBarCenter
 import com.penguiniq.ai.ui.components.ToolCard
@@ -89,12 +87,13 @@ import com.penguiniq.ai.ui.components.UserBubble
 import com.penguiniq.ai.ui.components.WaitingWords
 import com.penguiniq.ai.ui.theme.CaveatTitle
 import com.penguiniq.ai.ui.theme.PenguinIQTheme
+import com.penguiniq.ai.ui.theme.PillShape
+import com.penguiniq.ai.ui.theme.SurfaceShape
 import com.penguiniq.ai.ui.theme.ThemePref
 import com.penguiniq.ai.ui.theme.S3
 import com.penguiniq.ai.ui.theme.E1
 import com.penguiniq.ai.ui.theme.GateTextMaxWidth
 import com.penguiniq.ai.ui.theme.LocalPenguinColors
-import com.penguiniq.ai.ui.theme.R_XL
 import com.penguiniq.ai.ui.theme.ReaderMaxWidthDp
 import kotlinx.coroutines.delay
 
@@ -291,7 +290,7 @@ private fun ReadyHome(onPickTool: (Tool) -> Unit) {
     )
     Spacer(Modifier.height(8.dp))
     Surface(
-        shape = RoundedCornerShape(100),
+        shape = PillShape,
         color = MaterialTheme.colorScheme.primaryContainer,
     ) {
         Text(
@@ -423,21 +422,6 @@ fun ChatScreen(
             onOpenSubjectPicker = { onOpenPicker(com.penguiniq.ai.ui.state.PickerKind.SUBJECT) },
             onOpenChapterPicker = { onOpenPicker(com.penguiniq.ai.ui.state.PickerKind.CHAPTER) },
         )
-        if (isBuddy) {
-            Row(
-                horizontalArrangement = Arrangement.Center,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-            ) {
-                SegmentedPill(
-                    options = listOf("English", "Hinglish"),
-                    selectedIndex = if (buddyMode == com.penguiniq.ai.data.BuddyMode.HINGLISH) 1 else 0,
-                    onSelect = { onSetMode(if (it == 1) com.penguiniq.ai.data.BuddyMode.HINGLISH else com.penguiniq.ai.data.BuddyMode.SIMPLE) },
-                    modifier = Modifier.widthIn(max = 280.dp),
-                )
-            }
-        }
 
         // Keep a screen's worth of messages composed on both sides of the
         // viewport. Without it LazyColumn disposes an item as soon as it leaves
@@ -670,6 +654,20 @@ fun ChatScreen(
                 "Choose a subject above to send your question."
             } else {
                 null
+            },
+            replyModeHinglish = if (isBuddy) {
+                buddyMode == com.penguiniq.ai.data.BuddyMode.HINGLISH
+            } else {
+                null
+            },
+            onToggleReplyMode = {
+                onSetMode(
+                    if (buddyMode == com.penguiniq.ai.data.BuddyMode.HINGLISH) {
+                        com.penguiniq.ai.data.BuddyMode.SIMPLE
+                    } else {
+                        com.penguiniq.ai.data.BuddyMode.HINGLISH
+                    },
+                )
             },
             modifier = Modifier
                 .widthIn(max = ReaderMaxWidthDp)
@@ -956,7 +954,7 @@ fun HistoryScreen(
                 contentAlignment = Alignment.TopCenter,
             ) {
                 Surface(
-                    shape = RoundedCornerShape(R_XL),
+                    shape = SurfaceShape,
                     color = MaterialTheme.colorScheme.surfaceContainer,
                     shadowElevation = E1,
                     modifier = Modifier

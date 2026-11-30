@@ -28,6 +28,11 @@ import com.penguiniq.ai.ui.theme.PenguinBack
 import com.penguiniq.ai.ui.theme.PenguinShapes
 import com.penguiniq.ai.ui.theme.PolarNight
 import com.penguiniq.ai.ui.theme.R_FULL
+import com.penguiniq.ai.ui.theme.ReaderMaxWidthDp
+import com.penguiniq.ai.ui.theme.ReplyModeChipHeight
+import com.penguiniq.ai.ui.theme.SelectorChipHeight
+import com.penguiniq.ai.ui.theme.SelectorChipShape
+import com.penguiniq.ai.ui.theme.SelectorChipTouchMinHeight
 import com.penguiniq.ai.ui.theme.R_LG
 import com.penguiniq.ai.ui.theme.R_MD
 import com.penguiniq.ai.ui.theme.R_SM
@@ -42,6 +47,7 @@ import com.penguiniq.ai.ui.theme.ScrimDark
 import com.penguiniq.ai.ui.theme.ScrimLight
 import com.penguiniq.ai.ui.theme.FlipperSlate
 import com.penguiniq.ai.ui.theme.SheetTopShape
+import com.penguiniq.ai.ui.theme.SurfaceShape
 import com.penguiniq.ai.ui.theme.SnowField
 import com.penguiniq.ai.ui.theme.StoneGrey
 import com.penguiniq.ai.ui.theme.ThemePref
@@ -155,13 +161,22 @@ class PenguinTokenTest {
     }
 
     @Test
+    fun phase18_12_selectorGeometryTokens_areStable() {
+        assertEquals(32.dp, SelectorChipHeight)
+        assertEquals(48.dp, SelectorChipTouchMinHeight)
+        assertEquals(28.dp, ReplyModeChipHeight)
+        assertEquals(1000.dp, ReaderMaxWidthDp)
+        assertEquals(12f, topLeftRadiusPx(SelectorChipShape))
+    }
+
+    @Test
     fun elevationTokens_matchSpec() {
         assertEquals(0.dp, com.penguiniq.ai.ui.theme.E0)
         assertEquals(1.dp, E1)
         assertEquals(4.dp, E2)
     }
 
-    // ---- §2.4 shapes (§18.6: bubble 18→16, sheet top 28→24) ----
+    // ---- §2.4 shapes (Phase 18.12: two visible roles, surface 16 + pill full) ----
 
     /**
      * Measures a shape's top-start corner radius in px at density = 1 (i.e. 1 dp = 1 px),
@@ -177,18 +192,19 @@ class PenguinTokenTest {
         (shape as RoundedCornerShape).bottomStart.toPx(Size(100f, 100f), Density(1f))
 
     @Test
-    fun shapeSlots_useTokenRadii() {
-        assertEquals(8f, topLeftRadiusPx(PenguinShapes.extraSmall))
-        assertEquals(12f, topLeftRadiusPx(PenguinShapes.small))
+    fun phase18_12_shapeSlots_allUseTheSurfaceRole() {
+        assertEquals(16f, topLeftRadiusPx(PenguinShapes.extraSmall))
+        assertEquals(16f, topLeftRadiusPx(PenguinShapes.small))
         assertEquals(16f, topLeftRadiusPx(PenguinShapes.medium))
-        assertEquals(24f, topLeftRadiusPx(PenguinShapes.large))
-        assertEquals(24f, topLeftRadiusPx(PenguinShapes.extraLarge))
+        assertEquals(16f, topLeftRadiusPx(PenguinShapes.large))
+        assertEquals(16f, topLeftRadiusPx(PenguinShapes.extraLarge))
     }
 
     @Test
-    fun bubbleAndSheetShapes_useSnappedTokenValues() {
-        assertEquals(16f, topLeftRadiusPx(BubbleShape))   // spec 18 → token 16
-        assertEquals(24f, topLeftRadiusPx(SheetTopShape)) // spec 28 → token 24
+    fun phase18_12_bubbleAndSheetShapes_useSurfaceRole() {
+        assertEquals(16f, topLeftRadiusPx(SurfaceShape))
+        assertEquals(16f, topLeftRadiusPx(BubbleShape))
+        assertEquals(16f, topLeftRadiusPx(SheetTopShape))
         assertEquals(0f, bottomLeftRadiusPx(SheetTopShape)) // top corners only
     }
 

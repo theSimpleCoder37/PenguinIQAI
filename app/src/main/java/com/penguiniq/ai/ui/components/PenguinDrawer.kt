@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -48,8 +47,7 @@ import com.penguiniq.ai.ui.theme.E1
 import com.penguiniq.ai.ui.theme.E2
 import com.penguiniq.ai.ui.theme.IconSizeSm
 import com.penguiniq.ai.ui.theme.PenguinIQTheme
-import com.penguiniq.ai.ui.theme.R_MD
-import com.penguiniq.ai.ui.theme.R_XL
+import com.penguiniq.ai.ui.theme.SurfaceShape
 import com.penguiniq.ai.ui.theme.S2
 import com.penguiniq.ai.ui.theme.S3
 import com.penguiniq.ai.ui.theme.S5
@@ -58,7 +56,7 @@ import com.penguiniq.ai.ui.theme.drawerWidthDp
 
 /*
  * Drawer (frontend.md §3.6; roadmap 7.1) — responsive width (~82 % of window,
- * clamped 260–400 dp; phone look ≈ old 296 preserved), inset 8, r24, e2, bg --bg.
+ * clamped 260–400 dp; phone look ≈ old 296 preserved), inset 8, shared surface radius, e2, bg --bg.
  * Header "PenguinIQ AI" + ChevronLeft close; per-tool heading (→ history) +
  * last-3 session rows (→ resume); footer About/Tutorial/Help (→ InfoSheet).
  */
@@ -78,7 +76,7 @@ fun PenguinDrawer(
     ModalNavigationDrawer(
         drawerContent = {
             ModalDrawerSheet(
-                drawerShape = RoundedCornerShape(R_XL),
+                drawerShape = SurfaceShape,
                 drawerContainerColor = MaterialTheme.colorScheme.background,
                 drawerTonalElevation = E2,
                 windowInsets = WindowInsets(0, 0, 0, 0),
@@ -91,7 +89,7 @@ fun PenguinDrawer(
                     .width(drawerWidthDp(LocalConfiguration.current.screenWidthDp).dp)
                     .fillMaxHeight()
                     .padding(8.dp)
-                    .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(R_XL)),
+                    .border(1.dp, MaterialTheme.colorScheme.outline, SurfaceShape),
             ) {
                 // Content root: bottom (+ gesture sides) inset only — the top
                 // inset lives on the sheet above, so no double top padding.
@@ -245,7 +243,7 @@ private fun DrawerHeading(tool: Tool, onClick: () -> Unit) {
 private fun DrawerSessionRow(session: Session, onClick: () -> Unit) {
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(R_MD),
+        shape = SurfaceShape,
         color = MaterialTheme.colorScheme.surfaceContainer,
         shadowElevation = E1,
         modifier = Modifier

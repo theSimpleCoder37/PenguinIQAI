@@ -55,9 +55,11 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -79,9 +81,11 @@ import com.penguiniq.ai.ui.theme.CompactMaxWidthDp
 import com.penguiniq.ai.ui.theme.E1
 import com.penguiniq.ai.ui.theme.InputBarMinHeight
 import com.penguiniq.ai.ui.theme.PenguinIQTheme
-import com.penguiniq.ai.ui.theme.R_MD
+import com.penguiniq.ai.ui.theme.PillShape
+import com.penguiniq.ai.ui.theme.ReplyModeChipHeight
 import com.penguiniq.ai.ui.theme.R_SM
 import com.penguiniq.ai.ui.theme.S2
+import com.penguiniq.ai.ui.theme.SurfaceShape
 import com.penguiniq.ai.ui.theme.ThemePref
 import com.penguiniq.ai.ui.theme.AttachedImageSize
 import kotlin.math.roundToInt
@@ -468,7 +472,7 @@ fun AttachChip(
     onImageClick: (() -> Unit)? = null,
 ) {
     Surface(
-        shape = RoundedCornerShape(R_MD),
+        shape = SurfaceShape,
         color = MaterialTheme.colorScheme.surfaceContainer,
         modifier = modifier,
     ) {
@@ -573,6 +577,9 @@ fun InputBar(
     streaming: Boolean = false,
     onStop: () -> Unit = {},
     sendBlockedReason: String? = null,
+    // Phase 18.12: Buddy-only reply-language footer. Null hides it entirely (Answer/Exercise).
+    replyModeHinglish: Boolean? = null,
+    onToggleReplyMode: () -> Unit = {},
 ) {
     Column(
         modifier = modifier
@@ -590,7 +597,7 @@ fun InputBar(
             )
         }
         Surface(
-            shape = RoundedCornerShape(24.dp),
+            shape = SurfaceShape,
             color = MaterialTheme.colorScheme.surfaceContainer,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
             shadowElevation = E1,
@@ -662,6 +669,62 @@ fun InputBar(
                                else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
                     )
                 }
+            }
+        }
+        if (replyModeHinglish != null) {
+            ReplyModeChip(
+                hinglish = replyModeHinglish,
+                onToggle = onToggleReplyMode,
+            )
+        }
+    }
+}
+
+/**
+ * Phase 18.12 — quiet Buddy reply-language control.
+ *
+ * Lives below the composer, not in the header. The visible pill is 28 dp (labelSmall,
+ * transparent + outline, no accent fill); the outer 48 dp box keeps the tap target
+ * comfortable. A tap toggles directly (no sheet) through the existing persisted
+ * buddyMode state. It is absent on Answer and Exercise because their InputBar call
+ * leaves replyModeHinglish null.
+ */
+@Composable
+private fun ReplyModeChip(
+    hinglish: Boolean,
+    onToggle: () -> Unit,
+) {
+    val description = replyModeDescription(hinglish)
+    Box(
+        modifier = Modifier
+            .heightIn(min = 48.dp)
+            .clickable(role = Role.Button, onClick = onToggle)
+            .clearAndSetSemantics {
+                contentDescription = description
+                role = Role.Button
+                onClick(label = "Switch") {
+                    onToggle()
+                    true
+                }
+            },
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Surface(
+            shape = PillShape,
+            color = Color.Transparent,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+            modifier = Modifier.heightIn(min = ReplyModeChipHeight),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+            ) {
+                Text(
+                    text = replyModeLabel(hinglish),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
             }
         }
     }

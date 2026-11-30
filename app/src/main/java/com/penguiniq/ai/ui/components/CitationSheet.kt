@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -20,8 +19,9 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.penguiniq.ai.net.Citation
-import com.penguiniq.ai.ui.theme.R_MD
+import com.penguiniq.ai.ui.theme.PillShape
 import com.penguiniq.ai.ui.theme.S3
+import com.penguiniq.ai.ui.theme.SurfaceShape
 
 /*
  * Batch 4B (#17): full source detail sheet for one citation. Renders the
@@ -51,7 +51,7 @@ fun CitationDetailSheet(
             modifier = Modifier.fillMaxWidth(),
         ) {
             Surface(
-                shape = RoundedCornerShape(100),
+                shape = PillShape,
                 color = MaterialTheme.colorScheme.primaryContainer,
             ) {
                 Text(
@@ -97,7 +97,7 @@ fun CitationDetailSheet(
             )
         } else {
             Surface(
-                shape = RoundedCornerShape(R_MD),
+                shape = SurfaceShape,
                 color = MaterialTheme.colorScheme.surfaceContainer,
                 modifier = Modifier.fillMaxWidth(),
             ) {

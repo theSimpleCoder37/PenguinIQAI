@@ -326,3 +326,69 @@ clickable inline citations only (markdown hit-testing is a larger, riskier chang
 **Consequences:** source titles are no longer visible at a glance, but they were truncated and
 unreadable before; six ids fit one 360 dp row. The model-generated `Sources:` line is unchanged —
 removing it belongs to a versioned prompt change, not a UI hack.
+
+## D-027a — Reading width moved from 1000 dp to 800 dp (Phase 18.12)
+**Date:** 2026-11-29 · **Status:** SUPERSEDED by D-031 (owner rejected the 800 dp visual)
+**Context:** the 1000 dp column at 1280 landscape produced very long lines (~131 characters) and the
+owner approved a UI audit target of 800 dp. The top-bar centring and 82% bubble cap from D-027
+remain unchanged.
+**Decision:** set `ReaderMaxWidthDp = 800.dp`. Filters, messages and composer stay on one column;
+at 1280 the content width is 768 dp (~105 characters, within the approved 100–110 range).
+**Alternatives rejected:** 720/760/840 dp; 60–75 characters is impossible at the approved 800 dp
+tablet width without a narrower column; mixing widths per surface would misalign the page.
+**Consequences:** wider gutters at 1280 (240 dp each side) but more comfortable prose. Device
+measurement remains owner-owned.
+
+## D-029 — Subject and Chapter stay two independent selectors
+**Date:** 2026-11-29 · **Status:** ACCEPTED
+**Context:** the compact-header audit proposed merging Subject and Chapter into one combined chip
+to save vertical space. The owner explicitly rejected that: both values must remain separately
+visible and independently tappable.
+**Decision:** keep two chips in one 48 dp row. Each chip opens its own existing `PickerSheet`;
+Chapter is disabled until Subject exists. No combined menu, no hiding/collapsing, no merged label.
+**Alternatives rejected:** merged "Subject · Chapter" selector (extra tap, hides one value, owner
+rejected); moving Chapter into the chapter sheet only (not independently visible).
+**Consequences:** the row must fit both chips at 320/360 dp; caps are 45% compact / 55% wide and
+long values ellipsize. TalkBack gets the full value and state.
+
+## D-030 — Two shape roles: 16 dp surface and full pill
+**Date:** 2026-11-29 · **Status:** ACCEPTED; extended by D-032 with a 12 dp selector-control role
+**Context:** the app mixed 8/12/16/24/100 dp radii; sheets, composer and drawer read as different
+materials, and the old 24 dp composer fought the 16 dp message bubble.
+**Decision:** `SurfaceShape = RoundedCornerShape(R_LG)` (16 dp) is the only rounded-rectangle
+surface role; `PillShape = R_FULL` is the only pill role. M3 shape slots all map to 16 dp so a
+built-in component cannot reintroduce 12/24. The user bubble stays a rectangle (16 dp); the sheet
+top uses 16 dp on the top corners only. Inline marks (code spans, tiny diagram tags) keep 8/4 dp.
+**Alternatives rejected:** per-component radii (the status quo that caused the mismatch); a 12 dp
+button family (looked unrelated to the 16 dp composer/sheets); full-round cards (not the approved
+quiet surface).
+**Consequences:** fewer visual families; built-in M3 chips/buttons inherit 16 dp unless a caller
+explicitly passes `PillShape`. The shape gallery and token tests were updated.
+
+## D-031 — Restore the 1000 dp adaptive column after visual QA
+**Date:** 2026-11-29 · **Status:** ACCEPTED (supersedes D-027a)
+**Context:** the 800 dp cap was chosen for line length, but on the 1280 × 800 tablet it rendered the
+whole chat as a centred 800 dp portrait-looking box with 240 dp gutters. The owner rejected it in
+manual QA and asked for the prior adaptive behaviour.
+**Decision:** restore `ReaderMaxWidthDp = 1000.dp`; below 1000 dp the column follows the window,
+wider windows cap at 1000 (78% at 1280). Filters, messages and composer stay aligned; bubbles stay
+82% of the capped column.
+**Alternatives rejected:** 800/900 dp (still boxy); percentage-only width (unbounded lines on
+ultrawide); separate widths for filters/messages/composer (misaligned page).
+**Consequences:** longer prose lines (~131 characters) at 1280; the owner explicitly accepted that
+trade-off for tablet immersion. Revisit only with a typography/two-column change, not a width knob.
+
+## D-032 — Selector chips are filled 12 dp form controls, not nav pills
+**Date:** 2026-11-29 · **Status:** ACCEPTED
+**Context:** the first compact chips were 32 dp full pills with a 1 dp outline, visually almost
+identical to the 40 dp tool pill. A default ripple on the outer 48 dp box also painted a rectangle
+during tap, exposing the hit target.
+**Decision:** give selector chips a dedicated `SelectorChipShape` (12 dp), a neutral
+`surfaceVariant` fill, and a 1 dp outline. Keep the visible chip 32 dp and the tap box 48 dp.
+Remove the ripple (`indication = null`) and show press feedback as an inside-chip fill/border
+color change. The tool pill stays a 40 dp transparent full pill; surfaces stay 16 dp.
+**Alternatives rejected:** full-pill selectors identical to the tool pill; transparent outlined
+chips (the original problem); clipping the ripple to the 48 dp pill (still a larger flash than the
+visible chip); shrinking the touch target below 48 dp.
+**Consequences:** three shape roles (16 surface / 12 form control / full nav pill) and one more
+design token; selector meaning is visually distinct without adding labels or icons.

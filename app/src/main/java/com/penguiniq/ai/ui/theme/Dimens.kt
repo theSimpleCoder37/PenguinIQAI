@@ -59,9 +59,37 @@ val InputBarMinHeight = 56.dp
 val SheetMaxHeightFraction = 0.78f
 
 /**
- * Reading-column cap. Below 1000 dp the column follows the window (so an 800 dp tablet uses
- * almost the full width); on wider tablets it stops at 1000 dp to keep prose measurable and
- * centred. Chat messages, filters and the composer all use this same column.
+ * Selector chip geometry — Phase 18.12 compact selector redesign.
+ *
+ * The visible pill is 32 dp; the outer tap box is 48 dp so the whole chip is a comfortable
+ * target without making the header taller. Values are single-line and ellipsized; the visual
+ * height uses heightIn(min), so a large font scale grows it instead of clipping.
+ */
+val SelectorChipHeight = 32.dp
+val SelectorChipTouchMinHeight = 48.dp
+
+/**
+ * A compact chip may use at most 45% of the available row width. Two caps + the 8 dp gap
+ * always fit on a 320/360 dp phone, so the row never needs to wrap. Wide tablets get a 55%
+ * cap so the longest real chapter (44 characters) still fits at the 800 dp reading width.
+ */
+const val SelectorChipMaxWidthFractionCompact = 0.45f
+const val SelectorChipMaxWidthFractionWide = 0.55f
+
+fun selectorChipMaxWidthDp(rowWidthDp: Int, compact: Boolean): Int {
+    val fraction = if (compact) SelectorChipMaxWidthFractionCompact
+    else SelectorChipMaxWidthFractionWide
+    return (rowWidthDp * fraction).roundToInt()
+}
+
+/** Buddy reply-language chip: smaller than the selector pills, still a 48 dp touch target. */
+val ReplyModeChipHeight = 28.dp
+
+/**
+ * Reading-column cap. Below 1000 dp the column follows the window; on wider tablets it stops
+ * at 1000 dp. The 800 dp experiment made 1280 landscape read as a centred portrait box, so the
+ * owner-approved adaptive cap was restored after visual review. Chat messages, filters and the
+ * composer all use this same column.
  */
 val ReaderMaxWidthDp = 1000.dp
 

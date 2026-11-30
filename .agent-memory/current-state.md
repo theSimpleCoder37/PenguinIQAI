@@ -1,14 +1,12 @@
 # Current State — PenguinIQ AI
 
-> **Last updated:** 2026-11-29 · **Branch:** `test-branch` · **Code HEAD:** `ff6e909`
-> **Working tree:** **32 modified files, uncommitted** (22 app source, 5 tests, project-context,
-> 4 memory) — approved UI/UX refresh + adaptive tablet chat + compact citation footer.
-> **Last verified:** JVM tests `630 / 0 failures / 0 errors / 12 skipped` (51 test files);
-> `:app:assembleDebug` + `:app:assembleDebugAndroidTest` BUILD SUCCESSFUL;
-> `:app:lintDebug` 0 errors / 42 warnings / 3 hints (warnings are pre-existing dependency/resource
-> advice). The latest debug APK was installed on **TB336FU** on 2026-11-29 at 08:51 (versionCode 1);
-> the owner controls visual QA, so structured visual QA and the instrumented run remain
-> **UNVERIFIED**.
+> **Last updated:** 2026-11-29 · **Branch:** `test-branch` · **Code HEAD:** `7e3b8e8`
+> **Working tree:** **23 files, uncommitted** (15 app source, 2 tests, 1 docs, 5 memory) —
+> Phase 18.12 compact selector redesign on top of the approved UI refresh.
+> **Last verified:** JVM tests `640 / 0 failures / 0 errors / 12 skipped` (52 test files);
+> `:app:assembleDebug` BUILD SUCCESSFUL; latest APK installed on **TB336FU** at 2026-11-29 16:47.
+> Lint was not re-run after the shape sweep. The owner controls visual QA, so device visual QA
+> and the instrumented run remain **UNVERIFIED**.
 > **Previous owner QA (2026-11-28):** SVG/scroll work committed at `1978f25` and included in HEAD
 > `ff6e909`; long-chat scrolling was confirmed smooth.
 > Status vocabulary: **VERIFIED / IN PROGRESS / PLANNED / UNVERIFIED / BLOCKED**.
@@ -20,10 +18,10 @@
 | Field | Value |
 |---|---|
 | Development phase | M0–P1c and SVG performance committed at `1978f25`/`ff6e909`; **UI/UX refresh in working tree** |
-| Overall | SVG diagrams render in all three tools; streaming/scroll path hardened; first-run Home + welcome Settings, clearer filters/history, stronger contrast and 48 dp targets implemented; chat adapts to tablet width, top-bar pill is centred, citations are a quiet footer index |
+| Overall | SVG diagrams render in all three tools; streaming/scroll path hardened; first-run Home + welcome Settings; Phase 18.12 compact Subject/Chapter chips, Buddy reply-language footer and a two-role 16 dp/full shape system are implemented |
 | Class support | Class 11 only; Class 12 visible but **disabled** with "Coming soon" (`VERIFIED`) |
 | Release readiness | Not ready: release optimization disabled, version gate not enforced, no CI (`VERIFIED`) |
-| Working tree | `test-branch` at `ff6e909`; **32 uncommitted files** for the UI refresh; code + JVM builds + lint green; latest APK installed on TB336FU (2026-11-29 08:51); owner visual review pending |
+| Working tree | `test-branch` at `7e3b8e8`; **23 uncommitted files** (15 app source, 2 tests, 1 docs, 5 memory); JVM tests and debug build green; latest APK installed on TB336FU (2026-11-29 16:47); owner visual review pending |
 
 ---
 
@@ -43,7 +41,8 @@
 | SVG-P0 | Residual scroll freeze near diagrams: move sanitise/polish/hash off the UI thread | **VERIFIED** in JVM/build/lint/install; superseded by SVG-DRAW on device |
 | SVG-DRAW | Remaining freeze: cache the KSVG render scene in one drawable per document, prewarm it off-main, keep vector/fullscreen/aspect | **VERIFIED** by JVM 629/629, device pixel/aspect 8/8, build/lint/install and **owner scroll QA** |
 | UI-1 | Approved UI/UX refresh: first-run Home, welcome Settings, readable width, filter/history clarity, contrast, 48 dp targets, accurate copy | **VERIFIED** by JVM 630/630 + builds + lint; **UNVERIFIED** on a device visually |
-| UI-2 | Tablet follow-up: 1000 dp adaptive reading column, true-centre top bar, compact footnote-style citation source index | **VERIFIED** by JVM 630/630 + builds + lint + install; **UNVERIFIED** on a device visually (owner QA pending) |
+| UI-2 | Tablet follow-up: 1000 dp adaptive reading column, true-centre top bar, compact footnote-style citation source index | **VERIFIED** by JVM/build/lint + install; superseded visually by UI-3 width |
+| UI-3 | Phase 18.12: two independent compact selector chips, Buddy reply-language footer, adaptive 1000 dp reading width, 16 dp surface + 12 dp control + pill shape roles, quieter segmented selection | **IN PROGRESS** — JVM 640/640, debug build + install green; owner visual QA pending |
 
 ### Verified facts that must not be re-litigated
 
@@ -226,11 +225,41 @@ memory files.
 (no warning in changed files). The latest APK was **installed** on TB336FU (2026-11-29 08:51);
 owner visual QA is pending and remains **UNVERIFIED**.
 
+## Phase 18.12 — compact selector redesign (2026-11-29, uncommitted)
+
+**Scope:** owner-approved compact selectors. Subject and Chapter remain two independent,
+always-visible selectors; the owner explicitly rejected merging them. No route, dependency,
+Room schema, migration, prompt or streaming/scroll change.
+
+| Area | Change |
+|---|---|
+| Selector chips | New pure `SelectorChipModel.kt`; `FilterRow` is one 48 dp row with a 32 dp filled 12 dp control per chip (not a full nav pill). Value-only labels: `Subject`, `All chapters`, `Chapter`. `surfaceVariant` fill + 1 dp outline, no elevation, single-line ellipsis; the whole 48 dp box opens the existing `PickerSheet`. Press feedback is a color change inside the visible chip with `indication = null`, so the 48 dp rectangle never flashes. |
+| Chapter state | Disabled until a subject exists; disabled state keeps AA text (onSurfaceVariant on surfaceContainer, 5.48:1 light) instead of alpha-fading the label. Required Exercise chapter omits "All chapters" (existing sheet behavior). |
+| Widths | Compact cap 45% (`148 dp` at 328 row, `130 dp` at 288), wide cap 55%; two caps + 8 dp gap fit 320/360 phones. Reading column `ReaderMaxWidthDp` **1000 dp** (restored after the 800 dp version read as a portrait box), 78% at 1280 landscape. |
+| Buddy mode | Header `SegmentedPill` removed. A 28 dp visual / 48 dp touch chip sits below the composer: `⇄ Hinglish` / `⇄ English`, direct toggle through the existing persisted `buddyMode`; absent on Answer and Exercise. No sheet. |
+| Shape roles | Three roles: `SurfaceShape = 16 dp` for surfaces, `SelectorChipShape = 12 dp` only for compact form chips, `PillShape = full` for nav/action pills. M3 slots map to 16; sheets, composer, drawer, toast, cards, dropdown, buttons and citation panels use the surface role. Segmented selected fill changed to quiet `secondaryContainer` / `onSecondaryContainer`. |
+| Accessibility | Chips and mode toggle expose full descriptions and `onClick(label = "Change"/"Switch")`; picker rows expose `selected` + `Role.RadioButton`; decorative check icon no longer repeats "Selected". |
+
+**Projected geometry:** header 39 status + 64 top bar + 64 filter row = **167 dp** (old 263);
+footer grows 48 dp; reading viewport height **~498 dp = 62.3%** (old 450 = 56.3%). Width is
+**1000/1280 = 78%**, not the 800 dp portrait-looking column. Exact device
+measurement remains owner/screenshot-verified.
+
+**Files:** `ui/theme/Dimens.kt`, `ui/theme/Shape.kt`, `ui/components/SelectorChipModel.kt` (new),
+`FilterRow.kt`, `ChatWidgets.kt`, `PenguinSheets.kt`, `PenguinButtons.kt`,
+`PenguinTopBar.kt`, `PenguinDrawer.kt`, `PenguinDropdownMenu.kt`, `PenguinToast.kt`,
+`CitationSheet.kt`, `ToolCard.kt`, `ui/screens/PlaceholderScreens.kt`, `TokenGallery.kt`;
+tests `Phase18_12SelectorChipTest.kt` (new), `PenguinTokenTest.kt`, `StateFoundationTest.kt`;
+audit `.agent-memory/selector-redesign-audit.md`.
+
+**Verification:** JVM **640 / 0 failures / 0 errors / 12 skipped** (52 files);
+`:app:assembleDebug` BUILD SUCCESSFUL; latest APK installed on TB336FU at **2026-11-29 16:47**
+(34,184,000 bytes; SHA-256 `473f77fd…158ed2`). No screenshots/taps/instrumented tests were performed.
+
 ## In progress
 
-**Owner visual review of the UI refresh + UI-2 on the installed APK** is the only pending step.
-The code is uncommitted in the working tree; existing P1d/SVG work remains committed at `ff6e909`.
-The agent did not take screenshots, tap through the app, or run device tests.
+**Owner visual review of Phase 18.12** on the installed APK is the only pending step before the
+commit. Docs/memory are synced; the code is uncommitted; HEAD is `7e3b8e8`.
 
 **M5 complete** — fast-forward merged into `test-branch` and pushed as `1978f25`.
 
@@ -247,12 +276,15 @@ The agent did not take screenshots, tap through the app, or run device tests.
 
 ## NEXT ACTION
 
-**Owner visual QA is the only pending step.** The latest APK is installed. Ask the owner to check
-the 360 dp and 1280 × 800 landscape layouts: source footer (one row, no pill), top-bar pill
-centred, chat column ≈1000 dp, first-run flow, key save feedback, history delete/undo and
-reduced-motion splash. Do **not** take screenshots or tap through the app unless the owner asks.
-If the owner approves, commit the **32-file** diff and update this file with the commit hash; do
-**not** commit before the owner asks.
+**Owner visual QA of Phase 18.12 is the only pending step.** The latest APK is installed. Ask the
+owner to check Buddy landscape: two separate filled 12 dp chips (32 dp visible / 48 dp touch) in
+one row, no rectangle flash on tap, Chapter disabled until a subject, long chapter ellipsis, no
+header mode pill, `⇄ Hinglish/English` footer toggle, 1000 dp adaptive reading column and 16 dp
+surface shapes; also check Exercise required Chapter and Answer without
+the mode toggle. Do **not** take screenshots or tap through the app unless the owner asks. After
+sign-off, fix any findings, update `docs/project-context.md` to **52 files / 640 tests** and the
+review stamp, run `python3 scripts/validate-memory.py`, commit the **23-file** diff and only then
+push. Do **not** commit before the owner asks.
 
 1. If a *new* freeze appears later: use **low-overhead** evidence — reset `dumpsys gfxinfo`,
    capture `framestats`, or add one-shot timing around Markdown/LaTeX/table/diagram draw. **Do
@@ -263,9 +295,10 @@ If the owner approves, commit the **32-file** diff and update this file with the
 
 | Check | Result |
 |---|---|
-| JVM unit tests | **630 / 0 failures / 0 errors / 12 skipped** (51 files) |
+| JVM unit tests | **640 / 0 failures / 0 errors / 12 skipped** (52 files) |
 | `:app:assembleDebug` | SUCCESSFUL, APK 34,184,000 bytes (2026-11-29); `adb install -r` **Success** 2026-11-29 08:51 |
-| `:app:lintDebug` | 0 errors, 42 warnings, 3 hints |
+| `:app:lintDebug` | 0 errors, 43 warnings, 3 hints; only changed-file warning is the existing
+`Configuration.screenWidthDp` note in `FilterRow.kt` |
 | Focused P0 suites | `StreamingPatchGateTest` + `StreamingRenderCacheTest` green |
 | SVG-P0 fix | `KsvgDiagramRenderer.parse()` runs sanitise + polish + hash + KSVG parse on `Dispatchers.Default` |
 | SVG-DRAW fix | one `KSVGDrawable` per parsed document; scene prewarmed off-main; `draw()` no longer rebuilds the tree |
@@ -290,7 +323,7 @@ Workaround: read the XML/report, or use a USB serial.
 
 | Suite | Command | State |
 |---|---|---|
-| JVM unit | `./gradlew :app:testDebugUnitTest` | green, 630 tests (12 skipped live-tests) |
+| JVM unit | `./gradlew :app:testDebugUnitTest` | green, 640 tests / 52 files (12 skipped live-tests) |
 | Instrumented | `./gradlew :app:connectedDebugAndroidTest` | compiles; needs a USB device (spurious FAILED, see above) |
 | Build | `./gradlew :app:assembleDebug` | green |
 | Memory | `python3 scripts/validate-memory.py` | PASS, 39 checks (includes project-context freshness) |

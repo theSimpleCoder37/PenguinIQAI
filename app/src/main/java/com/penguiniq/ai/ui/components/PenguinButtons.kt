@@ -30,7 +30,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
@@ -42,7 +41,8 @@ import com.penguiniq.ai.ui.theme.BlockButtonHeight
 import com.penguiniq.ai.ui.theme.DdButtonHeight
 import com.penguiniq.ai.ui.theme.HistoryRowMinHeight
 import com.penguiniq.ai.ui.theme.PenguinIQTheme
-import com.penguiniq.ai.ui.theme.R_MD
+import com.penguiniq.ai.ui.theme.PillShape
+import com.penguiniq.ai.ui.theme.SurfaceShape
 import com.penguiniq.ai.ui.theme.SegmentedMinHeight
 import com.penguiniq.ai.ui.theme.ThemePref
 import com.penguiniq.ai.ui.theme.IconSizeSm
@@ -53,7 +53,7 @@ import com.penguiniq.ai.ui.theme.IconSizeSm
  * Ripple for every :active comes free from clickable()/Surface(onClick).
  */
 
-/** §5 `.btn-primary` — min-h 48, padding 0/16, radius 12, t-label-large, disabled .45. */
+/** §5 `.btn-primary` — min-h 48, padding 0/16, shared surface radius, t-label-large, disabled .45. */
 @Composable
 fun PenguinPrimaryButton(
     text: String,
@@ -64,7 +64,7 @@ fun PenguinPrimaryButton(
     Surface(
         onClick = onClick,
         enabled = enabled,
-        shape = RoundedCornerShape(R_MD),
+        shape = SurfaceShape,
         color = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primary.copy(alpha = 0.45f),
         modifier = modifier.heightIn(min = 48.dp),
     ) {
@@ -89,7 +89,7 @@ fun PenguinTertiaryButton(
     Surface(
         onClick = onClick,
         enabled = enabled && !busy,
-        shape = RoundedCornerShape(R_MD),
+        shape = SurfaceShape,
         color = if (enabled && !busy) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.tertiary.copy(alpha = 0.45f),
         modifier = modifier
             .fillMaxWidth()
@@ -116,7 +116,7 @@ fun PenguinOutlineButton(
     Surface(
         onClick = onClick,
         enabled = enabled,
-        shape = RoundedCornerShape(R_MD),
+        shape = SurfaceShape,
         color = Color.Transparent,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
         modifier = modifier.heightIn(min = 48.dp),
@@ -133,7 +133,7 @@ fun PenguinOutlineButton(
 }
 
 /**
- * §5 `.dd-btn` — flex-1 (filters), h 48, padding 0/12, r12, border outline,
+ * §5 `.dd-btn` — flex-1 (settings), h 48, padding 0/12, shared surface radius, border outline,
  * bg surface-container, trailing ArrowDropDown 18; disabled opacity .45.
  */
 @Composable
@@ -147,7 +147,7 @@ fun PenguinDropdownButton(
     Surface(
         onClick = onClick,
         enabled = enabled,
-        shape = RoundedCornerShape(R_MD),
+        shape = SurfaceShape,
         color = if (enabled) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.45f),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
         modifier = modifier
@@ -182,7 +182,7 @@ fun PenguinDropdownButton(
 
 /**
  * §5 `.seg` segmented pill — min-h 48, group border 1 outline r-full, divider 1px;
- * selected: secondary / on-secondary; unselected: transparent / muted.
+ * selected: quiet secondary-container / on-secondary-container; unselected: transparent / muted.
  */
 @Composable
 fun SegmentedPill(
@@ -192,7 +192,7 @@ fun SegmentedPill(
     modifier: Modifier = Modifier,
 ) {
     Surface(
-        shape = RoundedCornerShape(100),
+        shape = PillShape,
         color = Color.Transparent,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
         modifier = modifier.heightIn(min = SegmentedMinHeight),
@@ -214,8 +214,8 @@ fun SegmentedPill(
                         .weight(1f)
                         .heightIn(min = SegmentedMinHeight)
                         .background(
-                            color = if (selected) MaterialTheme.colorScheme.secondary else Color.Transparent,
-                            shape = RoundedCornerShape(100),
+                            color = if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
+                            shape = PillShape,
                         )
                         // 16.3: selectable + Role.RadioButton — screen reader ko SELECTED state
                         // announce hota hai (§14 "state descriptions for toggles"); plain clickable
@@ -229,7 +229,7 @@ fun SegmentedPill(
                     Text(
                         text = option,
                         style = MaterialTheme.typography.labelLarge,
-                        color = if (selected) MaterialTheme.colorScheme.onSecondary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
@@ -254,7 +254,7 @@ private fun SessionRowContent(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = HistoryRowMinHeight),
-        shape = RoundedCornerShape(R_MD),
+        shape = SurfaceShape,
         color = if (flat) Color.Transparent else MaterialTheme.colorScheme.surfaceContainer,
         shadowElevation = if (flat) 0.dp else com.penguiniq.ai.ui.theme.E1,
     ) {
@@ -362,7 +362,7 @@ fun SessionRow(
                         .fillMaxSize()
                         .background(
                             color = MaterialTheme.colorScheme.errorContainer,
-                            shape = RoundedCornerShape(R_MD),
+                            shape = SurfaceShape,
                         )
                         .padding(horizontal = 16.dp),
                     contentAlignment = Alignment.CenterEnd,

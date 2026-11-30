@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -34,6 +33,7 @@ import com.penguiniq.ai.ui.theme.IconButtonSize
 import com.penguiniq.ai.ui.theme.IconSize
 import com.penguiniq.ai.ui.theme.IconSizeSm
 import com.penguiniq.ai.ui.theme.PenguinIQTheme
+import com.penguiniq.ai.ui.theme.PillShape
 import com.penguiniq.ai.ui.theme.ThemePref
 import com.penguiniq.ai.ui.theme.ToolPillHeight
 import com.penguiniq.ai.ui.theme.TopBarHeight
@@ -85,7 +85,7 @@ fun ToolPill(
 ) {
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(100),
+        shape = PillShape,
         color = MaterialTheme.colorScheme.surface.copy(alpha = 0f),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
         modifier = modifier

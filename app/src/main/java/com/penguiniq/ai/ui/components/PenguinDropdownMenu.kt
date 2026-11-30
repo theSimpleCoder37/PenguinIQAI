@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -30,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import com.penguiniq.ai.ui.theme.DropdownMinWidth
+import com.penguiniq.ai.ui.theme.SurfaceShape
 
 /*
  * Dropdown menu (frontend.md §3.10; roadmap 7.5) — tool switcher + class.
@@ -79,7 +79,7 @@ fun PenguinMenuPopup(
         LaunchedEffect(Unit) { shown = true }
 
         Surface(
-            shape = RoundedCornerShape(16.dp),
+            shape = SurfaceShape,
             color = MaterialTheme.colorScheme.surfaceContainer,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
             shadowElevation = com.penguiniq.ai.ui.theme.E2,
