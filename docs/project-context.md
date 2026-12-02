@@ -5,8 +5,11 @@
 > to be careful about* by reading only this document. It is the stable-technical source of
 > truth; changing status lives in `.agent-memory/`.
 >
-> **Last verified against source:** 2026-11-29 (branch `test-branch`; source commit `7e3b8e8`
-> plus the uncommitted Phase 18.12 tree; compact selectors, adaptive 1000 dp width, three shape roles).
+> **Last verified against source:** 2026-12-02 (branch `test-branch`; source commit `874c804`
+> plus the uncommitted Home, Chat no-subject, Chat subject-selected, Exercise no-subject,
+> Exercise subject-selected and splash Lottie heroes, with one hero call site per screen and a
+> retained-composition crossfade; compact selectors, adaptive 1000 dp width, three shape roles,
+> and number-aware chapter picker search via `data/ChapterSearch.kt`).
 > **Verification state:** every claim below was read from the actual files listed in §4.
 > Anything marked UNKNOWN/UNVERIFIED was not confirmed.
 
@@ -44,12 +47,14 @@
 - **How:** `SettingsSheet` in `ui/components/PenguinSheets.kt` writes through `AppViewModel.onEvent(UiEvent…)`. `SetApiKey` updates the in-memory value immediately and debounces the Keystore write by 300 ms; the sheet shows `Saving…` / `Saved on this device` / a retryable failure. Clearing the field clears the stored key immediately. The key is validated by `isValidApiKeyFormat` (`net/Credentials.kt`) and saved through `net/KeystoreCredentialStore.kt`. Only a *memory* copy is exposed to the UI (`AppUiState.apiKey`), and it is force-hidden on load.
 - **Gate:** `AppUiState.isSetup` = `klass != null && isValidApiKeyFormat(apiKey.trim())`.
 - **Limitation:** `Class 12` is visible but disabled with "Coming soon"; `classNumberOf()` maps only `"Class 11"` → `11`.
+- **First-run hero:** `WelcomeHome` renders `PenguinHomeMascot` directly on the page background — there is **no solid plate**. It loads the transparent **dotLottie** `assets/home.lottie` (1024×1024, 24 fps, 144 frames = 6 s) through `LottieCompositionSpec.Asset`, loops it, and sizes the stage with `homeMascotSizeDp()`: 72 % of the content width, **190–320 dp** (196 dp on a 320 dp phone, 225 dp on 360 dp, 320 dp at the tablet column cap). The full composition is fitted (`ContentScale.Fit`), so the artist's padding is preserved and the key/books are not cropped. A fixed stage prevents layout jumps; missing/error assets and `ANIMATOR_DURATION_SCALE == 0` use the static `penguin_nobg` with the same treatment. The shared stage adds only a theme-aware **circular** radial glow (no rectangular layer/shadow): dark `rgba(173,216,230,.15)`, light `rgba(159,214,232,.45)` (the old light value was only ~12/255 from SnowField and looked absent); semantics are cleared because the heading/copy carry the meaning. No new dependency was added (Lottie 6.6.0 was already declared).
 
 ### 2.2 Tool: Answer Maker (`Tool.ANSWER`)
 - **What:** answer a question (or up to 10 numbered questions) with a structured, exam-ready answer plus citations.
 - **Inputs:** question text, optional image, current subject + chapter filter, last 6 USER→AI turns as context.
 - **Output:** streamed markdown+LaTeX answer, optionally with up to 3 rendered **SVG diagrams**; compact [S1]…[Sn] source index; citation detail sheet.
 - **Implementation:** `net/RealFacade.kt::streamAnswer` → `MultiQuestion.parseQuestions` → `RetrievalEngine.retrieve` per question → `ToolsEngine.AnswerMaker.streamCombined`.
+- **Empty state:** when Answer has **no messages**, `ChatEmptyState(subjectSelected = subject != null)` is the **single** hero call site. With no subject it shows the supplied `chat-answer-no-subject.lottie` desk scene; with a subject it shows `chat-answer-subject-selected.lottie` (500×500, 14 layers, 144 frames). Both use the same `ChatHeroEmptyState` shell and `PenguinLottieStage`, so the 72 % width rule, `chatHeroSizeDp()` (**200–360 dp**; 230 dp on a 320 dp phone, 259 dp on 360 dp, 280 dp on 412 dp, 320–360 dp on tablets), height cap, 24 dp copy gap and circular glow cannot change between states. Selecting or clearing a subject crossfades between the two compositions inside the same stage; the last loaded scene stays visible while the next asset loads, so there is no static flash or frame-zero restart. The animations are decorative, loop, and fall back to the static penguin on first-load failure or when system animations are off (the reduced-motion setting is observed live).
 - **Limitations:** 10-question cap (toast `Only the first N questions were sent.`), 2000 chars/question, 12000 chars total.
 
 ### 2.3 Tool: Learner Buddy (`Tool.BUDDY`)
@@ -65,6 +70,7 @@
 - **Output:** streamed question set (markdown) that includes 1–3 **SVG stimulus diagrams** whenever the chapter is visual (parts marked `A`, `B`, `C`, never the answers), a compact citation source index, persisted as `Session.exercise` with `exerciseStatus`.
 - **Implementation:** `RealFacade.streamExercise` → `RetrievalEngine.selectChapterUnits` (**no embeddings**) → `ExerciseMaker.streamExercise`.
 - **Selection algorithm:** deterministic per-section round-robin over type-prioritised units, budget `min(eligible, max(25, floor(sections × 0.90)))`.
+- **Empty state:** when the body is empty, not streaming and has no error, `ExerciseEmptyState(subjectSelected = subject != null)` is the **single** hero call site for no subject, chapter missing and ready to generate. It shows `exercise-no-subject.lottie` (500×500, 18 root layers + a 22-layer penguin precomp, 144 frames) before a subject and `exercise-subject-selected.lottie` (26 root layers, 144 frames) after one. Both use the same measured shell, `PenguinLottieStage` transparent art + circular glow, 72 % width rule and 24 dp copy gap. The stage is horizontally centred and the caption/body sit below it. Exercise cannot use Chat's weight layout because its body scrolls, so the weighted body height is passed in; `exerciseHeroSizeDp()` reserves 104 dp for copy and keeps a 120 dp floor, then centres the group in spare height and lets the body scroll when art + copy are taller. Changing subject crossfades the stage; picking a chapter only changes the step-specific copy, so the same library animation keeps playing without remounting. Only the History empty list uses the shared static `EmptyState`.
 - **Limitations:** requires a chapter; failure keeps the partial text and shows an inline error + retry.
 
 ### 2.5 Chat, history, sessions (Room)
@@ -191,8 +197,8 @@ PenguinIQAI/
 │       │   │   ├── ui/           # compose: shell, navigation, screens, components, markdown, theme
 │       │   │   └── practice/     # preview-only sandbox (unreferenced by app)
 │       │   └── res/              # theme, drawables (penguin art), xml backup rules
-│       ├── test/java/…           # 52 JVM test files (640 tests)
-│       └── androidTest/java/…    # 5 instrumented tests (golden path, migrations 4→5, 5→6, diagrams)
+│       ├── test/java/…           # 55 JVM test files (650 tests)
+│       └── androidTest/java/…    # 7 instrumented test classes (golden path, migrations 4→5, 5→6, diagrams, Lottie parse, Lottie pixel render)
 ```
 
 ### Key file responsibilities
@@ -218,6 +224,9 @@ PenguinIQAI/
 | `ui/markdown/DiagramRenderer.kt` | `DiagramRenderer` seam + KSVG parse/draw, LRU cache, timeouts | renderer swap or parse policy |
 | `ui/markdown/DiagramBlock.kt` | Diagram card, aspect-ratio sizing, full-screen view | diagram appearance/interaction |
 | `ui/screens/PlaceholderScreens.kt` | Splash, Home, Chat, Exercise, History screens | screen layout/behaviour |
+| `ui/components/PenguinLottieStage.kt` | Shared decorative dotLottie stage: no plate, theme **circular** radial glow, Fit, retained composition + 220 ms crossfade on asset switch, live reduced-motion observation, error fallback, cleared semantics | Lottie playback, glow, transition or fallback behaviour |
+| `ui/components/PenguinHomeMascot.kt` | First-run Home hero wrapper: transparent stage, 190–320 dp via `homeMascotSizeDp()` | Home hero animation or size |
+| `ui/components/PenguinChatEmptyState.kt` | Chat no-subject + subject-selected wrappers over one shared shell: transparent 200–360 dp via `chatHeroSizeDp()` + 24 dp caption gap | Chat empty-state animation or sizing |
 | `ui/components/PenguinSheets.kt` | Settings/Setup/Info sheets + usage UI | settings & onboarding |
 | `ui/theme/` | Colors, type, shapes, dimens tokens (360×800 design frame, 1 px = 1 dp) | design tokens |
 | `app/src/main/assets/prompts/*.txt` | Product behaviour of the three tools (prompt contracts) | assistant behaviour — **pin versions, update SHA-256** |
@@ -299,10 +308,11 @@ Every document passes `SvgSanitizer` (allowlist incl. `symbol`/`use`, `clipPath`
 
 ### 5.9 UI shell and screens
 - `RootShell` stacks: bottom nav pill, drawer scrim, sheets, dropdowns, toasts — all driven by `AppUiState` booleans; uses system-bar insets and caps the drawer at 400 dp. Chat/exercise use a 1000 dp adaptive reading-column cap (78% at 1280 landscape); Subject and Chapter are two independent filled form chips in one row, and Buddy's reply-language toggle sits below the composer. The top bar balances its leading/trailing slots on ≥600 dp so the centre pill is on the true window centre.
-- `PlaceholderScreens.kt` contains the real screens (name is historical): `SplashScreen`, `HomeScreen`, `ChatScreen`, `ExerciseScreen`, `HistoryScreen`.
+- `PlaceholderScreens.kt` contains the real screens (name is historical): `SplashScreen`, `HomeScreen`, `ChatScreen`, `ExerciseScreen`, `HistoryScreen`. `SplashScreen` is a full-screen dark stage (`SplashBackdrop`, matching the window background in both themes) showing `assets/splash.lottie`: a 1080×1920, 192-frame/60 fps scene played once on cold and warm starts, sized to half the window width with the tagline directly below. Cold runs at 1× for 3.6 s; warm runs at 1.15× for 2.9 s; reduced motion and asset failure hold a static poster for 1.5 s. Status/nav icons stay light while the splash is visible. The first-run Home (`WelcomeHome`) shows `PenguinHomeMascot`: transparent dotLottie `assets/home.lottie`, 190–320 dp responsive stage via `homeMascotSizeDp()`, static penguin when animations are disabled or the asset cannot load. `ReadyHome` is unchanged and has no animation. Chat/Answer with no messages uses one `ChatEmptyState(subjectSelected)` call: no plate, 200–360 dp stage via `chatHeroSizeDp()` (also capped by the real height after copy), a 24 dp caption gap, then the existing caption/body copy; selecting or clearing a subject swaps the animation inside the same stage with a crossfade. Exercise uses one `ExerciseEmptyState(subjectSelected)` call for no subject, chapter missing and ready; the no-subject clipboard scene changes to the library scene on subject selection, while chapter selection keeps that scene playing and only changes the copy. Both Exercise states are centred in the measured scrolling body with responsive stage size and copy below. The splash artwork is decorative (`clearAndSetSemantics`), never starts twice, and falls back to `penguin_nobg` only if parsing fails. The composer uses the `inputSurface` role (lighter slate in dark, white in light) plus the grey outline, so it no longer disappears into the dark page.
+- **dotLottie parsing constraints (Lottie 6.6.0):** (1) `LottieCompositionFactory` parses **every** non-manifest `.json` entry in a dotLottie ZIP and keeps the last one. A LottieFiles state-machine JSON therefore replaces the real animation with an empty composition (a blank stage). Ship exactly one animation JSON (plus optional images/fonts); `LottieAssetTest` enforces this for the four Chat/Exercise heroes, `HomeLottieAssetTest` for Home and `SplashLottieAssetTest` for the full-bleed splash. (2) `ContentModelParser` stops reading a shape/content object at `"ty"` and does not rewind, so `"ty"` must be the **first** JSON key; a file with `"ty"` last parses to empty shape groups and draws nothing. `LottieAssetTest` checks key order; `ChatLottieRenderTest` rasterises both Chat assets, `ExerciseLottieRenderTest` both Exercise assets (frames 0/30/60/120), and `SplashLottieRenderTest` frames 0/48/96/136/191 at 540×960 to prove the full-bleed scene is opaque and the centred character is visible. `ChatLottieParseTest` additionally checks bounds/layers/timeline on-device; parse success alone is **not** proof of visibility.
 - Chat and Exercise use **instant** scroll following (no animated re-targeting during streams). The list anchors the **bottom** of the last item, follows only when the user is at the real list end (`!canScrollForward`), and a real user drag releases follow; a newly added message force-follows once.
 - `ChatWidgets.kt`: waiting words, bubbles, `AiText` (rich render), `AiError` + Retry, copy/regenerate meta row, attachment chip, fullscreen viewer, composer input bar.
-- `PenguinSheets.kt`: setup/settings sheet (class, key, theme, usage bars, test connection), info sheets, pickers.
+- `PenguinSheets.kt`: setup/settings sheet (class, key, theme, usage bars, test connection), info sheets, pickers. `PickerSheet` (opened from Home, Chat and Exercise) filters through `data/ChapterSearch.kt`: the chapter sheet matches **both** title text and the visible chapter number, so `4`, `12`, `#4`, `chapter 4`, `ch-4`, `unit 12` and `4th chapter` find that chapter; a numeric query is chapter-number-only (exact number first, then numbers starting with the typed digits, syllabus order) and never scans titles for digits, while text queries keep whole-word-before-substring ranking, root-locale lower-casing and diacritic folding. The subject sheet keeps plain substring matching. An unmatched query shows the same "No matches" empty state.
 
 ---
 
@@ -388,7 +398,7 @@ SettingsSheet input → UiEvent.SetApiKey
 | Markdown | `com.mikepenz:multiplatform-markdown-renderer-m3-android` | 0.40.2 |
 | LaTeX | `io.github.huarangmeng:latex-{base,parser,renderer}` | 1.5.5-kt2.1.0 |
 | SVG | `hu.oandras.ksvg:ksvg` + `filtering` + `compose` | 1.0.0-beta03 |
-| Animation | Lottie | 6.6.0 |
+| Animation | Lottie (Home + Chat no-subject + Chat subject-selected + Exercise no-subject + Exercise subject-selected + splash dotLottie) | 6.6.0 |
 | Tests | JUnit4 (+ Room migration testing, Compose UI test) | junit 4.13.2 |
 | SDK | minSdk 26, target/compile 37 | — |
 | Version | versionCode 1, versionName "1.0" | — |
@@ -497,7 +507,7 @@ Config comes from `BuildConfig.SUPABASE_URL` / `SUPABASE_ANON_KEY` (generated fr
 **Commands (from repo root):**
 ```bash
 ./gradlew :app:assembleDebug          # build debug APK
-./gradlew :app:testDebugUnitTest      # 52 JVM test files, 640 tests
+./gradlew :app:testDebugUnitTest      # 55 JVM test files, 650 tests
 ./gradlew :app:connectedDebugAndroidTest   # instrumented (needs device/emulator)
 ./gradlew :app:installDebug           # install on connected device
 ./gradlew :app:assembleRelease        # release (note: optimization disabled in config)
@@ -554,10 +564,10 @@ python3 scripts/validate-memory.py            # validate memory docs
 
 ## 15. Testing Architecture
 
-- **JVM unit tests (52 files, 640 tests at last run, 12 skipped)** in `app/src/test/java/com/penguiniq/ai/`, organised by development phase (`Phase3RemoteConfigTest`, `Phase5RetrievalTest`, `Phase11RRoutingTest`, …) plus focused suites for streaming/scroll (`StreamingPatchGateTest`, `StreamingRenderCacheTest`, `RendererPerformanceTest`), rendering (`StreamingRenderPolishTest`, `MarkdownStreamingLexerTest`, `MathMeasureTest`), diagrams (`SvgBlocksTest`, `SvgQualityTest`, `SvgParseTest`, `DiagramSubjectFixturesTest`, `PromptDiagramTest`, `DiagramRequestTest`), state (`StateFoundationTest`, `PhaseQueueTest`), and pure logic (`UsageCalculatorTest`, `PromptContractTest`, `MultiQuestion` cases).
+- **JVM unit tests (57 files, 667 tests at last run, 12 skipped)** in `app/src/test/java/com/penguiniq/ai/`, organised by development phase (`Phase3RemoteConfigTest`, `Phase5RetrievalTest`, `Phase11RRoutingTest`, …) plus focused suites for streaming/scroll (`StreamingPatchGateTest`, `StreamingRenderCacheTest`, `RendererPerformanceTest`), rendering (`StreamingRenderPolishTest`, `MarkdownStreamingLexerTest`, `MathMeasureTest`), diagrams (`SvgBlocksTest`, `SvgQualityTest`, `SvgParseTest`, `DiagramSubjectFixturesTest`, `PromptDiagramTest`, `DiagramRequestTest`), state (`StateFoundationTest`, `PhaseQueueTest`), and pure logic (`UsageCalculatorTest`, `PromptContractTest`, `MultiQuestion` cases).
 - **Contract tests:** `PromptContractTest` verifies the shared prompt contract section is present and byte-identical across the three assets; `PromptDiagramTest` runs the prompt's own worked SVG example through the real sanitiser + KSVG parser (so the prompts can never teach a format the app cannot draw); prompt integrity is additionally enforced at runtime by SHA-256 comparison in `validateWirePayload`. The prompt directory is declared as a `Test` task input so an asset-only edit re-runs the suite. `Phase1ContractsTest` pins domain contracts; `PenguinTokenTest` pins design tokens.
 - **Live tests are opt-in/skipped** by default (`Phase4LiveTransportTest`, `Phase5LiveRetrievalTest`, `Phase6LiveToolsTest`) — they need real keys and are excluded from the normal green run.
-- **Instrumented tests (5 classes):** `GoldenPathTest` (smoke), `Migration4To5Test`, `Migration5To6Test` (Room `MigrationTestHelper` with committed schema JSONs), `ExampleInstrumentedTest`, and `DiagramRenderTest` (8 cases: ink is actually drawn, dense gradient/clipPath/`<use>` document, aspect-ratio letterboxing, ordering, pending/invalid cards, full-screen tap).
+- **Instrumented tests (8 classes):** `GoldenPathTest` (smoke), `Migration4To5Test`, `Migration5To6Test` (Room `MigrationTestHelper` with committed schema JSONs), `ExampleInstrumentedTest`, `DiagramRenderTest` (8 cases: ink is actually drawn, dense gradient/clipPath/`<use>` document, aspect-ratio letterboxing, ordering, pending/invalid cards, full-screen tap), `ChatLottieParseTest` (repacked dotLottie parses to 21/14 layers and the expected timeline), `ChatLottieRenderTest` (rasterises both Chat assets at frames 0/30/60/120; asserts >20,000 visible pixels and >5,000 in the subject character region), and `ExerciseLottieRenderTest` (rasterises both Exercise assets at the same frames; asserts >20,000 visible pixels and >20,000 in the character region).
 - **Known coverage gaps:** no Compose screenshot tests, no end-to-end test through the real Gemini/Supabase stack in CI, no automated performance regression test.
 
 ---

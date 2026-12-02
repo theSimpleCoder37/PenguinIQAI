@@ -1,10 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Phase 10: night qualifier aligns with ThemePref.SYSTEM on a dark OS —
-         no white frame before the first Compose frame. Explicit Light/Dark prefs
-         that differ from the OS show the OS-matching background, which is the
-         best possible pre-compose approximation (documented limitation). -->
+    <!-- UI-13: the window background is theme-independent because the splash
+         artwork is always dark. Home still follows ThemePref after navigation. -->
     <style name="Theme.PenguinIQAI" parent="android:Theme.Material.Light.NoActionBar">
-        <item name="android:windowBackground">@color/polar_night</item>
+        <item name="android:windowBackground">@color/splash_background</item>
     </style>
 </resources>

@@ -3,15 +3,330 @@
 > **Purpose:** let a fresh agent continue with zero ambiguity. Keep it short; history belongs in
 > `changelog.md`. Update this file at the end of every meaningful session.
 >
-> **Last session:** 2026-11-29 · **Branch:** `test-branch` · **Code HEAD:** `7e3b8e8`
-> **Working tree:** **23 uncommitted files** (15 app source, 2 tests, 1 docs, 5 memory) — Phase 18.12
-> compact selector redesign on top of the approved UI refresh. JVM **640/640** (52 files) and the
-> debug build are green. The latest APK is **installed on TB336FU** (2026-11-29 16:47); device QA
-> is owner-controlled and still pending. Do not commit until the owner asks.
+> **Last session:** 2026-12-02 (UI-14) · **Branch:** `test-branch` · **Code HEAD:** `874c804`
+> **Working tree:** memory/docs pending; UI-14 commit follows this record.
+> **In the UI-14 commit (30 app files):** Home, Chat/Exercise and splash Lottie heroes, one
+> state-driven hero call site per screen, shared stage + crossfade, responsive size helpers, 8
+> Lottie test files and number-aware chapter-picker search (`data/ChapterSearch.kt`). UI-13
+> replaced the AVL splash with `splash.lottie`, matched the window/backdrop colours, forced light
+> bar icons during splash, and (after owner feedback) halved the art width and made warm starts
+> play the full story instead of a 0.65 s still. JVM **667/667** (57 files), splash pixel render
+> XML **1/1**, debug build and lint (0 errors / 48 warnings / 3 hints) are green; final APK
+> (SHA-256 `de8b3977…`) is installed on TB336FU. Owner visual/motion QA and the remaining
+> number-search edge cases are pending (the basic `4` search was confirmed working by the owner).
 
 ---
 
-## Latest task — Phase 18.12 compact selectors (uncommitted)
+## Latest task — UI-14 chapter search by number (2026-12-02, committed)
+
+**Request:** in all three tools, typing only a chapter number in the chapter picker (e.g. `1`, `2`, `4`) must return that chapter, relevant results first, without any UI change or text-search regression; then commit and push everything.
+
+**What changed:** new `data/ChapterSearch.kt` (pure Kotlin) owns normalization, number-token parsing and ranking; `PickerSheet` now calls `searchChapters` / `searchSubjects`. A numeric query is chapter-number-only — exact number rank 0, prefix rank 1 (typing `1` also lists 10–14) — so chemistry `4` no longer drags in "Groups 13, 14 and 15". `#4`, `04`, `chapter 4`, `unit 12`, `4th chapter` all parse. Text search keeps whole-word-before-substring ranking and root-locale/diacritic folding. New `ChapterSearchTest` has 14 cases.
+
+**Verification:** JVM **667 / 0 failures / 0 errors / 12 skipped** (57 files); `assembleDebug` SUCCESSFUL; lint **0 errors / 48 warnings / 3 hints**. APK **34,184,464 bytes**, SHA-256 `de8b39777b75359d27c9938138bf6e03a10eba9bff2cb7ef3391248d4624bb12`, installed on TB336FU. Per the owner's rule, no further UI driving was done; the owner confirmed the basic numeric search works.
+
+**Next:** owner checks the edge cases listed in `current-state.md`; do not modify or push without being asked.
+
+---
+## Previous task — UI-13 splash replacement (committed in UI-14, 2026-12-02)
+
+**Request:** remove the current splash animation, use the supplied `new-splash-screen.lottie` with correct placement and edge-case handling, then fix owner feedback that the penguin was too large and the splash too fast.
+
+**What changed:**
+- `assets/splash.lottie` is a 1080×1920, 192-frame/60 fps dark scene; the old `AndroidView` + `penguin_animation.xml` path is gone.
+- `SplashBackdrop` / `splash_background` match the artwork and are used as the window background in both themes, so launch and Fit letterboxing have no seam.
+- The art box is `min(0.50 × width, 0.72 × height × 9:16)` with the tagline directly below; the character is ~33 % of screen width (the first patch was ~58 % and looked huge).
+- Cold starts play at 1× and hold 3.6 s; warm starts play at 1.15× and hold 2.9 s (was a 0.65 s still). Reduced motion / parse failure hold the poster 1.5 s.
+- Light status/nav icons are forced while `uiState.splashVisible`; theme-resolved contrast returns after.
+- New `SplashLottieAssetTest` and `SplashLottieRenderTest`; temporary capture test removed.
+
+**Verification:** JVM **653 / 0 / 0 / 12** (56 files); `SplashLottieRenderTest` **OK (1 test)**; build SUCCESSFUL; lint **0 errors / 48 warnings / 3 hints**. APK **34,184,464 bytes**, SHA-256 `092c7f93196a1c36aa44db95e1313e7373925db0793d8a1dc171467b1adaf844`; installed and launched on TB336FU without crash. Screenshots of the corrected build show the penguin at ≈33 % of the width centred with the tagline just below, and the 0.6/1.6/2.6 s sequence stays inside the Android splash window so the Lottie is never cut short. TB336FU was locked during part of the session (black `screencap`, `NotificationShade` focus) and was left unlocked.
+
+**Next:** owner visual check against the checklist in `current-state.md`; do not commit/push.
+
+## Previous task — UI-12 animation audit, transitions and edge cases (uncommitted, 2026-12-02)
+
+**Request:** do **not** add `exercise-subject-chapter-selected.lottie` (keep the UI-11 library
+animation for both Exercise steps); analyse every animation, handle the remaining edge cases, make
+state/animation transitions smooth, then install the latest working app.
+
+**Asset audit (all five):** valid dotLottie ZIPs with exactly `manifest.json` +
+`a/animation.json`; 500×500 (Home 1024×1024); 144 frames @ 24 fps; every shape/content object has
+`"ty"` first. `chat-answer-no-subject`, `exercise-no-subject` and `home` still have `ddd` before
+`ty` on **layer** objects only (36/40/40) — the layer parser tolerates this and the render tests
+prove visible pixels, so no asset was rewritten. The rejected chapter-selected asset stays absent.
+
+**Change:**
+- `PenguinLottieStage` keeps the **last successfully loaded** composition while the next asset
+  loads and `Crossfade`s (220 ms) into it; first load fades in from the static penguin; a failed load
+  still ends on the static penguin. Only the inner artwork crossfades — glow and measured box stay
+  identical, so nothing re-lays-out.
+- `ANIMATOR_DURATION_SCALE` is now observed live (`ContentObserver`, unregistered on dispose,
+  `mutableFloatStateOf`), so "Remove animations" takes effect without a restart.
+- One hero call site per screen: `ChatEmptyState(subjectSelected, caption, text, modifier)` and
+  `ExerciseEmptyState(subjectSelected, caption, text, availableHeightDp, modifier)` replace
+  `ChatNoSubject/SubjectEmptyState` and `ExerciseNoSubject/SubjectSelectedEmptyState`. The screen
+  passes step-specific copy, so subject/chapter changes no longer remount the stage; picking a
+  chapter keeps the Exercise animation running.
+- No new dependency, state, prompt or persistence change. Reduced motion, failure fallback,
+  decorative semantics and all sizing rules are unchanged.
+
+**Files:** `ui/components/PenguinLottieStage.kt`, `ui/components/PenguinChatEmptyState.kt`,
+`ui/components/PenguinExerciseEmptyState.kt`, `ui/screens/PlaceholderScreens.kt`, docs/memory
+(`decisions.md` D-042, `current-state.md`, `changelog.md`, `project-context.md`).
+
+**Verification:** JVM **650 / 0 failures / 0 errors / 12 skipped** (55 files); on-device
+`ExerciseLottieRenderTest` XML **1 / 0** (both Exercise assets, unchanged pixel counts); build
+SUCCESSFUL; lint **0 errors / 43 warnings / 3 hints**. APK **34,184,398 bytes**, SHA-256
+`336309ebc635415652ec7a8e4dc4ac90dcb5e81b57001d5fa88cd3a6d46e0ec0`; packaged
+`exercise-subject-selected.lottie` hash unchanged (`76135d69…`). Installed on TB336FU at
+2026-12-02 16:26 (`Success`), launched; first-run Home rendered with no crash and no Lottie error.
+Owner visual QA of the transitions is **UNVERIFIED**; no screenshots. Do not commit/push.
+
+## Previous task — UI-11 Exercise subject-selected Lottie hero (uncommitted, 2026-12-02)
+
+**Request:** integrate the supplied `exercise-subject-selected.lottie` into Exercise's
+subject-selected state, with no blank/left-pinned regression, and handle every edge case.
+
+**Asset:** original 12,355 bytes, SHA-256 `e540455e…6d132397`; 500×500, 26 root layers + 24-layer
+penguin precomp, 144 frames. Archive was already manifest + `a/animation.json` (no state machine),
+but **394/394** `ty` keys were last. Rebuilt with `ty` first: **11,798 bytes**, SHA-256
+`76135d69…2de45a`; original at `/tmp/exercise-subject-selected.original.lottie`. Device raster:
+70,168 / 71,493 / 71,714 / 71,482 visible pixels at 0/30/60/120; character region 48,336+.
+
+**Change:**
+- Extracted the private `ExerciseHeroEmptyState(asset, caption, text, availableHeightDp)` shell;
+  `ExerciseNoSubjectEmptyState` and new `ExerciseSubjectSelectedEmptyState` both use it. Same
+  72 % stage, 24 dp gap, 480 dp copy cap, 104 dp reserve, 120 dp floor and explicit centred
+  `BoxWithConstraints`.
+- Both Exercise post-subject states now show the library hero: chapter missing ("One more step")
+  and chapter selected/ready ("Ready when you are"). Precedence stays live text > streaming > error
+  > no subject > subject selected.
+- Generate remains in its own row below the measured body. Reduced motion/asset failure fall back to
+  the static penguin; no new state/dependency/prompt/persistence.
+- **No left-pin bug this time:** the shared shell already has `contentAlignment = Center`; stage and
+  copy were checked centred on-device in both states.
+
+**Tests/files:** `LottieAssetTest` now guards four Chat/Exercise archives (new: 26 layers,
+library/shelf/chapter layers); `ExerciseLottieRenderTest` loops both Exercise assets with per-asset
+character crops. Test counts unchanged (650 JVM, 1 instrumented case).
+
+**Verification:** JVM **650 / 0 failures / 0 errors / 12 skipped** (55 files); on-device
+`ExerciseLottieRenderTest` XML **1 / 0**; build and lint green (**0 errors / 43 warnings / 3 hints**).
+APK **34,184,398 bytes**, SHA-256
+`7f3334d5cc4e880b78b52363e43a25b48ccb4472e14d5817e43aea942ba90d70`, installed on TB336FU
+(`adb install -r -t` → Success); app launched and left on Exercise ready state. Owner visual QA,
+especially the artwork's horizontal balance and both copy states, **UNVERIFIED**; no screenshots.
+Do not commit/push.
+
+## Previous task — UI-10 Exercise no-subject Lottie hero (uncommitted, 2026-12-01)
+
+
+**Request:** integrate `exercise-no-subject.lottie` only into Exercise's no-subject state, like the
+Home/Chat heroes. Follow-up: the character was pinned to the left; centre it and keep the text below.
+
+**Asset:** original 11,298 bytes; 500×500, 18 root layers + 22-layer precomp, 144 frames. It carried a
+state machine and **279/279** `ty` keys were last (**231/231** shape/content objects). Rebuilt with
+`manifest.json` + `a/animation.json` only and `ty` first: **10,125 bytes**, SHA-256
+`ebed2032…4b6f4c`; original at `/tmp/exercise-no-subject.original.lottie`. Device raster proof:
+61,098 / 60,462 / 60,023 / 64,421 visible pixels at 0/30/60/120.
+
+**Change:**
+- New `ExerciseNoSubjectEmptyState` uses `PenguinLottieStage` (transparent art + glow), 72 % width,
+  24 dp copy gap and the same centred Caveat/body copy as Chat.
+- The scrolling Exercise body is wrapped in a weighted `BoxWithConstraints`; `exerciseHeroSizeDp()`
+  reserves 104 dp for copy and keeps a 120 dp floor. The component uses `heightIn(min = availableHeightDp)`
+  + centred arrangement, so spare height is balanced and overflow scrolls.
+- **Centring bug:** the first pass left `BoxWithConstraints` at its default `TopStart`, so the stage
+  sat at the left edge. Fixed with `contentAlignment = Alignment.Center`; text stays centred below.
+- `subject == null` only when empty/not streaming/no error; chapter-null and ready states keep the
+  static `EmptyState`. Generate remains uncovered.
+
+**Tests/files:** renamed `LottieAssetTest` covers all three assets; new `ExerciseLottieRenderTest`;
+`LottieHeroSizingTest` includes the exercise matrix. Asset/component/screen/theme + docs/memory.
+
+**Verification:** JVM **650 / 0 failures / 0 errors / 12 skipped** (55 files); Exercise render XML
+**1 / 0**; build and lint green (0 errors / 43 warnings / 3 hints). APK **34,184,313 bytes**, SHA-256
+`22b31a57…4897431`, installed on TB336FU. Owner visual QA (especially horizontal centring) **UNVERIFIED**;
+no screenshots. Do not commit/push.
+
+## Previous task — UI-9 subject-selected Chat Lottie hero (uncommitted, 2026-12-01)
+
+**Request:** use the supplied `chat-answer-subject-selected.lottie` once a subject is selected,
+with the same treatment as Home and the no-subject hero.
+
+**Asset:** original 8,754 bytes, SHA-256 `96c0e6ee…1cfe40d2`; one composition, 500×500,
+14 layers, 144 frames / 24 fps, no state machine. Desk is bounded art, not a page plate.
+
+**Blank-render bug and fix:** on device the hero showed only the circular glow. A software bitmap
+probe drew **0** visible pixels. All **246** objects with `"ty"` — including all 208 shape/content
+objects — had it last (e.g. `{"it":[…],"ty":"gr"}`); Lottie 6.6 `ContentModelParser` stops at `"ty"` without rewinding, so
+every shape group was empty. Recursively moved `"ty"` to the first key of every object that has
+it, preserving all other data. Rebuilt the archive with `manifest.json` + `a/animation.json` only.
+Repaired: **8,336 bytes**, SHA-256 `f6ced3f9…39fa01`; original at
+`/tmp/chat-answer-subject-selected.original.lottie`. Artwork/timing unchanged.
+
+**Change:**
+- `ChatSubjectEmptyState` + `ChatNoSubjectEmptyState` delegate to one private
+  `ChatHeroEmptyState`; sizing (200–360 dp, height-capped), 24 dp caption gap, body width and
+  circular theme glow are shared.
+- `ChatScreen` uses `ChatSubjectEmptyState` when `messages.isEmpty() && subject != null`;
+  no-subject and real-chat branches are untouched. Shared static `EmptyState` remains elsewhere.
+- Decorative semantics, reduced-motion/load-failure fallback, and the same stage size carry over.
+- `LottieAssetTest` validates both archives, dimensions, 21/14 layers, 144 frames **and**
+  `ty`-first key order. `ChatLottieParseTest` parses both on-device; `ChatLottieRenderTest`
+  rasterises both at frames 0/30/60/120 and asserts >20k total / >5k character pixels.
+
+**Files:** `ui/components/PenguinChatEmptyState.kt`, `ui/screens/PlaceholderScreens.kt`,
+`assets/chat-answer-subject-selected.lottie`, `test/.../LottieAssetTest.kt`,
+`androidTest/.../ChatLottieParseTest.kt`, new `androidTest/.../ChatLottieRenderTest.kt`,
+docs/memory.
+
+**Verification:** JVM **649 / 0 failures / 0 errors / 12 skipped** (55 files); device
+`ChatLottieParseTest` XML **2 / 0** and `ChatLottieRenderTest` XML **1 / 0** (Gradle exit 1 is
+the known wireless-ADB bug); build and lint green. APK **34,184,234 bytes**, SHA-256
+`b2100295…429e8856`; installed on TB336FU at **2026-12-01 20:03 IST**, old process force-stopped.
+Owner visual QA **UNVERIFIED**; no screenshots.
+
+## Previous task — UI-8 light-theme glow legibility (uncommitted, 2026-12-01)
+
+**Problem:** owner confirmed the glow in dark mode but saw no glow at all in light mode.
+
+**Cause:** `LottieGlowLight = rgba(200,200,220,.30)` over SnowField `#EFF5F9` composites to
+`#E3E8F0` — only ~12/255 RGB away. The gradient also fell to 55 % alpha at 58 % radius, leaving the
+exposed rim at ~4/255. The circle was drawn but effectively invisible; nothing was missing.
+
+**Fix:**
+- `LottieGlowLight` is now `Color(0x739FD6E8)` = `rgba(159,214,232,.45)`; center composite
+  `#CBE7F1` (~39/255 away from SnowField).
+- Gradient middle stop is now **0.60 radius at 65 % alpha** (was 0.58/55 %), lifting the visible
+  ring to ~25/255 at 60 % radius. Last stop remains alpha 0; no edge/square.
+- Dark token `rgba(173,216,230,.15)` is unchanged.
+- `LottieHeroSizingTest` gained a regression test: light center > 12/255 and 60 % stop > 8/255
+  over SnowField.
+
+**Files:** `ui/theme/Color.kt`, `ui/components/PenguinLottieStage.kt`,
+`test/.../LottieHeroSizingTest.kt`, docs/memory.
+
+**Verification:** JVM **648 / 0 failures / 0 errors / 12 skipped** (55 files);
+`:app:assembleDebug` BUILD SUCCESSFUL; `:app:lintDebug` **0 errors / 43 warnings / 3 hints**.
+APK **34,184,146 bytes**, SHA-256 `e437494f…63263c26`; `adb -s 192.168.0.103:45785 install -r`
+→ **Success** at **2026-12-01 19:07 IST**, old process force-stopped. Owner light-theme QA remains
+**UNVERIFIED**; no screenshots were taken.
+
+## Previous task — UI-7 circular glow + responsive rebalance (uncommitted, 2026-12-01)
+
+Fixes the owner's "square dabba", oversized Answer hero and phone/tablet sizing feedback. No
+dependency, asset, route, Room/prompt/streaming or chat-state change.
+
+- **Square cause:** the stage's `GraphicsLayer` + `BlurEffect` shadow had rectangular layer bounds
+  and edge-clamped blur, so it read as a box behind the art (strongest in light theme's black
+  15 %). The Lottie assets are transparent; no repack was needed.
+- **Fix:** `PenguinLottieStage` now draws only a true `drawCircle` radial gradient, radius
+  `minDimension / 2`, last stop transparent. `GraphicsLayer`, `BlurEffect`, `ColorFilter`,
+  `drawRect` and the `lottieShadow` token were removed. No square/corner/border remains.
+- **Home sizing:** `homeMascotSizeDp()` = 72 % width, cap grows 240 → 320 dp. 320 dp content →
+  196, 360 → 225, tablet column → 320. Old 220–280 fixed cap is gone.
+- **Answer sizing:** `chatHeroSizeDp()` = 72 % width, cap 280 → 360 dp. 320 → 230, 360 → 259,
+  412 → 280, 640 → 320, 800+ → 360. The hero is ~80 dp smaller on a normal phone.
+- **Answer spacing/layout:** fixed 96 dp text reserve replaced by `weight(1f, fill = false)` +
+  `BoxWithConstraints`; copy is measured first, hero gets the real leftover height, and a 24 dp
+  top gap separates it from "Let's begin!". Body max width 480 dp.
+- **Small/short screens:** hero yields to height; Home remains vertically scrollable; no text,
+  button or composer overlap/clipping.
+- **Tests:** `LottieHeroSizingTest` covers 320/360/412/552/640/800/1000 dp widths and 220/180 dp
+  short-height cases.
+
+**Files:** `ui/theme/Dimens.kt`, `ui/theme/Theme.kt`, `ui/theme/Color.kt`,
+`ui/components/PenguinLottieStage.kt`, `ui/components/PenguinChatEmptyState.kt`,
+`ui/screens/PlaceholderScreens.kt`, new `test/.../LottieHeroSizingTest.kt`, docs/memory.
+
+**Verification:** JVM **647 / 0 failures / 0 errors / 12 skipped** (55 files);
+`:app:assembleDebug` BUILD SUCCESSFUL; `:app:lintDebug` **0 errors / 43 warnings / 3 hints**. Final APK **34,184,146 bytes**, SHA-256
+`fffb832f…1d4d24b`; `adb -s 192.168.0.103:45785 install -r` → **Success** at
+**2026-12-01 18:53 IST**, then old process force-stopped. Owner light/dark QA remains
+**UNVERIFIED**; no screenshots were taken (owner request).
+
+**Superseded:** UI-6's layer shadow, 220–280 dp Home and 300–380 dp Answer details below/in
+`changelog.md` are historical. The composer `inputSurface`, transparent assets, looping,
+reduced-motion fallback and subject gating are still current.
+
+## Previous task — Chat no-subject Lottie empty state (uncommitted, 2026-12-01)
+
+> Historical: the plate and 188–260 dp size below were replaced by UI-6 above. The blank-plate
+> root cause and single-composition-JSON rule remain current.
+
+Integrated the supplied `chat-answer-no-subject.lottie` into Answer Maker only when no subject is
+selected. No route, dependency, Room/prompt/streaming change, and no unrelated screen edits.
+
+- **Blank-plate bug and root cause:** the first integration showed a blank rounded plate. Lottie
+  6.6.0 parses **every** non-manifest `.json` in a dotLottie ZIP and keeps the last one. The
+  supplied archive ended with a LottieFiles state-machine JSON; Lottie parsed it as an empty 0×0
+  composition, replacing the desk scene (and bypassing the fallback because the composition was
+  non-null).
+- **Repack:** `assets/chat-answer-no-subject.lottie` now contains only `manifest.json` (no
+  stateMachines) and `a/animation.json`; animation JSON is byte-identical. **9,041 bytes**, SHA-256
+  `4b9f286d…0af628`. No feature lost: Compose owns looping and Lottie 6.6.0 has no state-machine
+  runtime.
+- **Shared stage:** new `ui/components/PenguinLottieStage.kt` owns the `mascotPlate`, asset load,
+  `ContentScale.Fit`, loop, reduced-motion/error static fallback and cleared semantics.
+  `PenguinHomeMascot` is now a thin circular wrapper; Home's 196–248 dp behaviour is unchanged.
+- **Chat empty state:** new `ui/components/PenguinChatEmptyState.kt`; 16 dp rounded plate (a circle
+  would clip the desk legs), stage = 66% of available width clamped to **188–260 dp**, also capped
+  by available height (min 132 dp); caption/body reuse existing typography and spacing.
+- **Visibility:** `ChatScreen` shows it only when `messages.isEmpty() && subject == null`. Selecting
+  a subject swaps to the original static `EmptyState`; clearing the subject with no messages brings
+  it back. Existing pickers, chapter, draft, attachments and send are untouched.
+- **Guidance:** copy “Let's begin!” + “Pick a subject above…” repeats the target, so the final
+  pencil gesture toward the Subject chip is not the only cue.
+
+**Files:** `app/src/main/assets/chat-answer-no-subject.lottie` (new, repacked);
+`ui/components/PenguinLottieStage.kt` (new); `ui/components/PenguinChatEmptyState.kt` (new);
+`ui/components/PenguinHomeMascot.kt`; `ui/screens/PlaceholderScreens.kt`;
+`LottieAssetTest.kt` (new); `ChatLottieParseTest.kt` (new).
+
+**Verification:** JVM **644 / 0 failures / 0 errors / 12 skipped** (54 files);
+`LottieAssetTest` 2/2 (archive/layers plus exactly one composition JSON); on-device
+`ChatLottieParseTest` XML **1 test / 0 failures** (21 layers, 144 frames; Gradle task still exits 1
+because of the known wireless-ADB bug). `:app:assembleDebug` green; final APK installed on
+TB336FU. Owner visual QA is the only remaining acceptance step. Per owner request, no screenshots.
+
+## Previous task — Home Lottie hero (uncommitted, 2026-11-30)
+
+Integrated the supplied `home.lottie` into the existing first-run Home; no new route, dependency,
+Room/prompt/streaming change, and no unrelated screen edits.
+
+- **Asset:** `app/src/main/assets/home.lottie` is the supplied **dotLottie ZIP unchanged**
+  (13,704 bytes; `a/animation.json` is 1024×1024, 24 fps, 144 frames = 6 s). Lottie 6.6.0 already
+  detects ZIP assets, so `LottieCompositionSpec.Asset("home.lottie")` is sufficient; no raw-JSON
+  conversion. Transparent background; navy penguin, cream books, brass key/halo.
+- **Component:** `ui/components/PenguinHomeMascot.kt` draws the loop on the existing circular
+  `LocalPenguinColors.mascotPlate`, so the dark penguin remains legible in dark theme. It uses
+  `rememberLottieComposition`, `animateLottieCompositionAsState(IterateForever)` and
+  `LottieAnimation(ContentScale.Fit)`.
+- **Responsive size:** `WelcomeHome` uses `BoxWithConstraints`; stage = 70 % of the content width,
+  clamped to **196–248 dp** (`HomeMascotSizeMin/Max` in `Dimens.kt`). The full 1024 square is
+  fitted, preserving the artist's padding; key/books are not cropped. Fixed stage size avoids a
+  layout jump when the asset loads.
+- **Safety/accessibility:** while loading, on failure, or when
+  `Settings.Global.ANIMATOR_DURATION_SCALE == 0`, the same plate shows static `penguin_nobg`.
+  The whole stage clears semantics (decorative; heading/copy carry meaning).
+- **Lifecycle/performance:** the composition is remembered/cached by Lottie and disposed with Home;
+  drawing uses the Compose frame clock, not a separate animator, and the progress lambda is read at
+  draw time so Home does not recompose every frame. The hero exists only in `WelcomeHome`;
+  `ReadyHome` and all other screens are untouched.
+
+**Files:** `app/src/main/assets/home.lottie` (new); `ui/components/PenguinHomeMascot.kt` (new);
+`ui/screens/PlaceholderScreens.kt`; `ui/theme/Dimens.kt`; `HomeLottieAssetTest.kt` (new).
+
+**Verification:** JVM **642 / 0 failures / 0 errors / 12 skipped** (53 files), including the two
+asset-integrity tests; `:app:assembleDebug` green; APK contains `assets/home.lottie`
+byte-identical to source (SHA-256 `aa8a827b…befe75`, 13,704 bytes). Offscreen frames 0/20/48/72/
+96/120/143 were rendered for a visual sanity check (art inside circle, blink, sparkle/key lift);
+this is **not** app runtime evidence. No device/emulator is connected, so first-run layout, theme
+switching, playback and reduced-motion on hardware remain **UNVERIFIED**.
+
+## Previous completed task — Phase 18.12 compact selectors (committed `874c804`)
 
 Owner-approved compact selector redesign; **Subject and Chapter stay two separate, always-visible
 selectors** (the owner explicitly rejected merging them). No route, dependency, Room, prompt or
@@ -53,7 +368,8 @@ filled 12 dp form controls (vs the full tool pill), and the rectangular ripple t
 
 **Verification:** JVM **640 / 0 failures / 0 errors / 12 skipped** (52 files);
 `:app:assembleDebug` green; installed TB336FU 2026-11-29 16:47 (SHA-256 `473f77fd…158ed2`).
-Lint not re-run after the shape sweep. No screenshots/taps/instrumented tests by the agent.
+Lint was not re-run after the shape sweep at that time. No screenshots/taps/instrumented tests by
+the agent. Committed as `874c804`.
 
 ## Last completed task — UI/UX refresh (uncommitted)
 
@@ -148,98 +464,61 @@ Fix in `ui/markdown/DiagramRenderer.kt`:
   `diagram_letterboxes_instead_of_stretching` and uses a manual clock for the streaming-pending
   case (the frame sampler never idles while streaming).
 
-Vector crispness, fullscreen zoom, aspect ratio, cache size (24), sanitizer and fallbacks are
-unchanged. Device `DiagramRenderTest` is **8/8**, and the owner confirmed on 2026-11-28 that
-long-chat scrolling now feels smooth around SVG diagrams.
-
 ## Current focus
 
-**Phase 18.12 is in the working tree, uncommitted.** JVM tests and debug builds are green; the
-latest APK is installed on TB336FU (2026-11-29 16:47). Visual and instrumented QA are
-**UNVERIFIED** because the owner handles screenshots/testing. HEAD is `7e3b8e8`; do not commit
-until the owner asks.
-
-### Prior context (still true)
-
-- UI refresh + UI-2 remain uncommitted in the same working tree. UI-2's 1000 dp reading column is
-  restored by Phase 18.12's adaptive **1000 dp** after the 800 dp box failed visual QA; its top-bar
-centring and citation footer are unchanged.
-- The model still prints `Sources:`; prompt contract untouched. No new route, dependency, Room
-  schema or migration.
+**UI-12 is complete in the working tree, uncommitted.** The five Lottie assets, one hero call site
+per screen and the retained-composition crossfade are installed on TB336FU. Owner QA of the
+transitions is the only remaining gate. HEAD is still `874c804`; do not commit/push until asked.
 
 ## Incomplete work / open items
 
-1. **Owner-controlled:** check Phase 18.12 landscape Buddy: two separate filled 12 dp chips
-   (32 dp visible / 48 dp touch) with no rectangle flash, disabled Chapter until subject,
-   long-chapter ellipsis, no header mode pill, footer `⇄ Hinglish/English`, 1000 dp adaptive reading
-   column and 16 dp surfaces; then Exercise required Chapter and Answer without mode.
-   Do not tap around unasked.
-2. **Pending:** run `connectedDebugAndroidTest` on a **USB** serial to exercise `GoldenPathTest`.
-3. **Pending:** after sign-off, update `docs/project-context.md` (52 files / 640 tests, review
-   stamp), run the validator, commit the **23-file** diff and update this file with the hash.
-4. The Lottie dependency still has **no animation asset**; the splash uses a static mascot and a
-   reduced-motion branch. Adding a one-shot Lottie splash requires an approved asset (≤100 KB).
-5. If a *new* freeze appears, use low-overhead evidence: reset `dumpsys gfxinfo`, capture
-   `framestats`, or add one-shot timing around diagram parse/draw. Do **not** run
-   `am profile --sampling 1000` again — it caused an ANR (KI-T2). Known remaining bounded cost:
-   active-tail `splitForStreaming`/`activeTailRenderMode` scans within 6k/12k (KI-09).
+1. **Owner QA (only gate):** exercise the Chat subject on/off, Exercise subject on/off, chapter pick,
+   Generate/streaming/error and reduced-motion paths listed in `current-state.md` `NEXT ACTION`.
+   No screenshot unless the owner asks.
+2. **Rejected asset:** `exercise-subject-chapter-selected.lottie` must remain absent. The UI-11
+   `exercise-subject-selected.lottie` is the single Exercise post-subject hero.
+3. **After sign-off:** run `python3 scripts/validate-memory.py`, keep it PASS/WARNING-only, then
+   commit the 20 app files + docs/memory only if the owner explicitly asks.
+4. If a new freeze appears, use low-overhead evidence (`dumpsys gfxinfo`, `framestats`); never use
+   `am profile --sampling 1000` (KI-T2).
 
 ## Files most relevant now
 
 | Path | Why |
 |---|---|
-| `ui/components/FilterRow.kt` + `SelectorChipModel.kt` | two compact chips, labels/caps/a11y |
-| `ui/components/ChatWidgets.kt` | composer shape + Buddy reply-mode footer |
-| `ui/theme/Shape.kt` + `Dimens.kt` | 16/12/full shape roles, 1000 dp width, chip tokens |
-| `ui/components/PenguinSheets.kt` | picker rows with selected/radio semantics + 16 dp surfaces |
-| `ui/state/StreamingPatchGate.kt` | gate + caret patch builder |
-| `ui/state/AppViewModel.kt` | `streamReply`/exercise accumulation, terminal settle |
-| `ui/markdown/StreamingRenderCache.kt` | freeze/incremental contract, tail fallback, keys |
-| `ui/markdown/AiRichText.kt` | frame sampler, plain fallback, block dispatch |
-| `ui/markdown/StreamRender.kt` | segmented vs one-document split, tail mode |
-| `ui/screens/ScrollFollow.kt` + `PlaceholderScreens.kt` | bottom-anchored follow |
-| `ui/markdown/DiagramRenderer.kt` | cached `KSVGDrawable` + off-main scene prewarm |
-| `SvgParseTest` + `DiagramRenderTest` | drawable reuse and aspect/letterbox guards |
-| `scripts/validate-memory.py` + `.githooks/pre-commit` | project-context review stamp/freshness gate |
-| `AGENTS.md` + `docs/project-context.md` | operating rule + stable facts; keep the stamp current |
-| `.agent-memory/current-state.md` | status + `NEXT ACTION` |
+| `ui/components/PenguinLottieStage.kt` | retained composition + 220 ms crossfade, live reduced motion, glow, fallback |
+| `ui/components/PenguinChatEmptyState.kt` | one state-driven Chat hero call site |
+| `ui/components/PenguinExerciseEmptyState.kt` | one state-driven Exercise hero call site |
+| `ui/screens/PlaceholderScreens.kt` | passes subject/chapter-aware copy into the single hero calls |
+| `app/src/main/assets/*.lottie` | five valid dotLottie archives; no state-machine JSON |
+| `test/.../LottieAssetTest.kt` + androidTest Lottie render tests | archive/key-order/pixel guards |
+| `.agent-memory/decisions.md` D-042 | why one call site + crossfade |
 
-## Tests performed
+## Verification performed
 
-- `./gradlew :app:testDebugUnitTest` → **640 tests, 0 failures, 0 errors, 12 skipped** (52 files).
-  A timing-only `RendererPerformanceTest.split_for_streaming_is_linear_in_input_size` failure
-  occurred once earlier and passed isolated; latest full runs are green.
-- `./gradlew :app:assembleDebug` → BUILD SUCCESSFUL, APK 34,184,000 bytes.
-- `./gradlew :app:lintDebug` → 0 errors, 43 warnings, 3 hints; the only changed-file warning is
-  the pre-existing `Configuration.screenWidthDp` note in `FilterRow.kt` (no new error).
-- Device `DiagramRenderTest` → **8/8, XML failures=0** (measured draw: main first 1.92 ms, later
-  1.65 ms; prewarm 173.87 ms off-main). Gradle still exits 1 because of the wireless-ADB bug (KI-T1).
-- `:app:installDebug` → **Success** on 2026-11-29 16:47 (latest Phase 18.12 follow-up build, TB336FU).
-  No app launch/taps/screenshots were performed.
-- `python3 scripts/validate-memory.py` → **PASS, 39 checks**. Stale/equal-date and stale-AGENTS
-  branches tested directly; hook tested with a temporary git index (blocks without docs, passes
-  with docs).
-- `.githooks/pre-commit` → `bash -n` clean; installed copy updated after the change.
+- `./gradlew :app:testDebugUnitTest` → **650 tests / 0 failures / 0 errors / 12 skipped** (55 files).
+- `./gradlew :app:assembleDebug` → BUILD SUCCESSFUL, APK 34,184,398 bytes, SHA-256
+  `336309eb…f46e0ec0`; packaged Exercise library asset hash unchanged.
+- `./gradlew :app:lintDebug` → **0 errors / 43 warnings / 3 hints**.
+- Device `ExerciseLottieRenderTest` → XML **1 / 0**, both Exercise assets; Gradle exit 1 is the
+  wireless-ADB bug (KI-T1). Installed on TB336FU at 2026-12-02 16:26; launched without crash.
+- Memory validator: **37 passed / 2 warnings / 0 failures** (39 checks; duplicate prose + 301 KiB
+  budget — usable).
 
 ## Tests remaining
 
-- **Device visual QA** for Phase 18.12 (owner): landscape Buddy selectors/mode footer/width,
-  disabled Chapter, Exercise required Chapter, Answer no mode, dark mode and large font.
-- **Instrumented smoke** on a USB serial: `./gradlew :app:connectedDebugAndroidTest`; wireless ADB
-  can report a false failure (Google Issue 556780790, KI-T1). Inspect XML
-  `failures="0" errors="0"` before trusting the exit code.
-- Optional performance check: `adb shell dumpsys gfxinfo com.penguiniq.ai`.
+- Owner visual QA (no screenshots unless requested): crossfade no-flash, chapter pick keeps the same
+  Exercise animation running, reduced-motion live toggle, streaming/error precedence.
+- Optional full instrumented suite on USB only; wireless reports false failure (KI-T1).
 
 ## Exact next action
 
-The latest Phase 18.12 APK is installed; ask the owner to review it, fix only issues the owner
-finds, then update docs/memory and commit the **23-file** diff **only after explicit approval**.
-HEAD is `7e3b8e8`; do not disturb existing performance work. Do not take screenshots or tap
-through the app unasked.
+Ask the owner to review the installed UI-12 build, fix only reported issues, then run the memory
+validator and commit **only if explicitly approved**. Do not take screenshots or tap through the app
+beyond the QA list.
 
 ## Previous work context (still true)
 
-SVG diagrams render in all three tools; prompts are v2; M0–P1c are committed through `9bdfa64`,
-and all P1d/P0/SVG/docs work is now in `test-branch` at `1978f25`.
-Diagram QA list from M5 (card appears while streaming, sharp/no stretch, full-screen zoom, broken
-diagram card, exercise stimulus diagram, dark-theme paper) is still owner-owned.
+SVG diagrams render in all three tools; prompts are v2; M0–P1c are committed through `9bdfa64`, and
+all P1d/P0/SVG/docs work is in `test-branch` at `1978f25`. Diagram QA (card while streaming,
+sharp/no stretch, fullscreen zoom, broken card, exercise stimulus, dark paper) remains owner-owned.

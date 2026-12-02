@@ -47,6 +47,77 @@ val SourceIndexLinkMinWidth = 40.dp
 val IconSize = 24.dp
 val IconSizeSm = 18.dp
 
+/**
+ * First-run Home Lottie stage. The stage follows the real content width, not a
+ * device bucket: 72% on phones, with a cap that grows from 240 dp to 320 dp as
+ * the content column approaches its 640 dp tablet cap. That gives 196 dp on a
+ * 320 dp phone, 225 dp on a 360 dp phone and 320 dp on a tablet. The artwork is
+ * transparent, so the stage has no solid plate and the circular glow bleeds
+ * into the page background.
+ */
+val HomeMascotSizeMin = 190.dp
+val HomeMascotSizeMax = 320.dp
+val HomeMascotPhoneMax = 240.dp
+
+/**
+ * Home hero size in dp. A single continuous rule avoids a tablet "corner"
+ * jump: phones get 72% width capped at 240 dp; wider content grows smoothly
+ * towards the 320 dp tablet size. The caller already constrains the content
+ * column, so this never exceeds the available width.
+ */
+fun homeMascotSizeDp(contentWidthDp: Float): Float {
+    val preferred = contentWidthDp * 0.72f
+    val cap = (contentWidthDp * 0.50f).coerceIn(
+        HomeMascotPhoneMax.value,
+        HomeMascotSizeMax.value,
+    )
+    return preferred.coerceIn(HomeMascotSizeMin.value, cap)
+        .coerceAtMost(contentWidthDp)
+}
+
+/**
+ * Chat/Answer no-subject hero. Phone width gives ~72%, but the cap starts at
+ * 280 dp and grows to 360 dp on a wide tablet column. The available height is
+ * the real weight-allocated space left after the copy, so a short window or a
+ * large font scale shrinks the art instead of pushing it over the caption or
+ * composer.
+ */
+val ChatHeroSizeMin = 200.dp
+val ChatHeroSizeMax = 360.dp
+val ChatHeroPhoneMax = 280.dp
+
+fun chatHeroSizeDp(availableWidthDp: Float, availableHeightDp: Float): Float {
+    val preferred = availableWidthDp * 0.72f
+    val cap = (availableWidthDp * 0.50f).coerceIn(
+        ChatHeroPhoneMax.value,
+        ChatHeroSizeMax.value,
+    )
+    val widthLimited = preferred.coerceIn(ChatHeroSizeMin.value, cap)
+        .coerceAtMost(availableWidthDp)
+    return widthLimited.coerceAtMost(availableHeightDp)
+}
+
+/**
+ * Exercise hero size. The exercise body scrolls, so it cannot weight-measure
+ * the copy the way Chat does; reserve a conservative 104 dp for the 24 dp gap,
+ * the Caveat caption and the body copy, then apply the same width rule.
+ *
+ * A 120 dp floor keeps the art readable in a short landscape/split-screen
+ * window; the body scrolls when art + copy no longer fit together.
+ */
+private const val ExerciseHeroCopyReserveDp = 104f
+private const val ExerciseHeroStageMinDp = 120f
+
+fun exerciseHeroSizeDp(availableWidthDp: Float, bodyHeightDp: Float): Float {
+    val fitted = chatHeroSizeDp(
+        availableWidthDp = availableWidthDp,
+        availableHeightDp = (bodyHeightDp - ExerciseHeroCopyReserveDp).coerceAtLeast(0f),
+    )
+    return fitted.coerceAtLeast(
+        minOf(ExerciseHeroStageMinDp, availableWidthDp).coerceAtLeast(0f),
+    )
+}
+
 val ToolPillHeight = 40.dp
 
 val DdButtonHeight = 48.dp

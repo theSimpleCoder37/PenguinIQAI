@@ -85,10 +85,20 @@ enum class ThemePref { LIGHT, DARK, SYSTEM }
  * `--user-bubble` role onto `surfaceContainerHighest` (§2.2); this CompositionLocal
  * gives components an explicit, theme-safe alias so the mapping is not scattered.
  */
-data class PenguinColors(val userBubble: Color, val mascotPlate: Color)
+data class PenguinColors(
+    val userBubble: Color,
+    val mascotPlate: Color,
+    val lottieGlow: Color,
+    val inputSurface: Color,
+)
 
 val LocalPenguinColors = staticCompositionLocalOf {
-    PenguinColors(userBubble = FlipperSlate, mascotPlate = MascotPlateDark)
+    PenguinColors(
+        userBubble = FlipperSlate,
+        mascotPlate = MascotPlateDark,
+        lottieGlow = LottieGlowDark,
+        inputSurface = FeatherMid,
+    )
 }
 
 /**
@@ -121,6 +131,8 @@ fun PenguinIQTheme(
             LocalPenguinColors provides PenguinColors(
                 userBubble = colorScheme.surfaceContainerHighest,
                 mascotPlate = if (darkTheme) MascotPlateDark else MascotPlateLight,
+                lottieGlow = if (darkTheme) LottieGlowDark else LottieGlowLight,
+                inputSurface = if (darkTheme) FeatherMid else Color.White,
             ),
             content = content,
         )

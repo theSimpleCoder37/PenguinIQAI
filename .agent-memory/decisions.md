@@ -392,3 +392,351 @@ chips (the original problem); clipping the ripple to the 48 dp pill (still a lar
 visible chip); shrinking the touch target below 48 dp.
 **Consequences:** three shape roles (16 surface / 12 form control / full nav pill) and one more
 design token; selector meaning is visually distinct without adding labels or icons.
+
+## D-033 — Home hero uses the supplied dotLottie on the existing mascot plate, with a static reduced-motion fallback
+**Date:** 2026-11-30 · **Status:** ACCEPTED
+**Context:** the supplied `home.lottie` is a transparent 1024×1024 dotLottie with generous artist
+padding around the keykeeper scene (penguin, book stack, brass key, floating keyhole). The app
+already had Lottie 6.6.0 and a circular `mascotPlate` behind the static penguin. Scaling the 1024
+square arbitrarily would make the art tiny or clip the key/books; putting the transparent art on
+the bare surface would lose the dark penguin in dark theme.
+**Decision:** copy the dotLottie **unchanged** and load it with
+`LottieCompositionSpec.Asset("home.lottie")`; keep the existing `mascotPlate` circle; fit the full
+composition with `ContentScale.Fit`; size the stage to 70% of the content width clamped to
+**196–248 dp**; loop only in `WelcomeHome`; fall back to `penguin_nobg` while loading/on error and
+when `ANIMATOR_DURATION_SCALE == 0`; clear the stage's semantics because it is decorative.
+**Alternatives rejected:** cropping to the art bounds (would clip the keyhole/key at some
+aspects); a fixed 120 dp stage (art would be unreadably small); a full-bleed animation without the
+plate (dark-theme contrast); a paused first Lottie frame for reduced motion (static mascot is
+clearer and cheaper).
+**Consequences:** no new dependency; 13.7 KB asset; no layout jump because the stage is fixed; the
+hero is first-run only and disappears after setup. Future Home-hero changes must recheck circle
+clipping and dark-theme contrast.
+
+## D-034 — Shared Lottie stage; dotLottie assets ship exactly one composition JSON
+**Date:** 2026-12-01 · **Status:** ACCEPTED, plate/size parts superseded by D-035
+**Context:** the Chat no-subject empty state needed the supplied desk dotLottie on a rounded plate,
+while Home already had a circular Lottie hero. The first Chat install showed a **blank plate**:
+Lottie 6.6.0's `fromZipStreamSyncInternal` parses every non-manifest `.json` entry in a dotLottie
+ZIP and keeps the last one. The supplied Chat archive ended with the LottieFiles state-machine
+`s/penguin_button.json`; Lottie does not support that state machine, parsed it as a 0×0, zero-layer
+composition, and replaced the real desk animation.
+**Decision:**
+1. Keep one reusable `PenguinLottieStage` (asset + fixed size + shape + fallback fraction). Home
+   remains circular; Chat passes `SurfaceShape` (16 dp) because the desk/table reaches the square's
+   bottom corners and would be clipped by a circle.
+2. Repack the Chat dotLottie with `manifest.json` (no `stateMachines`) and `a/animation.json` only.
+   The animation JSON stays byte-identical; Compose owns looping, so the unsupported state machine
+   is not needed.
+3. `LottieAssetTest` asserts exactly one composition JSON; `ChatLottieParseTest` parses the
+   real asset on-device and checks the 21 layers and 144-frame timeline.
+4. Chat shows the animation only when `messages.isEmpty() && subject == null`; selecting a subject
+   swaps to the original static `EmptyState`. Stage = 66% of available width clamped to
+   **188–260 dp**, also capped by available height (min 132 dp); copy repeats the Subject target.
+**Alternatives rejected:** unzipping/parsing `a/animation.json` at runtime (extra code and bypasses
+`rememberLottieComposition`); copying a second raw-JSON asset (duplicate 62.7 KB payload); keeping
+the state-machine entry (blank composition); using a full circle (clips the desk legs); a fixed
+arbitrary stage size (overlaps on short windows).
+**Consequences:** future dotLottie assets must contain exactly one animation JSON; extra
+`s/*.json` state machines must be removed or repacked. Android Lottie 6.6.0 has no state-machine
+runtime, so no interactive feature is lost. The stage is decorative, reduced-motion/error falls
+back to the static penguin, and no dependency changed.
+
+## D-035 — Transparent Lottie stage with theme glow and alpha drop shadow
+**Date:** 2026-12-01 · **Status:** SUPERSEDED by D-036 for the shadow and sizing; the plate removal,
+glow token and composer role remain in force
+**Context:** the first Lottie integration used the existing solid `mascotPlate` (white circle on
+Home, 16 dp grey rounded square on Answer). The owner rejected the pasted-on plate look, asked
+for theme-aware CSS-equivalent glow and drop-shadow values, a 10–15 % larger Home hero, a 40–50 %
+larger Answer hero centred between filters and composer, and a more visible dark composer.
+**Decision:**
+1. Remove `Surface`/`mascotPlate` from `PenguinLottieStage`; draw the transparent dotLottie
+   directly on the page. No clipping shape, pattern, blur plate or extra rectangle.
+2. Add `lottieGlow`/`lottieShadow` to `PenguinColors`, resolved by `darkTheme`, not by
+   `isSystemInDarkTheme` (the app can force Light/Dark). Exact roles: dark glow
+   `rgba(173,216,230,.15)`, light glow `rgba(200,200,220,.30)`, dark shadow
+   `rgba(255,255,255,.05)`, light shadow `rgba(0,0,0,.15)`.
+3. Glow = `Brush.radialGradient` fading to alpha 0 at 64 % of the stage; no solid fill.
+4. Shadow = record the Lottie/static child into a `GraphicsLayer`, tint the whole silhouette
+   with `lottieShadow`, apply `BlurEffect(12.dp)`, translate 8 dp down, then draw the child
+   normally. This shadows the actual penguin art, not a circle/box. API <31 cannot blur a layer;
+   skip the shadow rather than draw a hard duplicate.
+5. Home stage = 80 % width, **220–280 dp**; Chat stage = 94 % width, **300–380 dp**, also capped
+   by `maxHeight - 96 dp`; Chat group stays centred by its existing `Column`.
+6. Composer gets `PenguinColors.inputSurface` (`FeatherMid` dark, white light) while keeping the
+   grey `outline` border; this is a shared InputBar improvement, not a screen fork.
+**Alternatives rejected:** Compose `Modifier.dropShadow`/`Modifier.shadow` with a circle or
+rounded-rect (draws the shape's shadow, recreating the box look); a fixed dark/white translucent
+plate (still a plate); a radial shadow gradient (not a real silhouette and fakes blur); an
+overlay outside the Lottie (would shadow the transparent square); changing the JSON backgrounds
+(both assets are already transparent — verified layer list).
+**Consequences:** two draws of the composition per frame on API 31+ (record + normal) for one
+decorative hero; acceptable at these sizes and already cached by Lottie. API 26–30 gets glow but
+no shadow. Future visual changes use the stage tokens rather than reintroducing a plate. Assets,
+looping, reduced-motion fallback and chat state logic are unchanged.
+
+## D-036 — Glow-only Lottie stage; responsive hero sizing
+**Date:** 2026-12-01 · **Status:** ACCEPTED (supersedes D-035's shadow and fixed sizes); light token
+and curve refined by D-037
+**Context:** after UI-6 the owner still saw a square "dabba" behind both heroes. The only rectangular
+draw was the `GraphicsLayer` + `BlurEffect` shadow: its layer bounds and edge-clamped blur covered
+the circular glow and exposed a box, strongest in light theme (black at 15 %). The Lottie assets
+were verified transparent; no asset repack was needed. Answer's 94 % / 300–380 dp stage and fixed
+96 dp text reserve also put the art against "Let's begin!" on short screens, while Home's 220–280 dp
+cap made phones cramped and tablets small.
+**Decision:**
+1. `PenguinLottieStage` draws **only** a true circle: `drawCircle` with a 3-stop
+   `Brush.radialGradient`, radius `minDimension / 2`, last stop alpha 0. No `GraphicsLayer`,
+   `BlurEffect`, `ColorFilter`, `drawRect`, plate or border. `lottieShadow` and its two color
+   constants are deleted; glow-only is the settled design.
+2. `homeMascotSizeDp(contentWidthDp)` = 72 % width, cap grows from 240 dp to 320 dp:
+   320 dp phone → 196, 360 → 225, 552 → 276, 640 → 320. Result also clamps to available width.
+3. `chatHeroSizeDp(width, height)` = 72 % width, cap grows 280 → 360 dp: 320 → 230, 360 → 259,
+   412 → 280, 640 → 320, 800+ → 360; then `coerceAtMost(height)`.
+4. Answer layout: copy measured first, hero in a `weight(1f, fill = false)` + `BoxWithConstraints`
+   area, 24 dp top gap before the caption, body max width 480 dp. No fixed text reserve.
+5. Home stays inside its vertical scroll; short/split/landscape windows shrink the hero first.
+6. `LottieHeroSizingTest` locks the size matrix so a future "fix" cannot silently return to fixed
+   buckets.
+**Alternatives rejected:** keeping the layer shadow and clipping it to a circle (still a second
+draw and could tint outside the art); a rectangular/padded glow (the original box); a fixed dp size
+per device bucket (the original phone/tablet mismatch); a separate Answer layout (shared weighted
+stage is simpler); clipping the hero to a circle (would cut the desk/key/books).
+**Consequences:** one fewer composition draw per frame; no square possible because the only
+background is a circle. Answer is clearly smaller on phones (259 vs 338 dp at 360 dp), tablets keep
+a proportional 320–360 dp. Lint was re-run: 0 errors / 43 warnings / 3 hints.
+
+
+## D-037 — Measure the light glow against SnowField, not only the dark glow
+**Date:** 2026-12-01 · **Status:** ACCEPTED (refines D-036's light token and gradient curve)
+**Context:** the owner confirmed the glow in dark mode but saw none in light mode. The stage was
+drawing a circle; this was not a missing draw. `rgba(200,200,220,.30)` over SnowField `#EFF5F9`
+composites to `#E3E8F0`, only ~12/255 RGB away from the page, and the old gradient (55 % at 58 %
+radius) left the exposed rim at ~4/255. A token copied from a design target without compositing it
+over the real page is therefore not a valid visibility check.
+**Decision:**
+1. `LottieGlowLight` = `Color(0x739FD6E8)` = `rgba(159,214,232,.45)`; center composite
+   `#CBE7F1` (~39/255 from SnowField), still a soft ice-blue rather than a plate or saturated disc.
+2. Gradient middle stop = **0.60 radius at 65 % alpha** (was 0.58 at 55 %), so the ring the
+   character does not cover stays ~25/255 at 60 % radius and fades to alpha 0 at the edge.
+3. Keep `LottieGlowDark` = `rgba(173,216,230,.15)`; dark mode was already correct and only gains a
+   slightly broader rim from the shared curve.
+4. Add a JVM regression test that composites the light token over SnowField and asserts center
+   > 12/255 and the 60 % stop > 8/255.
+**Alternatives rejected:** keeping .30 and only widening the curve (center still only 12/255);
+darkening the near-white token to grey (muddy, not an ice-blue glow); using the dark glow in light
+(too strong and the wrong hue); adding a second plate/circle (reintroduces a visible edge).
+**Consequences:** light mode now has a clearly visible circular halo with no square; dark mode is
+effectively unchanged. Any future glow token/curve change must pass the composite test rather than
+only looking at the raw ARGB value.
+
+
+## D-038 — Reuse one Chat hero shell for subject-selected artwork
+**Date:** 2026-12-01 · **Status:** ACCEPTED
+**Context:** the owner supplied `chat-answer-subject-selected.lottie` and asked for the same
+integration as Home/no-subject. Copying the empty-state layout for a second asset would create two
+places for the 200–360 dp rule, 24 dp gap, body width and circular glow to drift. Changing the
+shared static `EmptyState` would affect pickers, sheets and unrelated screens.
+**Decision:**
+1. Keep `ChatNoSubjectEmptyState` and add `ChatSubjectEmptyState` as thin public wrappers over one
+   private `ChatHeroEmptyState` in `PenguinChatEmptyState.kt`.
+2. Select the new wrapper only when `messages.isEmpty() && subject != null`; leave the no-subject
+   branch and the real message list unchanged. The shared static `EmptyState` remains for other
+   screens.
+3. Use the supplied artwork; after D-039 the archive is serialisation-normalised (`ty` first) but
+   all art and timing are unchanged. Audit: one `a/animation.json`, 500×500, 14 layers, 144 frames
+   at 24 fps, no state machine; desk is bounded art, not a full-page plate.
+4. Extend the asset guard to loop over both archives and assert one composition, dimensions, 21/14
+   layers, the 144-frame timeline and shape key order; parse both on-device and rasterise both for
+   real visible pixels.
+5. Inherit the existing decorative semantics, loop, and static reduced-motion/load-failure fallback
+   instead of adding a second animation path.
+**Alternatives rejected:** parameterising the public no-subject composable with an asset string
+(leaks an implementation detail and invites misuse); duplicating the layout (guaranteed drift);
+changing generic `EmptyState` (affects unrelated screens); repacking without a proven render defect;
+re-exporting the artwork when only the JSON key order was wrong.
+**Consequences:** selecting a subject changes only the artwork; both Chat empty states share the
+same responsive behavior and glow, and any future stage change applies to both. No dependency,
+state, prompt or persistence change.
+
+
+## D-039 — Reorder Lottie content keys to satisfy the 6.6 parser
+**Date:** 2026-12-01 · **Status:** ACCEPTED (fixes the UI-9 blank render; amends D-038 point 3)
+**Context:** the initial UI-9 integration passed archive/parse checks and reported 14 layers on
+device, but the screen showed only the circular glow. A software bitmap probe of the full subject
+composition drew **0** opaque pixels at frames 0/30/60/120. Inspection found **246/246** objects
+with `"ty"` — including all 208 shape/content objects — had it last; Lottie 6.6 `ContentModelParser`
+stops when it reaches `"ty"` and does not rewind, so every earlier field (notably `"it"`) was discarded and every shape group was
+empty. The no-subject asset already had `"ty"` first and rendered normally.
+**Decision:**
+1. Normalise **only key order**: recursively move `"ty"` to the first key of every object that
+   contains it, preserving all other keys, values, artwork and timing exactly.
+2. Rebuild the dotLottie ZIP with `manifest.json` + `a/animation.json` only; keep the original at
+   `/tmp/chat-answer-subject-selected.original.lottie`. Repaired asset: 8,336 bytes, SHA-256
+   `f6ced3f96ffe570994b70bf85a16af934022e02a3ac6304ebd8170f42b39fa01`.
+3. Add a JVM key-order assertion for every shape/content object in both archives, and an on-device
+   `ChatLottieRenderTest` that rasterises frames 0/30/60/120 and asserts both total visible pixels
+   and a minimum in the character region.
+4. Do not patch Lottie globally, rewrite JSON at runtime, or re-export the artwork; none is needed.
+**Alternatives rejected:** a runtime JSON rewrite (adds parse cost and a second code path); patching
+the Lottie library (global risk for Home/no-subject); accepting the glow as the result (does not meet
+the supplied-art requirement); re-exporting from After Effects (unavailable and unnecessary when only
+serialisation order is wrong).
+**Consequences:** the subject hero now draws the character and desk (≈51k visible pixels, character
+region ≈29k); artwork is visually unchanged. Future dotLottie exports must pass key-order and pixel
+visibility tests; parse success alone is not accepted as evidence.
+
+## D-040 — Exercise hero uses measured body height, not Chat's weight layout
+**Date:** 2026-12-01 · **Status:** ACCEPTED (extends D-034/D-036/D-039 to the Exercise screen)
+**Context:** the Exercise no-subject state needed the supplied `exercise-no-subject.lottie` with the
+same treatment as Home/Chat. Exercise's body is a `verticalScroll` `Column`, so Chat's
+`weight(1f, fill = false)` measurement cannot be copied: a weighted child inside a scrollable
+column has no finite height. The first integration also accidentally used the default
+`BoxWithConstraints` alignment (`TopStart`), which pinned the stage to the left while the text was
+centred. The asset itself arrived with the same LottieFiles serialisation trap as UI-9: 279/279
+`ty` keys last, 231/231 shape/content objects, plus a state-machine JSON.
+**Decision:**
+1. Wrap the scrolling Exercise body in a weighted `BoxWithConstraints` and pass
+   `maxHeight - 24 dp` to `ExerciseNoSubjectEmptyState`.
+2. `exerciseHeroSizeDp()` uses the existing 72 %/max-360 dp width rule, reserves 104 dp for the
+   24 dp gap + caption + copy, and keeps a **120 dp floor**. The component uses
+   `heightIn(min = availableHeightDp)` + `Arrangement.Center`; spare height is balanced and
+   overflow scrolls. A 120 dp floor is deliberately better than a 16 dp sliver in landscape.
+3. `BoxWithConstraints` must use `contentAlignment = Alignment.Center`; do not rely on the default
+   `TopStart`. Caption and body stay centred below the stage at 480 dp max width.
+4. Show the hero only when the Exercise body is empty, not streaming, has no error and
+   `subject == null`. Chapter-null and ready-to-generate keep the shared static `EmptyState`.
+5. Repair the asset under the D-039 rule: only `ty` key order changes, state-machine JSON removed,
+   archive rebuilt with `manifest.json` + `a/animation.json`; original preserved in `/tmp`.
+**Alternatives rejected:** reusing Chat's `weight` inside `verticalScroll` (unbounded height); a
+fixed stage size (overlaps/scrolls badly on landscape); no 120 dp floor (nearly invisible art); a
+second Lottie layout component (drift from the shared stage/glow); showing the hero during
+streaming/error (competes with real progress and retry UI); keeping the state-machine entry
+(blank composition).
+**Consequences:** Exercise now has the same visual language as Home/Chat but its own measured
+layout. Future hero changes must keep the 104 dp reserve, 120 dp floor and explicit centre
+alignment. Asset repairs must preserve art/timing and keep exactly one composition JSON. No new
+dependency, state, prompt or persistence change.
+
+
+## D-041 — Exercise subject-selected hero reuses the measured no-subject shell
+**Date:** 2026-12-02 · **Status:** ACCEPTED for the measured layout; the two public wrapper split is SUPERSEDED by D-042
+**Context:** the owner supplied `exercise-subject-selected.lottie` for Exercise once a subject is
+chosen (chapter still missing, or ready to generate). A second copy of the hero layout would let
+stage size, gap, copy width, the 104 dp reserve or the 120 dp floor drift, and one forgotten
+`contentAlignment` would put the art back at the left edge. The asset also arrived with
+**394/394** `ty` keys last — parse succeeds but every shape group is empty.
+**Decision:**
+1. Extract the measured hero body into a private `ExerciseHeroEmptyState(asset, caption, text,
+   availableHeightDp)`; public `ExerciseNoSubjectEmptyState` and
+   `ExerciseSubjectSelectedEmptyState` are thin wrappers over it. Layout rules live in exactly one
+   place, including `contentAlignment = Alignment.Center`.
+2. Show the subject-selected hero for **both** post-subject empty states: chapter missing and
+   ready to generate. Captions stay step-specific and are passed by the screen, so the artwork is
+   stable across the chapter pick while the copy still tells the student what to do.
+3. Keep the precedence unchanged: live exercise text > streaming > error > no subject >
+   subject selected. The hero never competes with real content, retry UI or the Generate button.
+4. Repair the asset under the D-039/D-040 rule: only `ty` key order changes, archive stays
+   `manifest.json` + `a/animation.json`, original preserved in `/tmp`.
+**Alternatives rejected:** a separate component for the new scene (layout drift); a different scene
+per step (visual jump when a chapter is picked); showing the hero during streaming/error; keeping
+the static `EmptyState` for ready-to-generate (the owner asked for the artwork here).
+**Consequences:** both Exercise empty states share one measured shell and one centring rule; future
+Exercise hero work edits that shell only. Every new dotLottie still needs the key-order guard and a
+pixel render before it is accepted. No new dependency, state, prompt or persistence change.
+
+
+## D-042 — One hero call site per screen; retain the old composition across an asset switch
+**Date:** 2026-12-02 · **Status:** ACCEPTED (extends D-034/D-036/D-040/D-041)
+**Context:** Chat and Exercise selected their empty hero through different `when`/if branches, so a
+subject change disposed the old `PenguinLottieStage` and composed a new one. The new stage briefly
+has a null composition while Lottie reads the next asset, and its animation restarts at frame 0.
+Exercise used the same `exercise-subject-selected.lottie` for chapter-missing and ready, but two
+separate branches also remounted it when a chapter was picked. The result was a static-penguin
+flash, a frame-zero reset, or both.
+**Decision:**
+1. Expose one state-driven hero per screen: `ChatEmptyState(subjectSelected, …)` and
+   `ExerciseEmptyState(subjectSelected, caption, text, …)`. The screen has one call site for every
+   empty state, and the stage remains composed while subject/chapter selection changes.
+2. In `PenguinLottieStage`, retain the last successfully loaded `LottieComposition` while the next
+   asset is loading. When it arrives, crossfade old → new over **220 ms**; on a first load, fade from
+   the static penguin. The circular glow and the measured stage never animate, so only the inner
+   artwork changes.
+3. Fall back to the static penguin when the result is a failure, and keep the existing
+   `ANIMATOR_DURATION_SCALE == 0` static path. Observe that setting live via a
+   `ContentObserver` and unregister it on dispose, so enabling "Remove animations" mid-session takes
+   effect without restarting the screen.
+4. Do not animate into/out of streaming, error, or real content. Those branches still replace the
+   hero immediately; the crossfade is only for decorative empty-state artwork and its first load.
+**Alternatives rejected:** preload every hero at app start (extra startup work and memory for four
+tiny scenes, and it still leaves cold start/process recreation); hard-swapping assets (visible static
+flash); keeping per-state wrappers (remount resets the stage); animating the whole body between
+empty/streaming/content (fights the scroll position and streaming contract, and delays real progress).
+**Consequences:** future empty-state art must be a property of the existing single hero call site if
+it shares a screen state; do not add a second `PenguinLottieStage` branch for a new asset. The
+crossfade is decorative only and must not delay content. No new dependency, state, prompt or
+persistence change.
+
+---
+
+## D-043 — Splash is a full-screen Lottie scene with a matched window background
+**Date:** 2026-12-02 · **Status:** ACCEPTED (supersedes the AVL splash; refines UI-13 sizing)
+**Context:** the supplied `new-splash-screen.lottie` is a 1080×1920 dark scene whose own background
+is `#0A0C0F`. The old splash was a transparent AVL mascot over a themed page. A full-screen
+`ContentScale.Crop` would cut the sparkles and a transparent stage would flash the light theme.
+
+**Decision:**
+1. Paint `SplashBackdrop` (`#090B0F`) behind the artwork and set the same colour as
+   `android:windowBackground` in both theme variants, so the cold-start window, the Compose stage
+   and any Fit letterbox on tablets/landscape share one colour. Use `ContentScale.Fit`, never
+   `Crop`; the dark outer area is intentionally invisible.
+2. The scene is not shown edge-to-edge at its native character size. Its art box is capped at
+   `0.50 × width` and `0.72 × height × 9:16`, with the tagline directly below. This keeps the
+   character near one third of the display (owner feedback: the unfitted scene was ~58 % wide).
+3. One-pass playback: cold 1× and 3.6 s hold; warm 1.15× and 2.9 s hold. The earlier warm path
+   (static poster, 0.65 s) was rejected after visual QA because it read as a flash.
+   `ANIMATOR_DURATION_SCALE == 0` or a parse failure uses the assembled poster for 1.5 s.
+4. Force light status/nav icons while `uiState.splashVisible`; the app can be in light theme while
+   the splash is dark. Restore theme-resolved bars when splash is no longer visible.
+5. The splash is not a place for new state: no DataStore writes, no extra navigation events, and
+   `onSplashDone` is guarded to fire once via an absolute deadline.
+
+**Alternatives rejected:** `Crop` (cuts feet/sparkles), a transparent Lottie stage (light-theme
+flash), theme-dependent splash backgrounds (artwork is always dark), and looping (restarts at the
+empty glow frame on every relayout).
+
+**Consequences:** any future splash asset must either keep the same dark backdrop or update
+`SplashBackdrop`, `splash_background`, both theme files and the bar-icon rule together. The
+`SplashLottieAssetTest` guard assumes 1080×1920 and 192 frames; changing the asset requires
+updating the timeline and size constants.
+
+---
+
+## D-044 — A typed chapter number is a chapter-number query, not a title substring
+**Date:** 2026-12-02 · **Status:** ACCEPTED (UI-14)
+**Context:** the chapter picker in all three tools filtered with a plain case-insensitive
+`title.contains(query)` lambda. Rows show "4" beside the title, so students naturally type `4`,
+`12` or `chapter 4` — and got "No matches". The naive fix (match `number.toString()` with
+`contains`) has false positives (chemistry `4` would also "match" the title "Elements of Groups
+13, 14 and 15"), and matching `1` everywhere would bury chapter 1 under unrelated titles.
+**Decision:**
+1. Put the whole match contract in one Compose-free file, `data/ChapterSearch.kt`
+   (`normalizeChapterQuery`, `chapterNumberQuery`, `searchChapters`, `searchSubjects`), so it is
+   JVM-testable and the UI keeps a single call site. `PickerSheet` only maps the result.
+2. Classify the query **once**: a numeric token (`4`, `#4`, `04`, `chapter 4`, `ch. 4`, `ch-4`,
+   `unit 12`, `4th chapter`, `4 chapter`) makes it a number query; anything else is a title
+   query. Mixed text such as "chapter 4 notes" stays a title query — no silent guessing.
+3. Number queries compare against the row number only: **rank 0** exact, **rank 1** prefix
+   (digits typed are the start of the number, so `1` → 1, 10–14), otherwise no match. Titles are
+   never scanned for digits in this mode.
+4. Title queries keep the previous substring behaviour but rank exact title (2) > whole word (3)
+   > mid-word (4). The sort is stable, so equal ranks keep syllabus order and the list never jumps.
+5. Normalization folds Latin diacritics and lower-cases with `Locale.ROOT` (Turkish `I` trap),
+   collapses whitespace, and treats a blank query as "show everything".
+**Alternatives rejected:** number-substring matching (`contains`) — false positives inside titles;
+fuzzy/Levenshtein matching — surprising row order for a picker; adding a visible number filter or
+any UI affordance — the owner asked for no UI change; reusing `net/chapterNumberOf` — it maps a
+title to a number, the opposite direction, and `net/` must stay UI-free but not UI-facing.
+**Consequences:** any future numeric picker must reuse `searchChapters` instead of writing another
+filter; if chapter numbering ever changes (e.g. non-sequential), `searchChapters` is the single
+place to update and `ChapterSearchTest` pins the behaviour.

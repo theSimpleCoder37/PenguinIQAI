@@ -80,6 +80,7 @@ import com.penguiniq.ai.ui.theme.CaveatTitle
 import com.penguiniq.ai.ui.theme.CompactMaxWidthDp
 import com.penguiniq.ai.ui.theme.E1
 import com.penguiniq.ai.ui.theme.InputBarMinHeight
+import com.penguiniq.ai.ui.theme.LocalPenguinColors
 import com.penguiniq.ai.ui.theme.PenguinIQTheme
 import com.penguiniq.ai.ui.theme.PillShape
 import com.penguiniq.ai.ui.theme.ReplyModeChipHeight
@@ -596,9 +597,13 @@ fun InputBar(
                     .testTag("send_blocked_reason"),
             )
         }
+        // The composer sits on the page background, so a plain
+        // surfaceContainer fill disappeared in dark mode. inputSurface is a
+        // slightly lighter slate (dark) / white (light), paired with the
+        // existing grey outline to keep the field obvious as an input area.
         Surface(
             shape = SurfaceShape,
-            color = MaterialTheme.colorScheme.surfaceContainer,
+            color = LocalPenguinColors.current.inputSurface,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
             shadowElevation = E1,
             modifier = Modifier

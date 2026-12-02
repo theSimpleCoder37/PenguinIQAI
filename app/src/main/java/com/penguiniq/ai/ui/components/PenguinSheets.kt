@@ -60,6 +60,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.penguiniq.ai.data.Syllabus
+import com.penguiniq.ai.data.searchChapters
+import com.penguiniq.ai.data.searchSubjects
 import com.penguiniq.ai.net.isValidApiKeyFormat
 import com.penguiniq.ai.ui.state.ApiKeySaveState
 import com.penguiniq.ai.ui.theme.PenguinIQTheme
@@ -799,15 +801,14 @@ fun PickerSheet(
     val title = if (isSubject) "Select Subject" else "Select Chapter"
     val placeholder = if (isSubject) "Search subjects…" else "Search chapters…"
 
+    // UI-14: one matcher for both sheets. Chapters accept both title text and
+    // the visible chapter number ("4", "chapter 4", "ch-4"), with number hits
+    // ranked first; subjects keep plain text matching.
     val items: List<Pair<Int?, String>> = if (isSubject) {
-        Syllabus.SUBJECTS.keys.filter {
-            it.contains(query, ignoreCase = true)
-        }.map { null to it }
+        searchSubjects(Syllabus.SUBJECTS.keys, query).map { null to it }
     } else {
-        (Syllabus.SUBJECTS[subject] ?: emptyList())
-            .withIndex()
-            .filter { it.value.contains(query, ignoreCase = true) }
-            .map { it.index + 1 to it.value }
+        searchChapters(Syllabus.SUBJECTS[subject] ?: emptyList(), query)
+            .map { it.number to it.title }
     }
 
     // Batch 5A fix: scrollable = false — this sheet's inner list owns

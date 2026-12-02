@@ -113,6 +113,29 @@ not a substitute. Mitigated by the `toolchain consistency (docs vs. build)` vali
 `AGENTS.md` §13.6 (explicit trigger list). Non-toolchain facts (new capability, security model)
 are still guarded only by that checklist, not by an automated check.
 
+
+### KI-P2 · Lottie content JSON requires `ty` first — VERIFIED (asset-export trap)
+**Symptom:** the subject-selected Chat/Exercise heroes showed only the Compose glow; the supplied dotLottie
+parsed successfully (500×500, 14 layers, 144 frames) but rasterised **0** visible pixels.
+**Cause:** all 246 objects with `"ty"` in that export — including every shape/content object — had
+`"ty"` last (for example `{"it":[…],"nm":…,"ty":"gr"}`). Lottie 6.6 `ContentModelParser` stops at `"ty"` without rewinding,
+so every field before it — including the whole `it` child list — was skipped and every shape group
+was empty. Parse-only tests cannot detect this.
+**Fix / rule:** every object that has `ty` must put it **first** in the JSON object; all other keys,
+artwork and timing stay unchanged. `LottieAssetTest.shape_content_starts_with_ty_for_lottie_parser`
+guards key order in all four Chat/Exercise archives; the render tests rasterise them and assert nonzero
+visible/character pixels. Do not treat `composition != null` or layer counts as proof of visibility.
+**Applies to:** future LottieFiles/After Effects exports and any hand-edited animation JSON.
+
+### KI-P3 · Lottie hero state switches flash the static fallback — FIXED (2026-12-02, UI-12)
+**Symptom:** changing the subject made the empty-state hero blink to the static penguin and restart
+the animation at frame 0; choosing an Exercise chapter visibly remounted an identical animation.
+**Cause:** `rememberLottieComposition` exposes a null composition while the new asset loads, and the
+screens selected the hero through separate `if/else`/`when` branches, which recreated the stage.
+**Fix / rule:** one state-driven hero call site per screen plus composition retention and a 220 ms
+crossfade inside `PenguinLottieStage` (D-042). Do **not** add a second `PenguinLottieStage` branch
+for another state of the same screen; pass the asset through the existing call site instead.
+
 ## TOOLING
 
 ### KI-T1 · `connectedDebugAndroidTest` false failure on wireless ADB — VERIFIED (external bug)
@@ -124,7 +147,8 @@ per-device pass/fail lookup, so any serial containing a colon (every `adb connec
 device) misses the lookup. Instrumentation itself returns `RESULT_OK`; raw
 `am instrument` prints `OK (6 tests)`.
 **Workaround:** trust the XML/HTML report or run over a USB serial. Fixed in AGP 9.5.0-alpha06
-(not adopted — alpha).
+(not adopted — alpha). The task also **uninstalls the app and test APK** when it finishes, so reinstall
+`app-debug.apk` afterwards and confirm `lastUpdateTime`; otherwise the device has no app to QA.
 **Do not** treat this as a test failure when triaging.
 
 ### KI-T2 · 1 ms ART sampling trace causes ANR on debug build — VERIFIED (tooling hazard)

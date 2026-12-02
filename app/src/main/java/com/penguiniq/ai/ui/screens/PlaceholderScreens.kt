@@ -1,17 +1,19 @@
 package com.penguiniq.ai.ui.screens
 
+import android.os.SystemClock
 import android.provider.Settings
-import android.view.ViewGroup
-import android.widget.ImageView
 import androidx.compose.foundation.Image
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -33,7 +35,6 @@ import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
@@ -47,11 +48,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalDensity
@@ -60,7 +63,11 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
+import com.airbnb.lottie.LottieComposition
+import com.airbnb.lottie.compose.LottieAnimation
+import com.airbnb.lottie.compose.LottieCompositionSpec
+import com.airbnb.lottie.compose.animateLottieCompositionAsState
+import com.airbnb.lottie.compose.rememberLottieComposition
 import com.penguiniq.ai.R
 import com.penguiniq.ai.data.ImageStore
 import com.penguiniq.ai.data.Tool
@@ -69,10 +76,13 @@ import com.penguiniq.ai.ui.components.AttachChip
 import com.penguiniq.ai.ui.components.AiError
 import com.penguiniq.ai.ui.components.AiMessageMetaRow
 import com.penguiniq.ai.ui.components.AiText
+import com.penguiniq.ai.ui.components.ChatEmptyState
 import com.penguiniq.ai.ui.components.EmptyState
+import com.penguiniq.ai.ui.components.ExerciseEmptyState
 import com.penguiniq.ai.ui.components.FilterRow
 import com.penguiniq.ai.ui.components.FullscreenImageViewer
 import com.penguiniq.ai.ui.components.InputBar
+import com.penguiniq.ai.ui.components.PenguinHomeMascot
 import com.penguiniq.ai.ui.components.PenguinIcons
 import com.penguiniq.ai.ui.components.PenguinPrimaryButton
 import com.penguiniq.ai.ui.components.PenguinMenuPopup
@@ -93,15 +103,25 @@ import com.penguiniq.ai.ui.theme.ThemePref
 import com.penguiniq.ai.ui.theme.S3
 import com.penguiniq.ai.ui.theme.E1
 import com.penguiniq.ai.ui.theme.GateTextMaxWidth
-import com.penguiniq.ai.ui.theme.LocalPenguinColors
+import com.penguiniq.ai.ui.theme.MistGrey
 import com.penguiniq.ai.ui.theme.ReaderMaxWidthDp
+import com.penguiniq.ai.ui.theme.SplashBackdrop
+import com.penguiniq.ai.ui.theme.homeMascotSizeDp
 import kotlinx.coroutines.delay
 
 @Composable
 fun SplashScreen(full: Boolean, onSplashDone: () -> Unit) {
     val context = LocalContext.current
 
-    // Respect the system "Remove animations" / animator scale setting.
+    // UI-13: splash.lottie is the whole scene — dark backdrop, glow, penguin
+    // and discovery sparkles. It replaces the old AVL mascot completely.
+    val compositionResult = rememberLottieComposition(LottieCompositionSpec.Asset(SPLASH_ASSET))
+    val composition = compositionResult.value
+    val failed = compositionResult.isFailure
+
+    // Splash is short, so one read is enough here (the shared hero stage keeps
+    // a live observer for long-lived empty states). Reduced motion shows the
+    // assembled poster instead of the intro, which is the meaningful frame.
     val reduceMotion = remember {
         Settings.Global.getFloat(
             context.contentResolver,
@@ -109,77 +129,158 @@ fun SplashScreen(full: Boolean, onSplashDone: () -> Unit) {
             1f,
         ) == 0f
     }
-    // Start visible when animations are disabled, so there is no blank first frame.
-    var shown by remember { mutableStateOf(reduceMotion) }
+    // Warm starts animate too: the old 0.65 s still poster read as a flash.
+    val animate = !reduceMotion && !failed
+
+    // Fade only after the composition exists, so a cold frame cannot expose
+    // an empty background for the duration of the asset decode.
+    var ready by remember { mutableStateOf(false) }
+    LaunchedEffect(composition != null, failed) {
+        if (composition != null || failed) ready = true
+    }
     val entered by animateFloatAsState(
-        targetValue = if (shown) 1f else 0f,
+        targetValue = if (ready) 1f else 0f,
         animationSpec = tween(
-            durationMillis = if (reduceMotion) 0 else 450,
+            durationMillis = if (reduceMotion) 0 else SPLASH_ENTRY_FADE_MS,
             easing = FastOutSlowInEasing,
         ),
         label = "splash-entry",
     )
 
-    val drawable = remember {
-        androidx.vectordrawable.graphics.drawable.AnimatedVectorDrawableCompat.create(context, R.drawable.penguin_animation)
-    }
-
-    Box(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .systemBarsPadding()
-            .graphicsLayer {
-                alpha = entered
-                val s = 0.92f + 0.08f * entered
-                scaleX = s
-                scaleY = s
-            },
+            // Exactly the colour inside the artwork frame, so Fit letterboxing
+            // on tablets / landscape / 0.75-aspect screens has no visible seam.
+            .background(SplashBackdrop),
         contentAlignment = Alignment.Center,
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            if (reduceMotion || drawable == null) {
-                Image(
-                    painter = painterResource(R.drawable.penguin_nobg),
-                    contentDescription = null, // decorative: tagline is the message
-                    modifier = Modifier.size(160.dp),
+        // The 1080x1920 scene is mostly empty margin: fitting the whole frame
+        // made the penguin ~66 % of the screen width. Cap both axes so the
+        // character lands near one third of the display and the tagline sits
+        // just under the scene instead of at the far bottom edge.
+        val artWidth = minOf(
+            maxWidth * SPLASH_ART_WIDTH_FRACTION,
+            maxHeight * SPLASH_ART_HEIGHT_FRACTION * SPLASH_ART_ASPECT,
+        )
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            when {
+                composition != null -> SplashArt(
+                    composition = composition,
+                    animate = animate,
+                    speed = if (full) 1f else 1.15f,
+                    modifier = Modifier
+                        .width(artWidth)
+                        .aspectRatio(SPLASH_ART_ASPECT)
+                        .graphicsLayer { alpha = entered }
+                        .clearAndSetSemantics {}, // decorative; no text to announce
                 )
-            } else {
-                AndroidView(
-                    factory = { ctx ->
-                        ImageView(ctx).apply {
-                            layoutParams = ViewGroup.LayoutParams(
-                                ViewGroup.LayoutParams.WRAP_CONTENT,
-                                ViewGroup.LayoutParams.WRAP_CONTENT
-                            )
-                            setImageDrawable(drawable)
-                        }
-                    },
+                failed -> Image(
+                    painter = painterResource(R.drawable.penguin_nobg),
+                    contentDescription = null, // decorative
                     modifier = Modifier
                         .size(160.dp)
-                        .clearAndSetSemantics {},
+                        .graphicsLayer { alpha = entered },
                 )
             }
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(8.dp))
             Text(
                 text = "curious minds, clear answers",
                 style = CaveatTitle,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = MistGrey,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .padding(horizontal = 24.dp)
+                    .graphicsLayer { alpha = entered },
             )
         }
     }
 
-    LaunchedEffect(Unit) {
-        shown = true
-        if (full) {
-            if (!reduceMotion) drawable?.start()
-            delay(1_800L)
+    val done by rememberUpdatedState(onSplashDone)
+    val startedAt = remember { SystemClock.uptimeMillis() }
+    // Absolute deadline: a slow decode delays the start but never stretches
+    // the splash indefinitely. 1.5 s is only the no-result escape hatch.
+    LaunchedEffect(full, reduceMotion, compositionResult.isSuccess, failed) {
+        if (!compositionResult.isSuccess && !failed) {
+            delay(SPLASH_LOAD_TIMEOUT_MS)
         } else {
-            delay(550L)
+            val hold = when {
+                !full -> SPLASH_WARM_HOLD_MS
+                reduceMotion || failed -> SPLASH_STILL_HOLD_MS
+                else -> SPLASH_FULL_HOLD_MS
+            }
+            val remaining = hold - (SystemClock.uptimeMillis() - startedAt)
+            if (remaining > 0L) delay(remaining)
         }
-        onSplashDone()
-        drawable?.stop()
+        done()
     }
 }
+
+/** One-pass splash Lottie: plays the story unless motion is reduced. */
+@Composable
+private fun SplashArt(
+    composition: LottieComposition,
+    animate: Boolean,
+    speed: Float,
+    modifier: Modifier = Modifier,
+) {
+    if (animate) {
+        val progress by animateLottieCompositionAsState(
+            composition = composition,
+            // Cold start plays at 1x; warm starts speed up just enough to fit
+            // the shorter hold while still showing the blink and sparkle.
+            speed = speed,
+            iterations = 1,
+        )
+        LottieAnimation(
+            composition = composition,
+            progress = { progress },
+            contentScale = ContentScale.Fit,
+            modifier = modifier,
+        )
+    } else {
+        LottieAnimation(
+            composition = composition,
+            // Fully assembled, eyes-open poster; used when motion is reduced.
+            progress = { SPLASH_POSTER_PROGRESS },
+            contentScale = ContentScale.Fit,
+            modifier = modifier,
+        )
+    }
+}
+
+private const val SPLASH_ASSET = "splash.lottie"
+
+/** Cold start: one full 3.2 s clip plus a short settle. */
+private const val SPLASH_FULL_HOLD_MS = 3_600L
+
+/** Warm start: full story at 1.15x, never the old 0.65 s flash. */
+private const val SPLASH_WARM_HOLD_MS = 2_900L
+
+/** Reduced motion / decode failure: enough to read the still, not a 3 s stall. */
+private const val SPLASH_STILL_HOLD_MS = 1_500L
+
+/** Escape hatch if Lottie never reports success or failure. */
+private const val SPLASH_LOAD_TIMEOUT_MS = 1_500L
+
+private const val SPLASH_ENTRY_FADE_MS = 450
+
+/** Frame 65/192: penguin landed, eyes open — before the blink and sparkles. */
+private const val SPLASH_POSTER_PROGRESS = 0.34f
+
+/** Native 1080x1920 scene ratio. */
+private const val SPLASH_ART_ASPECT = 1080f / 1920f
+
+/**
+ * The scene's character is ~66 % of the art width. 0.50 keeps the penguin near
+ * one third of the display instead of dominating it; the height cap protects
+ * landscape from overflowing into the tagline.
+ */
+private const val SPLASH_ART_WIDTH_FRACTION = 0.50f
+private const val SPLASH_ART_HEIGHT_FRACTION = 0.72f
 
 @Composable
 fun HomeScreen(
@@ -228,19 +329,15 @@ fun HomeScreen(
 
 @Composable
 private fun WelcomeHome(onOpenSettings: () -> Unit) {
-    val mascotPlate = LocalPenguinColors.current.mascotPlate
-    Surface(
-        shape = CircleShape,
-        color = mascotPlate,
-        modifier = Modifier.size(120.dp),
+    BoxWithConstraints(
+        modifier = Modifier.fillMaxWidth(),
+        contentAlignment = Alignment.Center,
     ) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Image(
-                painter = painterResource(R.drawable.penguin_nobg),
-                contentDescription = null, // decorative: the heading carries the meaning
-                modifier = Modifier.size(88.dp),
-            )
-        }
+        // 320 dp content: 196 dp; 360 dp: 225 dp; tablet column: 320 dp.
+        // Continuous width rule: smaller phones get breathing room, tablets
+        // get a proportionally larger hero instead of the old 280 dp cap.
+        val mascotSize = homeMascotSizeDp(maxWidth.value).dp
+        PenguinHomeMascot(size = mascotSize)
     }
     Spacer(Modifier.height(24.dp))
     Text(
@@ -524,17 +621,25 @@ fun ChatScreen(
             }
         }
         if (messages.isEmpty()) {
-            EmptyState(
-                caption = when {
-                    subject == null -> "Let's begin!"
-                    !isBuddy -> "I'm ready"
-                    else -> "I'm listening"
+            ChatEmptyState(
+                subjectSelected = subject != null,
+                caption = if (subject == null) {
+                    "Let's begin!"
+                } else if (!isBuddy) {
+                    "I'm ready"
+                } else {
+                    "I'm listening"
                 },
-                text = when {
-                    subject == null && !isBuddy -> "Pick a subject above, then ask your question."
-                    subject == null -> "Pick a subject above — then ask me anything!"
-                    !isBuddy -> "Ask a question from your syllabus to begin."
-                    else -> "I'm your Learner Buddy — ask me anything!"
+                text = if (subject == null) {
+                    if (!isBuddy) {
+                        "Pick a subject above, then ask your question."
+                    } else {
+                        "Pick a subject above — then ask me anything!"
+                    }
+                } else if (!isBuddy) {
+                    "Ask a question from your syllabus to begin."
+                } else {
+                    "I'm your Learner Buddy — ask me anything!"
                 },
                 modifier = Modifier
                     .weight(1f)
@@ -818,53 +923,67 @@ fun ExerciseScreen(
                 exerciseScroll.scrollTo(max)
             }
         }
-        Column(
+        // A weighted Box gives the empty hero the body's real finite height;
+        // the inner Column still owns scrolling, so long generated content is
+        // unaffected. The 24 dp matches the Column's 8 dp top + 16 dp bottom
+        // padding and is removed from the hero's height budget.
+        BoxWithConstraints(
             modifier = Modifier
                 .weight(1f)
                 .widthIn(max = ReaderMaxWidthDp)
-                .fillMaxWidth()
-                .verticalScroll(exerciseScroll)
-                .padding(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 16.dp),
+                .fillMaxWidth(),
         ) {
-            when {
-                // Phase 11R: live segmented rendering — waiting words only
-                // until the first patch arrives; partial content streams
-                // visibly; copy + status appear once settled.
-                // Batch 1 (#4): if a generation failed, show the inline
-                // AiError + Retry, either below any partial text or alone.
-                exercise.isNotEmpty() -> {
-                    AiText(
-                        text = exercise,
-                        selectable = !streaming,
-                        rich = true,
-                        streaming = streaming,
+            val bodyHeightDp = (maxHeight - 24.dp).value
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(exerciseScroll)
+                    .padding(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 16.dp),
+            ) {
+                when {
+                    // Phase 11R: live segmented rendering — waiting words only
+                    // until the first patch arrives; partial content streams
+                    // visibly; copy + status appear once settled.
+                    // Batch 1 (#4): if a generation failed, show the inline
+                    // AiError + Retry, either below any partial text or alone.
+                    exercise.isNotEmpty() -> {
+                        AiText(
+                            text = exercise,
+                            selectable = !streaming,
+                            rich = true,
+                            streaming = streaming,
+                        )
+                        if (exerciseError != null) {
+                            AiError(error = exerciseError, onRetry = onGenerate)
+                        } else if (!streaming) AiMessageMetaRow(
+                            rawText = exercise,
+                            status = exerciseStatus,
+                            onCopied = onCopied,
+                        )
+                    }
+                    streaming -> PendingWaitingWords(
+                        words = com.penguiniq.ai.data.MockAi.waitWordsFor(Tool.EXERCISE, hasImage = false),
+                        // B3: exercise phases only (same cross-tool guard as chat).
+                        phase = activePhase?.takeIf { it.tool == Tool.EXERCISE },
                     )
-                    if (exerciseError != null) {
-                        AiError(error = exerciseError, onRetry = onGenerate)
-                    } else if (!streaming) AiMessageMetaRow(
-                        rawText = exercise,
-                        status = exerciseStatus,
-                        onCopied = onCopied,
+                    exerciseError != null -> AiError(error = exerciseError, onRetry = onGenerate)
+                    else -> ExerciseEmptyState(
+                        subjectSelected = subject != null,
+                        caption = if (subject == null || chapter != null) {
+                            "Ready when you are"
+                        } else {
+                            "One more step"
+                        },
+                        text = when {
+                            subject == null ->
+                                "Choose a subject and chapter, then generate a practice set."
+                            chapter == null ->
+                                "Choose a chapter above, then generate your practice set."
+                            else -> "Generate a practice set for this chapter."
+                        },
+                        availableHeightDp = bodyHeightDp,
                     )
                 }
-                streaming -> PendingWaitingWords(
-                    words = com.penguiniq.ai.data.MockAi.waitWordsFor(Tool.EXERCISE, hasImage = false),
-                    // B3: exercise phases only (same cross-tool guard as chat).
-                    phase = activePhase?.takeIf { it.tool == Tool.EXERCISE },
-                )
-                exerciseError != null -> AiError(error = exerciseError, onRetry = onGenerate)
-                subject == null -> EmptyState(
-                    caption = "Ready when you are",
-                    text = "Choose a subject and chapter, then generate a practice set.",
-                )
-                chapter == null -> EmptyState(
-                    caption = "One more step",
-                    text = "Choose a chapter above, then generate your practice set.",
-                )
-                else -> EmptyState(
-                    caption = "Ready when you are",
-                    text = "Generate a practice set for this chapter.",
-                )
             }
         }
 

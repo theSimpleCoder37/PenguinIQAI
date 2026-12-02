@@ -47,14 +47,17 @@ class MainActivity : ComponentActivity() {
             }
 
             // Status/nav bar icon contrast follows the RESOLVED theme (F5/F6).
-            LaunchedEffect(dark) {
+            // UI-13: the full-bleed splash is always dark, even in light theme,
+            // so its bar icons must stay light until navigation leaves splash.
+            LaunchedEffect(dark, uiState.splashVisible) {
+                val darkBars = dark || uiState.splashVisible
                 enableEdgeToEdge(
-                    statusBarStyle = if (dark) {
+                    statusBarStyle = if (darkBars) {
                         SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
                     } else {
                         SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
                     },
-                    navigationBarStyle = if (dark) {
+                    navigationBarStyle = if (darkBars) {
                         SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
                     } else {
                         SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)

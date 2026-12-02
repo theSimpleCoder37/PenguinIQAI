@@ -2,7 +2,8 @@
 <resources>
 
     <style name="Theme.PenguinIQAI" parent="android:Theme.Material.Light.NoActionBar">
-        <!-- Phase 10: day default — no white flash on light-OS cold start. -->
-        <item name="android:windowBackground">@color/snow_field</item>
+        <!-- UI-13: the splash scene is always dark; match it pre-first-frame
+             instead of showing a light flash and then a dark splash. -->
+        <item name="android:windowBackground">@color/splash_background</item>
     </style>
 </resources>

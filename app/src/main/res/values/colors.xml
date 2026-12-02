@@ -5,4 +5,7 @@
          Used ONLY for android:windowBackground pre-first-frame. -->
     <color name="polar_night">#FF0C121A</color>
     <color name="snow_field">#FFEFF5F9</color>
+    <!-- Matches Color.kt SplashBackdrop. The splash scene is always dark, so
+         the window background matches it in both day and night themes. -->
+    <color name="splash_background">#FF090B0F</color>
 </resources>
