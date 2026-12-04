@@ -222,7 +222,14 @@ class RemoteConfigManager(
         } catch (e: Exception) {
             null
         }
-        if (cached != null && validateWirePayload(cached) == null) {
+        // F-01: a cached payload is only usable when this installed build is
+        // allowed to run it. Otherwise a newer config (minimum app version)
+        // would keep activating after a downgrade.
+        if (
+            cached != null &&
+            validateWirePayload(cached) == null &&
+            cached.isAppSupported(appVersionCode)
+        ) {
             val fetchedAt = if (cached.fetchedAtMs > 0) cached.fetchedAtMs else now
             return RemoteConfigState(
                 payload = cached,
@@ -261,6 +268,16 @@ class RemoteConfigManager(
             )
         }
         validateWirePayload(payload)?.let { return RefreshOutcome.InvalidKeptCurrent(it) }
+        // F-01: never activate a payload that requires a newer installed app.
+        // The last known-good [current] payload is deliberately kept.
+        if (!payload.isAppSupported(appVersionCode)) {
+            return RefreshOutcome.InvalidKeptCurrent(
+                NetworkFailure.RemoteConfigInvalid(
+                    null,
+                    "minimum app version " + payload.minAppVersionCode + " exceeds installed " + appVersionCode,
+                ),
+            )
+        }
         val now = nowMs()
         current = RemoteConfigState(payload.copy(fetchedAtMs = now), ConfigSource.FETCHED, stale = false, fetchedAtMs = now)
         try {

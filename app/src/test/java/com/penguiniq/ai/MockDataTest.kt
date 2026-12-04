@@ -12,6 +12,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 
 class MockDataTest {
 
@@ -168,5 +170,22 @@ class MockDataTest {
         val img = AttachImage(name = "test.jpg", uri = "/data/test.jpg")
         assertEquals("test.jpg", img.name)
         assertEquals("/data/test.jpg", img.uri)
+    }
+
+    // F-04: the non-decodable fallback must stop at the cap, not copy forever.
+    @Test
+    fun copyAtMost_stopsAtLimit() {
+        val source = ByteArrayInputStream(ByteArray(10) { 1 })
+        val output = ByteArrayOutputStream()
+        assertTrue(ImageStore.copyAtMost(source, output, maxBytes = 10L))
+        assertEquals(10, output.size())
+    }
+
+    @Test
+    fun copyAtMost_rejectsOversizedSource() {
+        val source = ByteArrayInputStream(ByteArray(11) { 1 })
+        val output = ByteArrayOutputStream()
+        assertFalse(ImageStore.copyAtMost(source, output, maxBytes = 10L))
+        assertTrue(output.size() <= 10)
     }
 }

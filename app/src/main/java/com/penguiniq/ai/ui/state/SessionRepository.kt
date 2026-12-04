@@ -20,6 +20,9 @@ import com.penguiniq.ai.data.Session
 import com.penguiniq.ai.data.Tool
 import com.penguiniq.ai.net.Citation
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import androidx.room.withTransaction
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 
@@ -292,13 +295,20 @@ class SessionRepository(private val db: AppDatabase) {
 
     private val dao = db.sessionDao()
 
+    /** F-02: one writer for multi-step snapshots and deletes. */
+    private val writeMutex = Mutex()
+
     /** Live view of all sessions with their messages, grouped by tool. */
     fun sessionsByTool(): Flow<Map<Tool, List<Session>>> =
         kotlinx.coroutines.flow.combine(dao.sessions(), dao.messages()) { sessionRows, messageRows ->
             combineSessions(sessionRows, messageRows)
         }
 
-    suspend fun saveSessions(sessions: List<Session>) {
+    suspend fun saveSessions(sessions: List<Session>) = writeMutex.withLock {
+        // F-02: the prune-delete + upserts must be atomic and serialised.
+        // Without this, a slower snapshot could interleave with a newer one
+        // and leave deleted rows visible after the newer write.
+        db.withTransaction {
         // Batch 1 / P0-fix (#2): drop any trailing "pending + empty" AI
         // bubble before persisting. Those exist only while a stream is
         // in-flight (the TTFT window). Persisting them would show a stuck
@@ -335,18 +345,23 @@ class SessionRepository(private val db: AppDatabase) {
                 )
             }
         })
+        }
     }
 
-    suspend fun deleteSession(id: String) {
-        dao.deleteSession(id)
-        dao.deleteMessages(id)
+    suspend fun deleteSession(id: String) = writeMutex.withLock {
+        db.withTransaction {
+            dao.deleteSession(id)
+            dao.deleteMessages(id)
+        }
     }
 
     /** True when a v1→v2-style reseed is needed (task 5.8): empty db. */
     suspend fun isEmpty(): Boolean = dao.count() == 0
 
-    suspend fun clearAll() {
-        dao.clearSessions()
-        dao.clearMessages()
+    suspend fun clearAll() = writeMutex.withLock {
+        db.withTransaction {
+            dao.clearSessions()
+            dao.clearMessages()
+        }
     }
 }

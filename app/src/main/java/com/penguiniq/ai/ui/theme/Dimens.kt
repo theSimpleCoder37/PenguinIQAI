@@ -120,6 +120,12 @@ fun exerciseHeroSizeDp(availableWidthDp: Float, bodyHeightDp: Float): Float {
 
 val ToolPillHeight = 40.dp
 
+/**
+ * F-07: the visible pill stays 40 dp, but Material's minimum touch target is
+ * 48 dp. The extra 8 dp is transparent hit area, not visual height.
+ */
+val ToolPillTouchHeight = 48.dp
+
 val DdButtonHeight = 48.dp
 val BlockButtonHeight = 52.dp
 val SegmentedMinHeight = 48.dp

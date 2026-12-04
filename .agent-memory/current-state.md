@@ -1,27 +1,28 @@
 # Current State — PenguinIQ AI
 
-> **Last updated:** 2026-12-02 · **Branch:** `test-branch` · **Code HEAD:** `874c804` (UI-14
-> commit follows) · **Working tree:** clean apart from memory docs
-> **Committed this session:** five Chat/Exercise/Home Lottie heroes, the UI-13 splash Lottie, shared stage, one state-driven hero
-> call site per screen, responsive sizing helpers and 8 Lottie test files; UI-14 number-aware chapter
-> picker search (`data/ChapterSearch.kt` + `ChapterSearchTest`). Chat subject and both Exercise assets were repaired so every shape/content
-> object has `"ty"` first; Exercise no-subject also had its unsupported state-machine JSON
-> removed. UI-12 adds composition retention + a 220 ms asset crossfade in `PenguinLottieStage`
-> and observes `ANIMATOR_DURATION_SCALE` live.
+> **Last updated:** 2026-12-04 · **Branch:** `test-branch` · **Code HEAD:** `f904598`
+> **Working tree:** F-01…F-07 production-readiness fixes uncommitted; no commit/push made
+> **Committed:** five Chat/Exercise/Home Lottie heroes, the UI-13 splash Lottie, shared stage,
+> one state-driven hero call site per screen, responsive sizing helpers and 8 Lottie test files;
+> UI-14 number-aware chapter picker search (`data/ChapterSearch.kt` + `ChapterSearchTest`). Chat
+> subject and both Exercise assets were repaired so every shape/content object has `"ty"` first;
+> Exercise no-subject also had its unsupported state-machine JSON removed. UI-12 adds composition
+> retention + a 220 ms asset crossfade in `PenguinLottieStage` and observes
+> `ANIMATOR_DURATION_SCALE` live.
 > **UI-13 (splash):** the AVL mascot splash is replaced by `assets/splash.lottie` (1080×1920,
 > 192 frames @ 60 fps, dark scene) with a matching window background, half-width art, cold 1× /
 > warm 1.15× playback and a 3.6 s / 2.9 s hold; reduced motion and failure hold a 1.5 s poster.
-> **Last verified:** JVM tests `667 / 0 failures / 0 errors / 12 skipped` (57 test files);
-> `:app:assembleDebug` BUILD SUCCESSFUL; `:app:lintDebug` **0 errors / 43 warnings / 3 hints**;
-> on-device `ExerciseLottieRenderTest` XML **1 / 0** now covers both Exercise assets, plus the
-> earlier `ChatLottieParseTest` **2 / 0** + `ChatLottieRenderTest` **1 / 0** (Gradle exit 1 is the
-> known wireless-ADB bug). Final UI-12 APK **34,184,398 bytes**, SHA-256 `336309eb…f46e0ec0`,
-> installed on TB336FU at 2026-12-02 16:26; the fresh launch succeeded with no crash and no Lottie
-> error (left at the first-run setup/Home state). Owner visual QA of all five Lottie heroes and the
-> new state transitions remains **UNVERIFIED**.
+> **Last verified (2026-12-04):** JVM **677 / 0 failures / 0 errors / 12 skipped** (58 files);
+> `:app:assembleDebug` and optimized `:app:assembleRelease` BUILD SUCCESSFUL; release APK
+> **5,455,956 bytes**, SHA-256 `a67862ce3658be3c5b2fcc3337b66987101bcd95b26eeffeaddc727da4d3ee4d`;
+> debug APK **29,707,808 bytes**, SHA-256 `b1cfcd71cb569db2b28f4a5772131b8bf634a82239bd35022210ce3e793145eb`.
+> `:app:lintDebug` is verified below; the earlier wireless-ADB Gradle exit-1 quirk still applies to
+> instrumented runs (`ExerciseLottieRenderTest` XML **1 / 0**, `ChatLottieParseTest` **2 / 0**,
+> `ChatLottieRenderTest` **1 / 0**). Owner visual QA of all five Lottie heroes, the new state
+> transitions, the provider/retrieval gate errors and the release build remains **UNVERIFIED**.
 > No screenshots were taken (owner request).
 > **Previous owner QA (2026-11-28):** SVG/scroll work committed at `1978f25` and included in HEAD
-> `874c804`; long-chat scrolling was confirmed smooth.
+> `f904598`; long-chat scrolling was confirmed smooth.
 > Status vocabulary: **VERIFIED / IN PROGRESS / PLANNED / UNVERIFIED / BLOCKED**.
 
 ---
@@ -33,8 +34,8 @@
 | Development phase | M0–P1c and SVG performance committed at `1978f25`/`ff6e909`; Phase 18.12 committed at `874c804`; five Lottie heroes, the UI-12 one-call-site transitions, the UI-13 splash and the UI-14 number-aware chapter search are in the UI-14 commit |
 | Overall | SVG diagrams render in all three tools; streaming/scroll path hardened; first-run Home keykeeper animation plus Chat/Exercise empty-state heroes; UI-12 keeps the last composition and crossfades asset changes so selecting subject/chapter does not flash or restart the animation; the Exercise heroes are measured inside the scrolling body and horizontally centred with their copy below; Phase 18.12 compact Subject/Chapter chips, Buddy reply-language footer and a 16/12/full shape system are implemented |
 | Class support | Class 11 only; Class 12 visible but **disabled** with "Coming soon" (`VERIFIED`) |
-| Release readiness | Not ready: release optimization disabled, version gate not enforced, no CI (`VERIFIED`) |
-| Working tree | `test-branch`: UI-7…UI-13 (30 app files incl. 5 Chat/Exercise/Home Lottie heroes, the splash, `PenguinLottieStage`, 8 Lottie test files) and UI-14 (number-aware chapter search) committed; JVM **667/667**, debug build and lint (0 errors / 48 warnings / 3 hints) green; UI-14 APK installed on TB336FU; owner visual QA of splash motion and the chapter-number search pending |
+| Release readiness | Source-level audit fixed: F-01…F-07; release is R8-optimized, version gate enforced, disabled providers/retrieval fail closed; no CI remains (`VERIFIED` for source/build, runtime QA pending) |
+| Working tree | `test-branch`: UI-7…UI-14 committed at `f904598`; F-01…F-07 fixes uncommitted. JVM **677/677**, debug + optimized release builds green; owner visual/motion and release-install QA pending |
 
 ---
 
@@ -678,54 +679,108 @@ pixels at frames 0/30/60/120. After repair the same probe drew **51,315 / 51,299
 51,755** pixels (bbox ≈38,143–487,446); the character region alone had 29,151+ pixels. Desk, book
 and sharpener were also present.
 
+## Production audit fixes F-01…F-07 (2026-12-04, uncommitted)
+
+**Request:** start the FIX phase for the audit findings F-01…F-07, in the recommended order,
+with source/JVM evidence and no device UI driving.
+
+**What changed:**
+- **F-01 — fail-closed config gates.** `RemoteConfigManager.loadInitial()` only accepts a cached
+  payload when it is valid *and* `isAppSupported()`; `refresh()` returns
+  `InvalidKeptCurrent(RemoteConfigInvalid)` and keeps the previous state when the fetched
+  `minAppVersionCode` is above the installed app. `RealStreamingFacade.providerConfig()` rejects a
+  missing **or disabled** provider before building a client, and `gateRetrieval()` rejects
+  answer/exercise when `retrievalEnabled` is false, with zero retrieval/network calls.
+  `FriendlyErrors` now distinguishes retrieval vs generation copy.
+- **F-02 — newest-wins persistence.** New `ui/state/LatestWriteGate.kt` (AtomicLong ticket +
+  Mutex) serialises prefs and session writers and drops superseded snapshots. SetDraft
+  re-checks the captured text after the 500 ms debounce; persist() cancels the debounce before a
+  full write; session delete invalidates older snapshots and queues through `runSerialized()` so
+  it cannot be overtaken by an in-flight save. `SessionRepository` writes/removes inside
+  `writeMutex` + Room `withTransaction`.
+- **F-03 — release optimization.** `app/build.gradle.kts` release now uses
+  `optimization { enable = true }`; R8 and resource shrinking run.
+- **F-04 — bounded image I/O.** `ImageStore.copyImageToInternal()` is a `suspend` function running
+  on `Dispatchers.IO`; non-decodable fallback copies at most 3 MiB via `copyAtMost()` and deletes
+  partial files on failure/cancellation. The picker launches the copy from a coroutine scope.
+- **F-05 — logging hygiene.** Removed generated-title text (`rawOneLine`/`cleaned`), orphaned
+  filename logs and cleanup exception text; title failure logs use failure type/code only.
+- **F-06 — lifecycle-aware state.** RootShell and MainActivity collect the ViewModel `uiState`
+  with `collectAsStateWithLifecycle()`; `lifecycle-runtime-compose` is explicitly declared.
+- **F-07 — touch target.** The 40 dp tool pill keeps its visual size inside a 48 dp clickable
+  wrapper (`ToolPillTouchHeight`, button role); a JVM token test pins the minimum.
+
+**Tests added:** min-version cached/fetched rejection, disabled-provider zero network,
+retrieval-disabled zero network, stale/overlapping write ordering + serialized delete ordering,
+capped fallback copy, and the 48 dp pill token. JVM **677 / 0 failures / 0 errors / 12 skipped**
+(58 files).
+
+**Files:** `net/RemoteConfigManager.kt`, `net/RealFacade.kt`, `net/FriendlyErrors.kt`,
+`ui/state/AppViewModel.kt`, `ui/state/SessionRepository.kt`, `ui/state/LatestWriteGate.kt`,
+`data/ImageStore.kt`, `ui/screens/PlaceholderScreens.kt`, `ui/shell/RootShell.kt`,
+`MainActivity.kt`, `ui/components/PenguinTopBar.kt`, `ui/theme/Dimens.kt`,
+`app/build.gradle.kts`, `gradle/libs.versions.toml` + 5 test files.
+
+**Verification:** JVM **677 / 0 / 0 / 12** (58 files); `:app:assembleDebug` and
+`:app:assembleRelease` BUILD SUCCESSFUL; `:app:lintDebug` **0 errors / 47 warnings / 3 hints**
+(the two new `ConfigurationScreenWidthHeight` warnings were removed by using
+`LocalWindowInfo.containerSize`). No commit or push. Device UI QA is the owner's.
+
 ## In progress
 
-**Owner visual review of UI-9/UI-10/UI-11, the UI-12 transitions and the UI-13 splash motion**
-remains UNVERIFIED. The 30 app files are in the UI-14 commit; TB336FU is connected and the final
-UI-14 APK is installed. **UI-14 owner check:** the owner typed a chapter number in the picker and
-reported it working; the remaining edge cases (`1`, `12`, `chapter 4`, `unit 12`, out-of-range,
-plain title search) are covered by JVM tests but not by an interactive pass.
+**F-01…F-07 are implemented and verified at source/JVM/build level; owner device QA is pending.**
+UI-9…UI-14 are committed at `f904598`; TB336FU has the earlier UI-14 APK, not this fix build.
+**UI-14 owner check:** the owner typed a chapter number in the picker and reported it working;
+the remaining edge cases (`1`, `12`, `chapter 4`, `unit 12`, out-of-range, title search) are
+covered by JVM tests but not by an interactive pass.
 
 **M5 complete** — fast-forward merged into `test-branch` and pushed as `1978f25`.
 
 ## Open decisions (owner: user)
 
-1. **Version gate** — `minAppVersionCode` is validated but never enforced; decide enforce / banner / delete.
-2. **Dev-only code** — `practice/PracticeBasics.kt`, `ui/components/ComponentGallery.kt`,
+1. **F-01 enforcement UX** — the gate now blocks activation/streams, but there is no update
+   screen. Decide later whether to show a block screen, a banner, or keep the typed error copy.
+2. **Release signing** — `assembleRelease` produces `app-release-unsigned.apk`; decide the
+   production keystore/signing approach before distribution.
+3. **Dev-only code** — `practice/PracticeBasics.kt`, `ui/components/ComponentGallery.kt`,
    `ui/theme/TokenGallery.kt`. Keep as sandboxes or delete?
-3. **Test-only production API** — `AiServiceGraph`, `MockAiService`, `LegacyAiServiceBridge`,
+4. **Test-only production API** — `AiServiceGraph`, `MockAiService`, `LegacyAiServiceBridge`,
    `isTallMath`. Remove (requires test refactor) or keep?
-4. **Diagram look on device** — fixed white paper card in dark theme: acceptable or dark variant?
+5. **Diagram look on device** — fixed white paper card in dark theme: acceptable or dark variant?
+6. **CI** — no workflow or ktlint/detekt yet; decide whether to add it.
 
 ---
 
 ## NEXT ACTION
 
-**Owner visual QA of UI-13 and the chapter-number search is pending.** The final APK is at
-`app/build/outputs/apk/debug/app-debug.apk` (34,184,464 bytes, SHA-256
-`de8b39777b75359d27c9938138bf6e03a10eba9bff2cb7ef3391248d4624bb12`) and is installed on TB336FU
-(`adb install -r -t` → Success). Do **not** drive the device UI; the owner does manual testing.
+**FIX phase is complete at source/build level; owner device QA is pending.** No new APK was
+installed by the agent in this session. The debug APK is `app/build/outputs/apk/debug/app-debug.apk`
+(29,707,808 bytes, SHA-256 `b1cfcd71…3145eb`); the release build is
+`app/build/outputs/apk/release/app-release-unsigned.apk` (5,455,956 bytes, SHA-256 `a67862ce…d3ee4d`,
+**unsigned** by design). Install the debug APK yourself with `adb install -r -t`; do **not** ask
+the agent to drive the device UI.
 
-1. **Chapter search by number:** in Home, Chat and Exercise, open the chapter sheet and type `4`
-   (chapter 4 first), `1` (1 then 10–14), `12`, `chapter 4`, `unit 12`; then a title like `sound`
-   or `trigon` must still work. Out-of-range `99` shows "No matches".
-2. **Cold start** (`splashSeen` false): the penguin is about one third of the screen width, the
-   tagline sits just below the scene, the 3.2 s story plays once at 1× and holds 3.6 s — no giant
-   character and no instant flash.
-3. **Warm start** (normal relaunch): the same story plays at 1.15× for 2.9 s; it must not fall back
-   to the old static 0.65 s poster.
-4. **Theme:** splash stays dark in light theme with light status/nav icons; after it exits, the
-   icons return to the theme-resolved contrast.
-5. **Reduced motion:** with "Remove animations" on, the assembled poster shows for 1.5 s with no
-   intro and no spin.
-6. **Aspect ratios:** tall phone, tablet, split-screen and landscape show the whole character
-   (no crop, no stretch); the matching dark window background hides the letterbox.
-7. **Lifecycle:** rotate or background/foreground during the splash — no blank frame, no second
-   playback, and navigation still happens exactly once.
-8. **Failure path:** if the asset cannot parse, the static penguin + tagline hold 1.5 s; the screen
-   never stays blank.
+1. **F-01 flags:** with provider `enabled=false` in Remote Config, Send must fail before any
+   network request; with `retrievalEnabled=false`, Answer/Exercise must fail closed, not silently
+   generate without textbook context.
+2. **F-01 version gate:** a cached or fetched payload whose `minAppVersionCode` is above the
+   installed app must not activate; the previous config stays in use.
+3. **F-02 drafts/sessions:** type quickly then Send/New Chat; the final draft and session list must
+   match the screen, including delete/undo and process-death recovery.
+4. **F-04 images:** attach a normal photo (downscaled ≤1280 px) and a non-decodable/oversized file;
+   the second must fail gracefully and leave no partial file in `files/attachments`.
+5. **F-06/F-07:** background/foreground or rotate and confirm state continuity; tap the tool pill at
+   its visual edge — the 48 dp wrapper must respond.
+6. **Chapter search by number:** type `4` (chapter 4 first), `1` (1 then 10–14), `12`,
+   `chapter 4`, `unit 12`; a title like `sound` or `trigon` must still work; `99` shows
+   "No matches".
+7. **Splash motion:** cold start is ~1/3 screen width and 1×/3.6 s; warm start is 1.15×/2.9 s;
+   reduced motion and asset failure hold the 1.5 s poster — no blank frame on rotation.
+8. **Theme/aspects:** splash stays dark in light theme with light bar icons; tall phone, tablet,
+   split-screen and landscape show the whole character (no crop/stretch).
 
-After sign-off, fix any findings and run the validator. Do **not** push again without being asked.
+After owner sign-off, fix any findings and run `python3 scripts/validate-memory.py`. Do **not**
+commit or push without being asked.
 
 1. If a *new* freeze appears later: use **low-overhead** evidence — reset `dumpsys gfxinfo`,
    capture `framestats`, or add one-shot timing around Markdown/LaTeX/table/diagram draw. **Do
@@ -764,7 +819,7 @@ Workaround: read the XML/report, or use a USB serial.
 
 | Suite | Command | State |
 |---|---|---|
-| JVM unit | `./gradlew :app:testDebugUnitTest` | green, 650 tests / 55 files (12 skipped live-tests) |
+| JVM unit | `./gradlew :app:testDebugUnitTest` | green, 677 tests / 58 files (12 skipped live-tests) |
 | Instrumented | `./gradlew :app:connectedDebugAndroidTest` | Lottie parse **2/2**, Chat pixel render **1/1**, Exercise pixel render **1/1** (XML); task still reports spurious FAILED on wireless ADB (see above) |
 | Build | `./gradlew :app:assembleDebug` | green |
 | Memory | `python3 scripts/validate-memory.py` | 37 passed, 2 warnings, 0 failures (39 checks); warnings are duplicate prose + 301 KiB budget |

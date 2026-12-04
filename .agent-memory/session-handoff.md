@@ -3,21 +3,39 @@
 > **Purpose:** let a fresh agent continue with zero ambiguity. Keep it short; history belongs in
 > `changelog.md`. Update this file at the end of every meaningful session.
 >
-> **Last session:** 2026-12-02 (UI-14) · **Branch:** `test-branch` · **Code HEAD:** `874c804`
-> **Working tree:** memory/docs pending; UI-14 commit follows this record.
-> **In the UI-14 commit (30 app files):** Home, Chat/Exercise and splash Lottie heroes, one
-> state-driven hero call site per screen, shared stage + crossfade, responsive size helpers, 8
-> Lottie test files and number-aware chapter-picker search (`data/ChapterSearch.kt`). UI-13
-> replaced the AVL splash with `splash.lottie`, matched the window/backdrop colours, forced light
-> bar icons during splash, and (after owner feedback) halved the art width and made warm starts
-> play the full story instead of a 0.65 s still. JVM **667/667** (57 files), splash pixel render
-> XML **1/1**, debug build and lint (0 errors / 48 warnings / 3 hints) are green; final APK
-> (SHA-256 `de8b3977…`) is installed on TB336FU. Owner visual/motion QA and the remaining
-> number-search edge cases are pending (the basic `4` search was confirmed working by the owner).
+> **Last session:** 2026-12-04 (FIX F-01…F-07) · **Branch:** `test-branch` · **Code HEAD:**
+> `f904598` · **Working tree:** F-01…F-07 + memory/docs uncommitted; **no commit/push made**.
+> **FIX session:** Remote Config/version/provider/retrieval gates are fail-closed; prefs and
+> session writes are newest-wins and serialised (`LatestWriteGate`); release uses R8; image copy
+> runs on IO with a 3 MiB fallback cap; title/filename logs removed; state collection is
+> lifecycle-aware; tool pill has a 48 dp hit target. JVM **677/677** (58 files, 0 errors, 12
+> skipped); debug + release builds green; lint **0 errors / 47 warnings / 3 hints**. APKs: debug
+> `29,707,808` B (`b1cfcd71…3145eb`), release `5,455,956` B unsigned (`a67862ce…d3ee4d`). No new
+> APK installed by the agent. Owner device QA remains pending.
 
 ---
 
-## Latest task — UI-14 chapter search by number (2026-12-02, committed)
+## Latest task — FIX production audit F-01…F-07 (2026-12-04, uncommitted)
+
+**Request:** start the FIX phase for audit findings F-01…F-07 in the recommended order; source/JVM evidence, debug build, no device UI driving, no commit/push unless asked.
+
+**What changed:**
+- F-01: cached/fetched payloads above the installed `minAppVersionCode` never activate; missing/disabled providers and `retrievalEnabled=false` fail before HTTP with typed `UnsupportedProviderCapability`, plus retrieval/generation-specific friendly copy.
+- F-02: `ui/state/LatestWriteGate.kt`; debounced draft re-checks captured text; full prefs snapshots and session saves are newest-wins; delete invalidates old tickets and runs through `runSerialized()`; Room writes use `writeMutex` + `withTransaction`.
+- F-03: release `optimization { enable = true }`; R8/resource shrinking verified.
+- F-04: `copyImageToInternal()` is `suspend` on `Dispatchers.IO`; non-decodable fallback capped at 3 MiB with partial-file cleanup; caller launches from a coroutine.
+- F-05: no generated-title content, orphan filenames or cleanup exception text in logs.
+- F-06: `collectAsStateWithLifecycle()` in RootShell/MainActivity with explicit `lifecycle-runtime-compose`.
+- F-07: 40 dp pill inside a 48 dp clickable wrapper; token test pins 48 dp.
+
+**Tests added:** min-version cached/fetched rejection, disabled-provider zero network, retrieval-disabled zero network, write ordering + serialized delete ordering, capped fallback copy, pill token. JVM **677 / 0 failures / 0 errors / 12 skipped** (58 files).
+
+**Verification:** `:app:assembleDebug` and `:app:assembleRelease` SUCCESSFUL; lint **0 errors / 47 warnings / 3 hints**. Hashes recorded in `current-state.md`. No commit/push.
+
+**Next:** owner installs `app-debug.apk` and runs the checklist in `current-state.md` `NEXT ACTION` (F-01 flags/version gate, F-02 drafts, F-04 oversized image, F-06/F-07 lifecycle/touch, chapter search, splash). Do not drive the device UI for the owner.
+
+---
+## Previous task — UI-14 chapter search by number (2026-12-02, committed)
 
 **Request:** in all three tools, typing only a chapter number in the chapter picker (e.g. `1`, `2`, `4`) must return that chapter, relevant results first, without any UI change or text-search regression; then commit and push everything.
 
@@ -466,56 +484,56 @@ Fix in `ui/markdown/DiagramRenderer.kt`:
 
 ## Current focus
 
-**UI-12 is complete in the working tree, uncommitted.** The five Lottie assets, one hero call site
-per screen and the retained-composition crossfade are installed on TB336FU. Owner QA of the
-transitions is the only remaining gate. HEAD is still `874c804`; do not commit/push until asked.
+**F-01…F-07 are implemented in the working tree, uncommitted.** Source/JVM/build evidence is
+complete (677 tests, debug + optimized release builds, lint 47 warnings/3 hints). The only
+remaining gate is the owner's device QA; no new APK was installed this session. HEAD is
+`f904598`; do not commit/push until asked.
 
 ## Incomplete work / open items
 
-1. **Owner QA (only gate):** exercise the Chat subject on/off, Exercise subject on/off, chapter pick,
-   Generate/streaming/error and reduced-motion paths listed in `current-state.md` `NEXT ACTION`.
-   No screenshot unless the owner asks.
-2. **Rejected asset:** `exercise-subject-chapter-selected.lottie` must remain absent. The UI-11
+1. **Owner QA (only gate):** install the fresh debug APK and run the F-01…F-07 checklist in
+   `current-state.md` `NEXT ACTION`.
+2. **Release signing** is still undecided; `app-release-unsigned.apk` is not installable as-is.
+3. **Rejected asset:** `exercise-subject-chapter-selected.lottie` must remain absent. The UI-11
    `exercise-subject-selected.lottie` is the single Exercise post-subject hero.
-3. **After sign-off:** run `python3 scripts/validate-memory.py`, keep it PASS/WARNING-only, then
-   commit the 20 app files + docs/memory only if the owner explicitly asks.
-4. If a new freeze appears, use low-overhead evidence (`dumpsys gfxinfo`, `framestats`); never use
+4. **After sign-off:** run `python3 scripts/validate-memory.py`, keep it PASS/WARNING-only, then
+   commit only if the owner explicitly asks.
+5. If a new freeze appears, use low-overhead evidence (`dumpsys gfxinfo`, `framestats`); never use
    `am profile --sampling 1000` (KI-T2).
 
 ## Files most relevant now
 
 | Path | Why |
 |---|---|
-| `ui/components/PenguinLottieStage.kt` | retained composition + 220 ms crossfade, live reduced motion, glow, fallback |
-| `ui/components/PenguinChatEmptyState.kt` | one state-driven Chat hero call site |
-| `ui/components/PenguinExerciseEmptyState.kt` | one state-driven Exercise hero call site |
-| `ui/screens/PlaceholderScreens.kt` | passes subject/chapter-aware copy into the single hero calls |
-| `app/src/main/assets/*.lottie` | five valid dotLottie archives; no state-machine JSON |
-| `test/.../LottieAssetTest.kt` + androidTest Lottie render tests | archive/key-order/pixel guards |
-| `.agent-memory/decisions.md` D-042 | why one call site + crossfade |
+| `net/RemoteConfigManager.kt` | version gate on cache + refresh |
+| `net/RealFacade.kt` | provider/retrieval fail-closed gates, title-log hygiene |
+| `ui/state/LatestWriteGate.kt` | newest-wins writes + serialized deletes |
+| `ui/state/AppViewModel.kt` | wiring for prefs/session gates and draft debounce |
+| `ui/state/SessionRepository.kt` | Room transaction + write mutex |
+| `data/ImageStore.kt` | IO-dispatched, capped image fallback |
+| `app/build.gradle.kts` | R8 release optimization |
+| `gradle/libs.versions.toml` | explicit `lifecycle-runtime-compose` |
+| `ui/components/PenguinTopBar.kt` / `ui/theme/Dimens.kt` | 48 dp pill hit target |
 
 ## Verification performed
 
-- `./gradlew :app:testDebugUnitTest` → **650 tests / 0 failures / 0 errors / 12 skipped** (55 files).
-- `./gradlew :app:assembleDebug` → BUILD SUCCESSFUL, APK 34,184,398 bytes, SHA-256
-  `336309eb…f46e0ec0`; packaged Exercise library asset hash unchanged.
-- `./gradlew :app:lintDebug` → **0 errors / 43 warnings / 3 hints**.
-- Device `ExerciseLottieRenderTest` → XML **1 / 0**, both Exercise assets; Gradle exit 1 is the
-  wireless-ADB bug (KI-T1). Installed on TB336FU at 2026-12-02 16:26; launched without crash.
-- Memory validator: **37 passed / 2 warnings / 0 failures** (39 checks; duplicate prose + 301 KiB
-  budget — usable).
+- `./gradlew :app:testDebugUnitTest` → **677 / 0 failures / 0 errors / 12 skipped** (58 files).
+- `./gradlew :app:assembleDebug` → SUCCESSFUL; debug APK 29,707,808 B, SHA-256 `b1cfcd71…3145eb`.
+- `./gradlew :app:assembleRelease` → SUCCESSFUL; unsigned 5,455,956 B, SHA-256 `a67862ce…d3ee4d`.
+- `./gradlew :app:lintDebug` → **0 errors / 47 warnings / 3 hints**.
+- Device APK was **not** installed this session; earlier Lottie XML evidence still applies.
 
 ## Tests remaining
 
-- Owner visual QA (no screenshots unless requested): crossfade no-flash, chapter pick keeps the same
-  Exercise animation running, reduced-motion live toggle, streaming/error precedence.
+- Owner device QA: F-01 flags/version gate, F-02 drafts/sessions, F-04 oversized image, F-06/F-07
+  lifecycle/touch, chapter search, splash motion.
 - Optional full instrumented suite on USB only; wireless reports false failure (KI-T1).
 
 ## Exact next action
 
-Ask the owner to review the installed UI-12 build, fix only reported issues, then run the memory
-validator and commit **only if explicitly approved**. Do not take screenshots or tap through the app
-beyond the QA list.
+Ask the owner to install and review the fresh debug build, fix only reported issues, then run the
+memory validator and commit **only if explicitly approved**. Do not take screenshots or drive the
+device UI.
 
 ## Previous work context (still true)
 

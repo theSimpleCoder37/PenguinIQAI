@@ -9,7 +9,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -17,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import com.penguiniq.ai.ui.components.InfoSheet
@@ -54,7 +54,8 @@ fun RootShell(
     modifier: Modifier = Modifier,
     viewModel: AppViewModel = viewModel(),
 ) {
-    val uiState by viewModel.uiState.collectAsState()
+    // F-06: STARTED-gated collection (matches MainActivity).
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     // Phase 10: haptic for the toast Undo tap (single source; VM untouched).
     val haptics = LocalHapticFeedback.current

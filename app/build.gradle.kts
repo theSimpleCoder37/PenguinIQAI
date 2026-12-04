@@ -43,8 +43,10 @@ android {
 
     buildTypes {
         release {
+            // F-03: release must be R8-optimised. The previous explicit
+            // disable shipped unshrunk, unobfuscated bytecode.
             optimization {
-                enable = false
+                enable = true
             }
         }
     }
@@ -103,6 +105,8 @@ dependencies {
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
+    // F-06: lifecycle-aware Compose state collection (STARTED-gated).
+    implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.navigation.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.datastore.preferences)

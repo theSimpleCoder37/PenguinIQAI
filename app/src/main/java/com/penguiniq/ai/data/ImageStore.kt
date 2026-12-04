@@ -6,8 +6,11 @@ import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.net.Uri
 import android.provider.OpenableColumns
-import android.util.Log
 import com.penguiniq.ai.net.parseExifOrientation
+import java.io.InputStream
+import java.io.OutputStream
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * ImageStore — image copy and downscale pipeline (Phase 7).
@@ -20,6 +23,9 @@ object ImageStore {
     const val MAX_DIMENSION = 1280
     const val JPEG_QUALITY = 80
 
+    /** F-04: hard cap shared with the prompt/image validation boundary. */
+    internal const val MAX_ATTACHMENT_BYTES = 3L * 1024 * 1024
+
     /** Calculate inSampleSize for BitmapFactory.Options to achieve maxDim limit. */
     fun calcInSampleSize(srcW: Int, srcH: Int, maxDim: Int = MAX_DIMENSION): Int {
         var sample = 1
@@ -30,64 +36,98 @@ object ImageStore {
         return sample
     }
 
-    /** Copy and downscale image from URI to internal attachments folder. Returns AttachImage or null. */
-    fun copyImageToInternal(context: Context, uri: Uri): AttachImage? {
-        return try {
+    /**
+     * Copy and downscale image from URI to internal attachments folder.
+     * Returns AttachImage or null.
+     *
+     * F-04: decoding, EXIF/bitmap work, compression, and file I/O all run on
+     * Dispatchers.IO. The non-decodable fallback is hard-capped before the
+     * whole source can fill internal storage, and every partial file is
+     * deleted on failure.
+     */
+    suspend fun copyImageToInternal(context: Context, uri: Uri): AttachImage? =
+        withContext(Dispatchers.IO) {
             val resolver = context.contentResolver
+            var target: java.io.File? = null
+            try {
+                // 1. Extract display name
+                val name = queryDisplayName(context, uri) ?: "attached-image"
+                val safe = name.replace(Regex("[^A-Za-z0-9._-]"), "_")
+                val file = java.io.File(context.filesDir, "attachments/$safe-${System.currentTimeMillis()}")
+                target = file
+                file.parentFile?.mkdirs()
 
-            // 1. Extract display name
-            val name = queryDisplayName(context, uri) ?: "attached-image"
-            val safe = name.replace(Regex("[^A-Za-z0-9._-]"), "_")
-            val file = java.io.File(context.filesDir, "attachments/$safe-${System.currentTimeMillis()}")
-            file.parentFile?.mkdirs()
-
-            // 2. Decode bounds to get dimensions
-            val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            resolver.openInputStream(uri)?.use { input ->
-                BitmapFactory.decodeStream(input, null, options)
-            }
-
-            val srcW = options.outWidth
-            val srcH = options.outHeight
-
-            // 3. Decode with sample size if image is large
-            val sampleSize = if (srcW > MAX_DIMENSION || srcH > MAX_DIMENSION) {
-                calcInSampleSize(srcW, srcH, MAX_DIMENSION)
-            } else {
-                1
-            }
-
-            val bitmap: Bitmap? = resolver.openInputStream(uri)?.use { input ->
-                val decoded = BitmapFactory.Options().apply {
-                    inSampleSize = sampleSize
-                    inPreferredConfig = Bitmap.Config.ARGB_8888
-                }
-                BitmapFactory.decodeStream(input, null, decoded)
-            }
-
-            if (bitmap != null) {
-                // Phase 9: honor EXIF orientation (camera photos are often
-                // stored rotated). The sampled bitmap is rotated in place;
-                // only this working copy is ever retained.
-                val upright = applyOrientation(bitmap, exifDegrees(resolver, uri))
-                file.outputStream().use { output ->
-                    upright.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, output)
-                }
-                if (upright !== bitmap) bitmap.recycle()
-                upright.recycle()
-                Log.d("ImageStore", "stored $name: ${file.length()} bytes")
-            } else {
-                // 4. Fallback: plain byte copy for non-decodable formats
+                // 2. Decode bounds to get dimensions
+                val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                 resolver.openInputStream(uri)?.use { input ->
-                    file.outputStream().use { output -> input.copyTo(output) }
-                } ?: return null
-                Log.d("ImageStore", "fallback copy $name: ${file.length()} bytes")
-            }
+                    BitmapFactory.decodeStream(input, null, options)
+                }
 
-            AttachImage(name = name, uri = file.absolutePath)
-        } catch (e: Exception) {
-            Log.e("ImageStore", "copy failed: ${e.message}")
-            null
+                val srcW = options.outWidth
+                val srcH = options.outHeight
+
+                // 3. Decode with sample size if image is large
+                val sampleSize = if (srcW > MAX_DIMENSION || srcH > MAX_DIMENSION) {
+                    calcInSampleSize(srcW, srcH, MAX_DIMENSION)
+                } else {
+                    1
+                }
+
+                val bitmap: Bitmap? = resolver.openInputStream(uri)?.use { input ->
+                    val decoded = BitmapFactory.Options().apply {
+                        inSampleSize = sampleSize
+                        inPreferredConfig = Bitmap.Config.ARGB_8888
+                    }
+                    BitmapFactory.decodeStream(input, null, decoded)
+                }
+
+                if (bitmap != null) {
+                    // Phase 9: honor EXIF orientation (camera photos are often
+                    // stored rotated). The sampled bitmap is rotated in place;
+                    // only this working copy is ever retained.
+                    val upright = applyOrientation(bitmap, exifDegrees(resolver, uri))
+                    file.outputStream().use { output ->
+                        upright.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, output)
+                    }
+                    if (upright !== bitmap) bitmap.recycle()
+                    upright.recycle()
+                } else {
+                    // 4. Fallback: capped byte copy for non-decodable formats.
+                    val copied = resolver.openInputStream(uri)?.use { input ->
+                        file.outputStream().use { output ->
+                            copyAtMost(input, output, MAX_ATTACHMENT_BYTES)
+                        }
+                    } ?: false
+                    if (!copied) {
+                        file.delete()
+                        return@withContext null
+                    }
+                }
+
+                if (file.length() > MAX_ATTACHMENT_BYTES) {
+                    file.delete()
+                    return@withContext null
+                }
+                AttachImage(name = name, uri = file.absolutePath)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                target?.delete()
+                throw e
+            } catch (e: Exception) {
+                target?.delete()
+                null
+            }
+        }
+
+    /** F-04: bounded stream copy. Returns false as soon as [maxBytes] is exceeded. */
+    internal fun copyAtMost(input: InputStream, output: OutputStream, maxBytes: Long): Boolean {
+        val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+        var total = 0L
+        while (true) {
+            val read = input.read(buffer)
+            if (read < 0) return true
+            total += read
+            if (total > maxBytes) return false
+            output.write(buffer, 0, read)
         }
     }
 
@@ -121,12 +161,12 @@ object ImageStore {
             val files = attachmentsDir.listFiles() ?: return
             for (file in files) {
                 if (!activeUris.contains(file.absolutePath)) {
+                    // F-05: deleted filenames stay out of logs.
                     file.delete()
-                    Log.d("ImageStore", "orphan cleaned: ${file.name}")
                 }
             }
         } catch (e: Exception) {
-            Log.e("ImageStore", "cleanup failed: ${e.message}")
+            // F-05: exception text can embed a path/URI; no logging here.
         }
     }
 

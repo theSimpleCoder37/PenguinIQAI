@@ -5,11 +5,12 @@
 > to be careful about* by reading only this document. It is the stable-technical source of
 > truth; changing status lives in `.agent-memory/`.
 >
-> **Last verified against source:** 2026-12-02 (branch `test-branch`; source commit `874c804`
-> plus the uncommitted Home, Chat no-subject, Chat subject-selected, Exercise no-subject,
-> Exercise subject-selected and splash Lottie heroes, with one hero call site per screen and a
-> retained-composition crossfade; compact selectors, adaptive 1000 dp width, three shape roles,
-> and number-aware chapter picker search via `data/ChapterSearch.kt`).
+> **Last verified against source:** 2026-12-04 (branch `test-branch`; source commit `f904598`
+> plus uncommitted F-01…F-07 fixes: fail-closed Remote Config/provider/retrieval gates,
+> newest-wins persistence through `LatestWriteGate`, R8 release optimization, bounded image I/O
+> off the main thread, lifecycle-aware state collection in the shell, and a 48 dp tool-pill touch
+> target. Lottie heroes, compact selectors, adaptive 1000 dp width, three shape roles and
+> number-aware chapter picker search are unchanged).
 > **Verification state:** every claim below was read from the actual files listed in §4.
 > Anything marked UNKNOWN/UNVERIFIED was not confirmed.
 
@@ -197,8 +198,8 @@ PenguinIQAI/
 │       │   │   ├── ui/           # compose: shell, navigation, screens, components, markdown, theme
 │       │   │   └── practice/     # preview-only sandbox (unreferenced by app)
 │       │   └── res/              # theme, drawables (penguin art), xml backup rules
-│       ├── test/java/…           # 55 JVM test files (650 tests)
-│       └── androidTest/java/…    # 7 instrumented test classes (golden path, migrations 4→5, 5→6, diagrams, Lottie parse, Lottie pixel render)
+│       ├── test/java/…           # 58 JVM test files (677 tests)
+│       └── androidTest/java/…    # 8 instrumented test classes (golden path, migrations 4→5, 5→6, diagrams, Lottie parse, Lottie pixel render)
 ```
 
 ### Key file responsibilities
@@ -207,7 +208,8 @@ PenguinIQAI/
 |---|---|---|
 | `ui/state/AppViewModel.kt` | The only reducer/orchestrator: boot, send, retry, stop, delete/undo, settings, persistence | any user-visible behaviour changes |
 | `ui/state/AppUiState.kt` | Single immutable UI state + derived helpers | adding UI-visible fields |
-| `ui/state/SessionRepository.kt` | Room entities, DAO, migrations, row↔domain mapping | schema or persistence changes |
+| `ui/state/SessionRepository.kt` | Room entities, DAO, migrations, row↔domain mapping; writes serialised with `writeMutex` + `withTransaction` | schema or persistence changes |
+| `ui/state/LatestWriteGate.kt` | Newest-wins ticket + mutex for prefs/session snapshot writers; `runSerialized()` for deletes | persistence ordering changes |
 | `ui/state/PrefsStore.kt` | DataStore prefs (setup, filters, draft, active ids) | new persisted preference |
 | `ui/state/PhaseQueue.kt` | Phase-label ordering + 650 ms dwell | phase display behaviour |
 | `net/RealFacade.kt` | `StreamingFacade` implementation; phase emission; per-request client construction | pipeline order, tool routing, phases |
@@ -387,7 +389,7 @@ SettingsSheet input → UiEvent.SetApiKey
 | JDK | OpenJDK | 17 (source/target compatibility 11 + core library desugaring) |
 | UI | Jetpack Compose + Material 3 | Compose BOM 2026.06.01 (ui 1.11.4, material3 1.4.0) |
 | Navigation | navigation-compose | 2.8.5 |
-| State | ViewModel + StateFlow | lifecycle 2.11.0 (coroutines 1.11.0, activity-compose 1.13.0, core-ktx 1.19.1) |
+| State | ViewModel + StateFlow | lifecycle 2.11.0 (runtime-compose explicit; coroutines 1.11.0, activity-compose 1.13.0, core-ktx 1.19.1) |
 | Persistence | Room (KSP) | 2.7.0, schema v6 |
 | Prefs | DataStore Preferences | 1.1.1 |
 | HTTP | OkHttp | 4.12.0 |
@@ -507,10 +509,10 @@ Config comes from `BuildConfig.SUPABASE_URL` / `SUPABASE_ANON_KEY` (generated fr
 **Commands (from repo root):**
 ```bash
 ./gradlew :app:assembleDebug          # build debug APK
-./gradlew :app:testDebugUnitTest      # 55 JVM test files, 650 tests
+./gradlew :app:testDebugUnitTest      # 58 JVM test files, 677 tests
 ./gradlew :app:connectedDebugAndroidTest   # instrumented (needs device/emulator)
 ./gradlew :app:installDebug           # install on connected device
-./gradlew :app:assembleRelease        # release (note: optimization disabled in config)
+./gradlew :app:assembleRelease        # release (R8-optimized, unsigned output)
 python3 scripts/generate_firebase_config.py   # regenerate Remote Config JSON
 python3 scripts/validate-memory.py            # validate memory docs
 ```
@@ -544,6 +546,7 @@ python3 scripts/validate-memory.py            # validate memory docs
 - **Partial results:** interrupted streams persist as `MessageStatus.INTERRUPTED` (kill/New Chat/Stop) and stay visible.
 - **Persistence safety:** error text and citations are persisted; abrupt-death pending bubbles are pruned on save.
 - **Remote config degradation:** bundled defaults → LKG cache → fetch; any failure keeps the previous payload (never blocks first render).
+- **Fail-closed gates (F-01):** a cached/fetched payload whose `minAppVersionCode` exceeds the installed app never activates; a missing or `enabled=false` provider fails before any HTTP call; `retrievalEnabled=false` blocks Answer/Exercise with `UnsupportedProviderCapability` instead of generating without textbook context.
 - **Images:** unreadable/oversized/unsupported → typed failures with friendly copy; orphaned files are garbage-collected on boot.
 - **Retry policy:** only pre-delta retryable failures retry; after the first token, retrying would duplicate output, so it is not attempted.
 
@@ -554,7 +557,7 @@ python3 scripts/validate-memory.py            # validate memory docs
 - **Streaming cost control:** 16 ms latest-wins state gate (checked before allocation), per-vsync render sampling, append-only settled-block cache, bounded active-tail fallback (6k heavy / 12k plain), stable keys, no layout animation, bottom-anchored follow that releases on a real manual drag.
 - **Allocation discipline:** `StringBuilder` accumulation for chat + exercise, indexed list mutation in the patch path (one copy per layer), terminal text converted once.
 - **Network:** 2 MiB response cap, 30 s read timeout, single shared OkHttp client, no per-token network calls (SSE stream only).
-- **Memory:** attached images downscaled to ≤1280 px and stored as files; math measurement results are cached per settled block.
+- **Memory:** attached images downscaled to ≤1280 px and stored as files; copies run on `Dispatchers.IO` and the non-decodable fallback is capped at 3 MiB; math measurement results are cached per settled block.
 - **Battery/background:** no workers, no polling; the only background work is the one-shot Remote Config refresh, image GC, and the optional title call.
 - **Quota awareness:** usage counters visible to the student; title generation is off the main quota.
 - **SVG cost control:** diagrams are extracted inline (one pass over each segment); the entire preparation pipeline (sanitise, quality polish, SHA-256 cache key, KSVG parse and a one-time scene prewarm) runs on `Dispatchers.Default` with a 1.2 s XML-parse timeout, and parsed documents are cached by SHA-256 (24 entries). Only the finished result returns to the UI. Each document owns a `KSVGDrawable` whose scene is built once, so every scroll/fullscreen frame only updates the viewport and replays the cached tree. Debug-device measurement (TB336FU): old per-frame `renderToCanvas` first draw **42.15 ms**; after the drawable/prewarm fix main-thread first draw **1.92 ms**, later **1.65 ms** (parse incl. prewarm **173.87 ms**, off-main).
@@ -564,7 +567,7 @@ python3 scripts/validate-memory.py            # validate memory docs
 
 ## 15. Testing Architecture
 
-- **JVM unit tests (57 files, 667 tests at last run, 12 skipped)** in `app/src/test/java/com/penguiniq/ai/`, organised by development phase (`Phase3RemoteConfigTest`, `Phase5RetrievalTest`, `Phase11RRoutingTest`, …) plus focused suites for streaming/scroll (`StreamingPatchGateTest`, `StreamingRenderCacheTest`, `RendererPerformanceTest`), rendering (`StreamingRenderPolishTest`, `MarkdownStreamingLexerTest`, `MathMeasureTest`), diagrams (`SvgBlocksTest`, `SvgQualityTest`, `SvgParseTest`, `DiagramSubjectFixturesTest`, `PromptDiagramTest`, `DiagramRequestTest`), state (`StateFoundationTest`, `PhaseQueueTest`), and pure logic (`UsageCalculatorTest`, `PromptContractTest`, `MultiQuestion` cases).
+- **JVM unit tests (58 files, 677 tests at last run, 12 skipped)** in `app/src/test/java/com/penguiniq/ai/`, organised by development phase (`Phase3RemoteConfigTest`, `Phase5RetrievalTest`, `Phase11RRoutingTest`, …) plus focused suites for streaming/scroll (`StreamingPatchGateTest`, `StreamingRenderCacheTest`, `RendererPerformanceTest`), rendering (`StreamingRenderPolishTest`, `MarkdownStreamingLexerTest`, `MathMeasureTest`), diagrams (`SvgBlocksTest`, `SvgQualityTest`, `SvgParseTest`, `DiagramSubjectFixturesTest`, `PromptDiagramTest`, `DiagramRequestTest`), state (`StateFoundationTest`, `PhaseQueueTest`), and pure logic (`UsageCalculatorTest`, `PromptContractTest`, `MultiQuestion` cases).
 - **Contract tests:** `PromptContractTest` verifies the shared prompt contract section is present and byte-identical across the three assets; `PromptDiagramTest` runs the prompt's own worked SVG example through the real sanitiser + KSVG parser (so the prompts can never teach a format the app cannot draw); prompt integrity is additionally enforced at runtime by SHA-256 comparison in `validateWirePayload`. The prompt directory is declared as a `Test` task input so an asset-only edit re-runs the suite. `Phase1ContractsTest` pins domain contracts; `PenguinTokenTest` pins design tokens.
 - **Live tests are opt-in/skipped** by default (`Phase4LiveTransportTest`, `Phase5LiveRetrievalTest`, `Phase6LiveToolsTest`) — they need real keys and are excluded from the normal green run.
 - **Instrumented tests (8 classes):** `GoldenPathTest` (smoke), `Migration4To5Test`, `Migration5To6Test` (Room `MigrationTestHelper` with committed schema JSONs), `ExampleInstrumentedTest`, `DiagramRenderTest` (8 cases: ink is actually drawn, dense gradient/clipPath/`<use>` document, aspect-ratio letterboxing, ordering, pending/invalid cards, full-screen tap), `ChatLottieParseTest` (repacked dotLottie parses to 21/14 layers and the expected timeline), `ChatLottieRenderTest` (rasterises both Chat assets at frames 0/30/60/120; asserts >20,000 visible pixels and >5,000 in the subject character region), and `ExerciseLottieRenderTest` (rasterises both Exercise assets at the same frames; asserts >20,000 visible pixels and >20,000 in the character region).
@@ -600,8 +603,8 @@ python3 scripts/validate-memory.py            # validate memory docs
 | Key required | Generation cannot run without a valid user key |
 | Room | Version 6; destructive migration forbidden; schemas 1 and 3 are legitimately absent |
 | Config | Remote Config is a *single* JSON parameter; schema is versioned and validated |
-| Release build | `optimization { enable = false }` in `app/build.gradle.kts` — release is currently unminified |
-| Version gate | `minAppVersionCode` is validated but **not enforced** against the installed app (see `.agent-memory/known-issues.md`) |
+| Release build | `optimization { enable = true }` in `app/build.gradle.kts` — R8/resource shrinking run; the output is `app-release-unsigned.apk` until signing is configured |
+| Version gate | Enforced in `RemoteConfigManager`: cached and fetched payloads whose `minAppVersionCode` exceeds the installed app never activate; the previous state is kept |
 | Unemitted phases | `PhaseKey.RECALLING` and `FINALIZING` are declared but never emitted |
 | SVG renderer | `hu.oandras.ksvg:ksvg:1.0.0-beta03` requires Kotlin 2.4 metadata and minSdk 26; a renderer swap must go through the `DiagramRenderer` interface |
 | Diagram contract | Format is owned by the shared prompt contract (identical across all three assets, up to 3 diagrams, 90 elements and 14000 chars each); the sanitiser allowlist must match it |

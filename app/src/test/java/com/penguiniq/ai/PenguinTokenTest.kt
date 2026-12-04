@@ -30,6 +30,7 @@ import com.penguiniq.ai.ui.theme.PolarNight
 import com.penguiniq.ai.ui.theme.R_FULL
 import com.penguiniq.ai.ui.theme.ReaderMaxWidthDp
 import com.penguiniq.ai.ui.theme.ReplyModeChipHeight
+import com.penguiniq.ai.ui.theme.ToolPillTouchHeight
 import com.penguiniq.ai.ui.theme.SelectorChipHeight
 import com.penguiniq.ai.ui.theme.SelectorChipShape
 import com.penguiniq.ai.ui.theme.SelectorChipTouchMinHeight
@@ -54,6 +55,7 @@ import com.penguiniq.ai.ui.theme.ThemePref
 import com.penguiniq.ai.ui.theme.Typography
 import com.penguiniq.ai.ui.theme.BodyLargeMedium
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /*
@@ -167,6 +169,13 @@ class PenguinTokenTest {
         assertEquals(28.dp, ReplyModeChipHeight)
         assertEquals(1000.dp, ReaderMaxWidthDp)
         assertEquals(12f, topLeftRadiusPx(SelectorChipShape))
+    }
+
+    @Test
+    fun f07_toolPill_touchTarget_meetsMaterialMinimum() {
+        // Visible pill remains 40 dp; the clickable wrapper is 48 dp.
+        assertEquals(48.dp, ToolPillTouchHeight)
+        assertTrue(ToolPillTouchHeight >= 48.dp)
     }
 
     @Test

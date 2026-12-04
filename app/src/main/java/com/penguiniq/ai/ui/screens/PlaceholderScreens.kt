@@ -29,6 +29,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
@@ -108,6 +109,7 @@ import com.penguiniq.ai.ui.theme.ReaderMaxWidthDp
 import com.penguiniq.ai.ui.theme.SplashBackdrop
 import com.penguiniq.ai.ui.theme.homeMascotSizeDp
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @Composable
 fun SplashScreen(full: Boolean, onSplashDone: () -> Unit) {
@@ -454,13 +456,19 @@ fun ChatScreen(
     val sendEnabled = subject != null && !streaming && (draft.isNotBlank() || attached != null)
 
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val pickMedia = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia(),
     ) { uri ->
         if (uri != null) {
-            val copied = ImageStore.copyImageToInternal(context, uri)
-            if (copied != null) onAttach(copied)
-            else onAttachFailed()
+            // F-04: image import does decode/EXIF/compress/file I/O. It must
+            // never run on the main thread (jank/ANR), so launch it and let
+            // ImageStore switch to Dispatchers.IO internally.
+            scope.launch {
+                val copied = ImageStore.copyImageToInternal(context, uri)
+                if (copied != null) onAttach(copied)
+                else onAttachFailed()
+            }
         }
     }
 

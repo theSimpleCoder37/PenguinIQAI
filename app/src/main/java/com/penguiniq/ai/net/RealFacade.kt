@@ -53,11 +53,32 @@ class RealStreamingFacade(
     }
 
     private fun providerConfig(requestId: String?): ProviderConfig {
-        val configs = remoteConfig.current.providerConfigs()
-        return configs[providerId]
+        // F-01: a disabled provider must never be selected. Remote Config can
+        // keep a provider entry for rollback, so presence alone is not consent.
+        val provider = remoteConfig.current.payload.providers
+            .firstOrNull { it.providerId == providerId }
             ?: throw BridgedFailure(
                 NetworkFailure.UnsupportedProviderCapability(requestId, "generation", providerId = providerId),
             )
+        if (!provider.enabled) {
+            throw BridgedFailure(
+                NetworkFailure.UnsupportedProviderCapability(requestId, "generation", providerId = providerId),
+            )
+        }
+        return provider.toProviderConfig()
+    }
+
+    /** F-01: retrieval is a hard dependency of the grounded answer contract. */
+    private fun gateRetrieval(requestId: String) {
+        if (!remoteConfig.current.payload.flags.retrievalEnabled) {
+            throw BridgedFailure(
+                NetworkFailure.UnsupportedProviderCapability(
+                    requestId,
+                    "retrieval",
+                    providerId = providerId,
+                ),
+            )
+        }
     }
 
     private fun prompts(): PromptProvider =
@@ -243,14 +264,9 @@ class RealStreamingFacade(
                     thinkingConfig = ThinkingConfig("minimal"),
                 ),
             )
-            // Diagnostic: show what the API actually returned (title is
-            // user-visible, no secret). Truncate + escape newlines so logcat
-            // stays readable.
-            val rawOneLine = result.text.replace("\n", "\\n").take(120)
-            DiagnosticLog.log { "[SessionTitle] API raw='$rawOneLine'" }
-            val cleaned = cleanGeneratedTitle(result.text)
-            DiagnosticLog.log { "[SessionTitle] cleaned='$cleaned'" }
-            cleaned
+            // F-05: never log the model output (or the derived title). The
+            // cleaned value is returned to state only.
+            cleanGeneratedTitle(result.text)
         } catch (e: kotlinx.coroutines.CancellationException) {
             // Diagnostic: cancellation is expected (user cancelled chat).
             DiagnosticLog.log { "[SessionTitle] generateText cancelled" }
@@ -259,12 +275,10 @@ class RealStreamingFacade(
             // Diagnostic: root cause of any failure — exception class + msg.
             // For BridgedFailure, unwrap to the typed NetworkFailure details
             // (code + stage + providerId; no keys/bodies per existing rule).
-            val detail = if (e is BridgedFailure) {
-                "BridgedFailure[${e.failure.code} stage=${e.failure.stage} provider=${e.failure.providerId}] ${e.message}"
-            } else {
-                "${e::class.simpleName}: ${e.message}"
-            }
-            DiagnosticLog.log { "[SessionTitle] generateText FAILED: $detail" }
+            // F-05: type/code only — exception messages can echo request
+            // bodies or generated content.
+            val kind = (e as? BridgedFailure)?.failure?.code ?: e::class.simpleName
+            DiagnosticLog.log { "[SessionTitle] generateText FAILED type=$kind" }
             null
         }
     }
@@ -319,6 +333,7 @@ class RealStreamingFacade(
         emit(GenerationEvent.Started(id))
         try {
             gateTool(snapshot.tool, id)
+            gateRetrieval(id)
             val (gemini, retrieval) = clients(id)
             val promptProvider = prompts()
             when (snapshot.tool) {
@@ -620,6 +635,7 @@ class RealStreamingFacade(
         emit(GenerationEvent.Started(id))
         try {
             gateTool(Tool.EXERCISE, id)
+            gateRetrieval(id)
             val (gemini, retrieval) = clients(id)
             val chapterNum = chapterNumberOf(snapshot.subject, snapshot.chapter)
                 ?: throw BridgedFailure(NetworkFailure.Validation(id, "exercise requires a chapter"))

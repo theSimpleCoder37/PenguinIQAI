@@ -1,6 +1,7 @@
 package com.penguiniq.ai.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -21,8 +22,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -36,6 +40,7 @@ import com.penguiniq.ai.ui.theme.PenguinIQTheme
 import com.penguiniq.ai.ui.theme.PillShape
 import com.penguiniq.ai.ui.theme.ThemePref
 import com.penguiniq.ai.ui.theme.ToolPillHeight
+import com.penguiniq.ai.ui.theme.ToolPillTouchHeight
 import com.penguiniq.ai.ui.theme.TopBarHeight
 import com.penguiniq.ai.ui.theme.toolPillWidthDp
 
@@ -83,39 +88,50 @@ fun ToolPill(
     modifier: Modifier = Modifier,
     width: androidx.compose.ui.unit.Dp,
 ) {
-    Surface(
-        onClick = onClick,
-        shape = PillShape,
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0f),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+    // F-07: the visual pill remains 40 dp, but the clickable wrapper owns a
+    // 48 dp tall hit area (Material minimum) so taps are not lost on the
+    // transparent 4 dp above/below the border.
+    Box(
         modifier = modifier
-            .height(ToolPillHeight)
-            .width(width),
+            .height(ToolPillTouchHeight)
+            .width(width)
+            .clip(PillShape)
+            .clickable(role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center,
+        Surface(
+            shape = PillShape,
+            color = MaterialTheme.colorScheme.surface.copy(alpha = 0f),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp),
+                .height(ToolPillHeight),
         ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                // Centered label group: the pill keeps its stable device width
-                // (no per-label jump); short labels center instead of packing
-                // left, and only genuinely-too-long labels ellipsize.
-            )
-            Spacer(Modifier.width(8.dp))
-            Icon(
-                imageVector = PenguinIcons.DropDown,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.size(IconSizeSm),
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 10.dp),
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    // Centered label group: the pill keeps its stable device width
+                    // (no per-label jump); short labels center instead of packing
+                    // left, and only genuinely-too-long labels ellipsize.
+                )
+                Spacer(Modifier.width(8.dp))
+                Icon(
+                    imageVector = PenguinIcons.DropDown,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.size(IconSizeSm),
+                )
+            }
         }
     }
 }
@@ -162,7 +178,10 @@ fun PenguinTopBar(
         // screenshot). On medium+ windows, add the difference on the leading
         // side so both clusters reserve the same width; a 600 dp floor keeps
         // the compact phone pill from being squeezed to its hard minimum.
-        val isWide = LocalConfiguration.current.screenWidthDp >= CompactMaxWidthDp
+        val windowWidthDp = with(LocalDensity.current) {
+            LocalWindowInfo.current.containerSize.width.toDp().value.toInt()
+        }
+        val isWide = windowWidthDp >= CompactMaxWidthDp
         val trailingSlots = (if (showNewChat) 1 else 0) +
             (if (showHistory) 1 else 0) +
             (if (showSettings) 1 else 1) // else spacer keeps the edge stable
@@ -199,7 +218,7 @@ fun PenguinTopBar(
                 contentAlignment = Alignment.Center,
             ) {
                 val pillWidth = toolPillWidthDp(
-                    LocalConfiguration.current.screenWidthDp,
+                    windowWidthDp,
                     maxWidth.value.toInt(),
                 ).dp
                 when (center) {

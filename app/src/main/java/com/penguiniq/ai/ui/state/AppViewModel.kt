@@ -428,7 +428,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 draftPersistJob?.cancel()
                 draftPersistJob = viewModelScope.launch {
                     kotlinx.coroutines.delay(500L)
-                    prefsStore.saveDraft(event.text)
+                    // F-02: the debounced write must not outlive the draft it
+                    // captured. send()/newChat() cancel it, and this check
+                    // covers the cancellation race where the delay already
+                    // completed and the coroutine has not committed yet.
+                    if (_uiState.value.draft != event.text) return@launch
+                    persistNow()
                 }
             }
             is UiEvent.Attach -> _uiState.update { it.copy(attached = event.image) }
@@ -545,7 +550,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 toast = ToastData("Session deleted", payload),
             )
         }
-        viewModelScope.launch { repository.deleteSession(id) }
+        // F-02: invalidate snapshots captured before this delete, and queue the
+        // delete behind any in-flight write so an older save cannot re-upsert
+        // the removed session afterwards.
+        sessionWriteGate.next()
+        viewModelScope.launch {
+            sessionWriteGate.runSerialized { repository.deleteSession(id) }
+        }
         // Batch 5A (#11): drop any cached BuddyState — the Room row is gone,
         // so a later buddyStateFor lookup must not resurrect stale data.
         buddyStates.remove(id)
@@ -674,6 +685,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Batch 1 / P0-fix (#3): debounced draft-persist job; replaced on each keystroke. */
     private var draftPersistJob: kotlinx.coroutines.Job? = null
+
+    /**
+     * F-02: prefs and session snapshots each get one newest-wins writer. This
+     * replaces fire-and-forget launches whose completion order was unrelated
+     * to state order.
+     */
+    private val prefsWriteGate = LatestWriteGate()
+    private val sessionWriteGate = LatestWriteGate()
 
     /** Batch 2 (#8): 1 s cooldown on Send to block accidental double-tap API calls. */
     private val sendCooldown = com.penguiniq.ai.net.SendCooldown()
@@ -1635,31 +1654,51 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private fun newSessionId(): String =
         "s" + java.util.UUID.randomUUID().toString().replace("-", "").take(7)
 
-    /** H1: full-snapshot writer — har persist() poori state likhta hai, null = key removal. Phase 2: key material excluded (metadata only). */
+    /**
+     * H1: full-snapshot writer — every persist() writes the whole state,
+     * null = key removal. Phase 2: key material excluded (metadata only).
+     *
+     * F-02: cancelling the debounce first prevents a queued draft-only write
+     * from landing after this full snapshot (which carries draft = "").
+     */
     private fun persist() {
+        draftPersistJob?.cancel()
+        draftPersistJob = null
+        persistNow()
+    }
+
+    private fun persistNow() {
         val s = _uiState.value
+        val ticket = prefsWriteGate.next()
         viewModelScope.launch {
-            prefsStore.saveSnapshot(
-                klass = s.klass,
-                themePref = s.themePref,
-                tool = s.tool,
-                subject = s.subject,
-                chapter = s.chapter,
-                buddyMode = s.buddyMode,
-                activeIds = s.activeId,
-                providerId = providerId,
-                keyMigrated = keyMigrated,
-                // Batch 1 / P0-fix (#3): keep DataStore's draft in sync with
-                // state. Called after every state-clearing action (send,
-                // newChat, pickTool, undo) so the persisted draft matches.
-                draft = s.draft,
-            )
+            prefsWriteGate.commitIfLatest(ticket) {
+                prefsStore.saveSnapshot(
+                    klass = s.klass,
+                    themePref = s.themePref,
+                    tool = s.tool,
+                    subject = s.subject,
+                    chapter = s.chapter,
+                    buddyMode = s.buddyMode,
+                    activeIds = s.activeId,
+                    providerId = providerId,
+                    keyMigrated = keyMigrated,
+                    // Batch 1 / P0-fix (#3): keep DataStore's draft in sync with
+                    // state. Called after every state-clearing action (send,
+                    // newChat, pickTool, undo) so the persisted draft matches.
+                    draft = s.draft,
+                )
+            }
         }
     }
 
     private fun persistSessions() {
         val s = _uiState.value
-        viewModelScope.launch { repository.saveSessions(s.sessions.values.flatten()) }
+        val ticket = sessionWriteGate.next()
+        viewModelScope.launch {
+            sessionWriteGate.commitIfLatest(ticket) {
+                repository.saveSessions(s.sessions.values.flatten())
+            }
+        }
     }
 
     companion object {

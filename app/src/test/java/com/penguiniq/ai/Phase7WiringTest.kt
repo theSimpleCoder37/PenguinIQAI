@@ -6,6 +6,7 @@ import com.penguiniq.ai.net.AnswerMaker
 import com.penguiniq.ai.net.AssetTextReader
 import com.penguiniq.ai.net.ConfigDisk
 import com.penguiniq.ai.net.ConfigSource
+import com.penguiniq.ai.net.bundledPayload
 import com.penguiniq.ai.net.ConnectionTestGate
 import com.penguiniq.ai.net.CredentialStore
 import com.penguiniq.ai.net.GeminiClient
@@ -148,11 +149,31 @@ class Phase7WiringTest {
             }
         })
 
-    private fun configManager(): RemoteConfigManager = RemoteConfigManager(
-        disk = MemDisk(),
-        assets = AssetTextReader { "ASSET-TEXT" },
-        appVersionCode = 1,
-    )
+    private fun configManager(payload: WirePayload? = null): RemoteConfigManager {
+        val disk = MemDisk().apply {
+            raw = payload?.let { remoteJson.encodeToString(it) }
+        }
+        return RemoteConfigManager(
+            disk = disk,
+            assets = AssetTextReader { "ASSET-TEXT" },
+            appVersionCode = 1,
+        )
+    }
+
+    /** F-01: bundled shape with one gate flipped, so cache activation is deterministic. */
+    private fun payload(
+        providerEnabled: Boolean = true,
+        retrievalEnabled: Boolean = true,
+    ): WirePayload {
+        val base = bundledPayload(AssetTextReader { "ASSET-TEXT" })
+        return base.copy(
+            configVersion = "rc-test",
+            minAppVersionCode = 1,
+            providers = base.providers.map { it.copy(enabled = providerEnabled) },
+            flags = base.flags.copy(retrievalEnabled = retrievalEnabled),
+            fetchedAtMs = 1L,
+        )
+    }
 
     private fun facade(calls: FakeCalls, store: FakeStore = FakeStore(), manager: RemoteConfigManager = configManager()): RealStreamingFacade =
         RealStreamingFacade(
@@ -351,6 +372,32 @@ class Phase7WiringTest {
         val events = facade(calls, store = FakeStore(null)).streamAnswer(answerSnapshot()).toList()
         val failed = events.filterIsInstance<GenerationEvent.Failed>().single()
         assertTrue(failed.failure is NetworkFailure.MissingApiKey)
+        assertTrue(calls.seen.isEmpty())
+    }
+
+    // F-01: a provider marked disabled must fail before any HTTP attempt.
+    @Test
+    fun disabled_provider_zero_network() = runBlocking {
+        val calls = standardCalls()
+        val events = facade(calls, manager = configManager(payload(providerEnabled = false)))
+            .streamAnswer(answerSnapshot())
+            .toList()
+        val failed = events.filterIsInstance<GenerationEvent.Failed>().single()
+        val failure = failed.failure as NetworkFailure.UnsupportedProviderCapability
+        assertEquals("generation", failure.capability)
+        assertTrue(calls.seen.isEmpty())
+    }
+
+    // F-01: retrievalEnabled=false must not embed or call match_units.
+    @Test
+    fun retrieval_disabled_zero_network() = runBlocking {
+        val calls = standardCalls()
+        val events = facade(calls, manager = configManager(payload(retrievalEnabled = false)))
+            .streamAnswer(answerSnapshot())
+            .toList()
+        val failed = events.filterIsInstance<GenerationEvent.Failed>().single()
+        val failure = failed.failure as NetworkFailure.UnsupportedProviderCapability
+        assertEquals("retrieval", failure.capability)
         assertTrue(calls.seen.isEmpty())
     }
 

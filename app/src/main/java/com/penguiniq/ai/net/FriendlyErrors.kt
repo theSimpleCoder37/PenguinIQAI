@@ -43,8 +43,11 @@ fun friendlyMessage(f: NetworkFailure): String? = when (f) {
         "Something unexpected came back from the server. Please try again."
     is NetworkFailure.UnsupportedImage ->
         "That image couldn't be used. Try a clearer photo or a different image."
-    is NetworkFailure.UnsupportedProviderCapability ->
-        "This feature isn't available with your current setup."
+    is NetworkFailure.UnsupportedProviderCapability -> when (f.capability) {
+        "retrieval" -> "Textbook search is temporarily unavailable. Please try again later."
+        "generation" -> "This AI provider is currently unavailable. Pick another provider in Settings."
+        else -> "This feature isn't available with your current setup."
+    }
     is NetworkFailure.Validation -> validationMessage(f.reason)
     is NetworkFailure.Cancelled -> null
     is NetworkFailure.Unknown ->

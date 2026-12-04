@@ -740,3 +740,40 @@ title to a number, the opposite direction, and `net/` must stay UI-free but not 
 **Consequences:** any future numeric picker must reuse `searchChapters` instead of writing another
 filter; if chapter numbering ever changes (e.g. non-sequential), `searchChapters` is the single
 place to update and `ChapterSearchTest` pins the behaviour.
+
+## D-045 — Remote config gates fail closed, including cache activation
+
+**Context:** `minAppVersionCode` was validated but never compared with the installed app; the
+facade also ignored `enabled` and `retrievalEnabled`, so a disabled provider or retrieval outage
+could still produce ungrounded answers.
+
+**Decision:** (1) `loadInitial()` accepts a cached payload only when its version is supported;
+otherwise it uses bundled defaults. (2) `refresh()` rejects a fetched payload above the installed
+version with `InvalidKeptCurrent(RemoteConfigInvalid)` and keeps the current payload. (3)
+`providerConfig()` rejects missing/disabled providers before client construction. (4)
+`gateRetrieval()` rejects Answer/Exercise with `UnsupportedProviderCapability("retrieval")` when
+retrieval is disabled. The caller gets typed friendly copy and zero network calls.
+
+**Consequences:** a deprecated client cannot run a newer config or silently lose grounding.
+Provider/retrieval kill switches now produce a visible error rather than degraded answers; a
+future update screen can layer on the same typed failure without changing the gate.
+
+**Status:** ACCEPTED — implemented in F-01; owner update-UX decision remains open.
+
+## D-046 — Persistence is newest-wins and deletes cannot be dropped
+
+**Context:** prefs and session snapshots ran in independent `viewModelScope` jobs; a slower older
+write could finish last and restore an old draft or resurrect a deleted session. Room
+delete+upsert sequences could also interleave.
+
+**Decision:** `LatestWriteGate` assigns a ticket when the snapshot is captured; the block runs
+under a mutex only if its ticket is still the newest. SetDraft re-checks the actual draft after
+its debounce before writing. Session deletes call `next()` to invalidate older snapshots, then
+`runSerialized()` so the delete still runs but waits behind any in-flight writer. The repository
+adds its own `writeMutex` + Room `withTransaction` for atomic prune/upsert and delete.
+
+**Consequences:** an older snapshot may still be mid-transaction, but the newest write always
+lands last. A delete is never silently skipped; it is only ordered. Any future writer must use
+the same gate or it can bypass this guarantee.
+
+**Status:** ACCEPTED — implemented in F-02; no external API change.

@@ -38,6 +38,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -179,6 +180,31 @@ class Phase3RemoteConfigTest {
         val rebooted = manager(disk = disk)
         assertEquals(ConfigSource.CACHED, rebooted.current.source)
         assertEquals("rc-8", rebooted.current.payload.configVersion)
+    }
+
+    // F-01: a cached payload from a newer app must not activate on downgrade.
+    @Test
+    fun unsupported_cached_payload_is_ignored() {
+        val disk = FakeDisk(
+            remoteJson.encodeToString(payload(minApp = 999, configVersion = "rc-newer")),
+        )
+        val state = manager(disk = disk).current
+        assertEquals(ConfigSource.BUNDLED, state.source)
+        assertTrue(state.payload.configVersion != "rc-newer")
+    }
+
+    // F-01: an unsupported fetched payload keeps the old config and is not cached.
+    @Test
+    fun unsupported_fetch_keeps_current_and_does_not_persist() = runBlocking {
+        val disk = FakeDisk()
+        val manager = manager(disk = disk)
+        val before = manager.current
+        val outcome = manager.refresh(
+            fetcherOf(remoteJson.encodeToString(payload(minApp = 999, configVersion = "rc-newer"))),
+        )
+        assertTrue(outcome is RefreshOutcome.InvalidKeptCurrent)
+        assertSame(before, manager.current)
+        assertEquals(0, disk.writes)
     }
 
     // malformed JSON keeps current state untouched

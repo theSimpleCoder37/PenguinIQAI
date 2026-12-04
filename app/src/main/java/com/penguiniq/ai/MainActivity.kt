@@ -8,7 +8,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.rememberNavController
 import com.penguiniq.ai.ui.shell.RootShell
@@ -39,7 +39,9 @@ class MainActivity : ComponentActivity() {
         )
         setContent {
             val viewModel: AppViewModel = viewModel()
-            val uiState by viewModel.uiState.collectAsState()
+            // F-06: STOPPED composables stop collecting; no background
+            // recomposition while the app is not visible.
+            val uiState by viewModel.uiState.collectAsStateWithLifecycle()
             val dark = when (uiState.themePref) {
                 ThemePref.LIGHT -> false
                 ThemePref.DARK -> true

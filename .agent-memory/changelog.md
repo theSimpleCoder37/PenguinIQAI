@@ -6,6 +6,35 @@
 
 ---
 
+## 2026-12-04 — FIX: production audit F-01…F-07 (uncommitted)
+
+**Request:** start FIX for the audit findings F-01…F-07 in order, with source/JVM evidence and no
+device UI driving.
+
+**Changes:**
+- **F-01:** `RemoteConfigManager` rejects cached/fetched payloads above the installed app version
+  (cache falls back to bundled; refresh keeps current). `RealStreamingFacade` rejects missing or
+  `enabled=false` providers and blocks Answer/Exercise when `retrievalEnabled=false`, all before
+  HTTP. Friendly copy distinguishes retrieval/generation.
+- **F-02:** `ui/state/LatestWriteGate.kt` serialises prefs/session snapshot writes and drops
+  superseded tickets; SetDraft re-checks its captured text; deletes invalidate old tickets and
+  queue through `runSerialized()`; Room writes use `writeMutex` + `withTransaction`.
+- **F-03:** release `optimization { enable = true }`; R8/resource shrinking verified.
+- **F-04:** `ImageStore.copyImageToInternal()` is `suspend` on `Dispatchers.IO`; non-decodable
+  fallback capped at 3 MiB with partial-file cleanup.
+- **F-05:** removed generated-title content, orphan filename and cleanup-exception logs.
+- **F-06:** lifecycle-aware `collectAsStateWithLifecycle()` with explicit lifecycle-compose dep.
+- **F-07:** 40 dp pill inside a 48 dp clickable wrapper; token test pins 48 dp.
+
+**Tests added:** min-version cache/fetch rejection, disabled-provider and retrieval-disabled zero
+network, stale/overlapping write ordering, serialized delete ordering, capped copy, pill token.
+JVM **677 / 0 failures / 0 errors / 12 skipped** (58 files).
+
+**Verification:** `:app:assembleDebug` and `:app:assembleRelease` SUCCESSFUL; lint **0 errors / 47
+warnings / 3 hints**; debug APK 29,707,808 B (`b1cfcd71…3145eb`), unsigned release APK 5,455,956 B
+(`a67862ce…d3ee4d`). No commit/push; owner device QA and release signing remain.
+
+---
 ## 2026-12-02 — UI-14: chapter search accepts chapter numbers (committed)
 
 **Request:** in all three tools, typing only a chapter number (`1`, `2`, `4`, …) in the chapter

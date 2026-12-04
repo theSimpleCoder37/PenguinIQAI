@@ -10,21 +10,6 @@ Severity: **HIGH** (data loss / broken core flow) · **MEDIUM** (degraded featur
 
 ## CONFIRMED — Open
 
-### KI-01 · App-version gate is half-wired — MEDIUM
-- **Where:** `net/RemoteConfig.kt` (`minAppVersionCode`, `isAppSupported`),
-  `net/RemoteConfigManager.kt` (constructor `appVersionCode`), `ui/state/AppViewModel.kt` (~line 133).
-- **Symptom:** `minAppVersionCode` is validated on payload load, but nothing compares it with the
-  installed `versionCode` in production. `RemoteConfigManager.appVersionCode` is therefore unused.
-- **Reproduce:** set `minAppVersionCode` to a value above the installed version in Remote Config →
-  app behaves normally (no update prompt).
-- **Impact:** a deprecated client cannot be forced to update (e.g. after a breaking API change).
-- **Status:** OPEN — user decision needed (enforce / banner / delete). See `decisions.md` D-014.
-
-### KI-02 · Release build has optimization disabled — MEDIUM
-- **Where:** `app/build.gradle.kts` → `buildTypes { release { optimization { enable = false } } }`.
-- **Symptom:** release builds are not minified/optimized; APK is larger and `keepRules` is unused.
-- **Impact:** bigger APK, no R8 stripping (relevant for the test-only seams), slower startup.
-- **Status:** OPEN — likely deliberate during development; must be re-enabled before shipping.
 
 ### KI-03 · `PhaseKey.RECALLING` and `FINALIZING` are never emitted — LOW
 - **Where:** `net/Phase.kt`; documented at `net/RealFacade.kt` (phase emission comment).
