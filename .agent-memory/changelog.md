@@ -6,6 +6,102 @@
 
 ---
 
+## 2026-12-04 — Prompt v3 redesign for all three tools (uncommitted)
+
+**Request:** deep redesign of Answer Maker, Learner Buddy and Exercise Maker; simple exam English,
+PCMB step-by-step answers, Hinglish memory tricks, absolute-basics teaching, four-section HSC
+exercises, scientifically accurate SVG diagrams, and a 30,000-token ceiling for every tool.
+
+**Changes:**
+- Added `assets/prompts/{answer_maker,buddy_prompt,exercise_prompt}_v3.txt`; removed the v2 assets.
+- Shared `## Diagrams (SVG)` contract is byte-identical across all three (24,616 chars) and now
+  covers maths/physics/chemistry/biology accuracy, geometry, labels, budgets and three worked
+  examples (convex lens, tetrahedral methane, five-stage reflex arc).
+- Answer Maker: marks as a signal, mandatory PCMB working, answer-specific Hinglish memory trick,
+  one minimal Sources line at the very end, adaptive answer shapes.
+- Learner Buddy: absolute-basics build-up, visual-first explanations, complete derivations,
+  balanced humour, explicit no-invented-memory rule.
+- Exercise Maker: four HSC sections, coverage matrix, subject adaptation, progression, stimulus
+  diagrams before their questions, no answers/hints/explanations/sources.
+- `ToolsEngine` defaults 30000 for all three; transport READ 60 s / CALL 600 s; diagram retry 8192.
+- Tests updated for v3 assets, four HSC sections, SVG examples, Hinglish memory trick, cross-tool
+  boundaries and the 30K budget.
+
+**Verification:** JVM **684 / 0 / 0 / 12 skipped** (58 files); debug + optimized release builds
+green; lint **0 errors / 47 warnings / 3 hints**; `rc-v3` payload hashes match. No commit/push;
+owner device QA pending.
+
+---
+## 2026-12-08 — Option/subpart line-break fix: `normalizeOptionLines` (uncommitted)
+
+**Request:** owner device QA of the refreshed build showed MCQ options and D3 `(i)/(ii)` subparts
+on one line although the raw markdown printed them on separate lines; asked for root cause, a
+plan, and approval before implementation (approved with conditions).
+
+**Root cause (verified with the real org.intellij parser):** not the model — CommonMark soft
+breaks. Consecutive lines inside one paragraph are joined with a space on render; the parser tree
+shows the options as `Markdown:EOL` nodes inside a single `Markdown:PARAGRAPH`. A global
+soft-break conversion would shatter wrapped prose, so the fix is targeted.
+
+**Changes:**
+- `StreamRender.kt`: `normalizeOptionLines()` — hard break (two trailing spaces, probe-verified
+  to yield `Markdown:BR`) at the end of the paragraph line above any line starting with
+  `(a)`–`(e)` / `(i)`–`(iv)` (leading whitespace + bold labels tolerated). Same gating shape as
+  `normalizeMathDelimiters` (length-aware StreamLexer fences, table rows, `$$` display blocks);
+  blank/heading/list predecessors skipped; idempotent duplicate-break avoidance. Render-layer
+  only — raw text untouched, no prompt change, no Remote Config bump.
+- `StreamingRenderCache.kt`: wired for settled AND live Text blocks, so old saved sessions
+  re-separate on reload and streaming options separate as soon as their lines exist.
+- `OptionLinesNormalizerTest`: 18 tests — MCQ options (+ inline math), bold labels, indented
+  lines, D3 subparts, blank/heading/list guards, duplicate/idempotency, prose untouched,
+  non-option parentheticals untouched, fences/tables/display-math untouched, streaming +
+  settled wiring, old-session reload.
+
+**Verification:** JVM **707 / 0 failures / 0 errors / 12 skipped** (59 files);
+`:app:assembleDebug` green (30,240,537 bytes, SHA-256 `f103b66c…e685ba8`); lint **0 errors / 47
+warnings / 3 hints**; installed on TB336FU (`adb install -r -t`, Success, launch verified,
+`lastUpdateTime 2026-12-08 19:26`). No commit/push.
+
+---
+## 2026-12-08 — Device-QA refinement: citations, answer shape, section marks, © bug (uncommitted)
+
+**Request:** after installing the v3 debug build on two owner devices, the owner reported: (1)
+[S1]/[S2] tokens scattered inline in Answer Maker and Learner Buddy output, (2) the Answer Maker
+response missing the restated question and the `**Answer:**` label, (3) exercise marks `[n]`
+printed after every question instead of once per section, and (4) MCQ option "(c)" rendering as
+"©".
+
+**Changes:**
+- `answer_maker_v3.txt` / `buddy_prompt_v3.txt`: inline `[Sx]` tokens banned outright (body must
+  contain **zero** citation tokens; labels only on one final `**Sources:**` line, never repeated
+  in brackets); Answer Maker output shape pinned to restated question → `**Answer:**` →
+  `**Memory Trick:**` → `**Sources:**` (single and multi-question templates); Buddy gained the
+  **Basics-first rule** (define every dependent term before use; prerequisites taught, never
+  assumed).
+- `exercise_prompt_v3.txt`: marks moved into the section headings —
+  `Section A — Objective & Very Short Answer (1 mark each)` … `(5 marks each)` — and removed from
+  every question line; instructions now say "Marks are shown in the section headings".
+- Renderer root cause for the © bug (evidence: dumping the GSUB table of every bundled
+  `manrope_*.ttf`): Manrope's default-on OpenType `liga` lookup 10 substitutes
+  `parenleft + c + parenright` with a copyright-shape ligature glyph (also `(>)`, `<3 `,
+  f-f-l). NOT a Markdown conversion. Fix: `ui/markdown/AiRichText.kt` introduces
+  `NO_FONT_LIGATURES = "-liga"` + `contentStyle()` and applies it to every content Text style
+  (paragraphs, headings, lists, quotes, code, tables, Refer lines, math raw fallbacks);
+  `RichTable.kt` applies the same feature setting to table cells. The separate `frac` feature
+  (1/2 → ½) stays enabled.
+- `PromptContractTest`: +5 pinning tests (`answer_sources_live_only_on_the_final_line`,
+  `answer_output_starts_with_restated_question_and_answer_label`,
+  `buddy_basics_first_and_no_inline_citations`, `exercise_marks_live_in_section_headings_only`,
+  `renderer_disables_manrope_liga_for_study_content`).
+
+**Verification:** JVM **689 / 0 failures / 0 errors / 12 skipped** (58 files);
+`:app:assembleDebug` (30,239,990 bytes, final SHA-256 `d5215c1b…62b1f79` after one wording tweak
+so the ban also covers `[B2]`-style buddy labels) and optimized
+`:app:assembleRelease` (5,476,548 bytes, SHA-256 `3b240a03…171ec`) green; lint **0 errors / 47
+warnings / 3 hints**; regenerated `rc-v3` payload hashes match all three v3 assets. No commit/push;
+owner device QA pending.
+
+---
 ## 2026-12-04 — FIX: production audit F-01…F-07 (uncommitted)
 
 **Request:** start FIX for the audit findings F-01…F-07 in order, with source/JVM evidence and no

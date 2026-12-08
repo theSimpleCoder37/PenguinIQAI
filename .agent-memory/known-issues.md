@@ -8,6 +8,21 @@ Severity: **HIGH** (data loss / broken core flow) · **MEDIUM** (degraded featur
 
 ---
 
+## Resolved traps worth remembering
+
+### KI-R1 · Manrope default `liga` renders "(c)" as "©" — CONFIRMED, FIXED 2026-12-08
+- **Where:** every bundled `res/font/manrope_*.ttf`; renderer surfaces in `ui/markdown/AiRichText.kt`, `ui/markdown/RichTable.kt`.
+- **Root cause (verified by dumping the GSUB tables):** lookup 10 under the default-on OpenType
+  feature `liga` substitutes `parenleft + c + parenright` with a copyright-shape ligature glyph
+  (also `(>)`, `<3 `, and f-f-l). NOT Markdown auto-conversion — the parse tree preserves `(c)`.
+- **Fix:** `fontFeatureSettings = "-liga"` on every study-content text style via `contentStyle()`;
+  the separate `frac` feature (1/2 → ½) is untouched.
+- **Trap:** if a future style is added to the content renderer without `contentStyle()`, bare
+  Manrope reintroduces the bug silently. `PromptContractTest.renderer_disables_manrope_liga_for_study_content`
+  greps for bare `style = MaterialTheme.typography.*` in `AiRichText.kt` — keep it green.
+
+---
+
 ## CONFIRMED — Open
 
 

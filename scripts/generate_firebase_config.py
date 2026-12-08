@@ -19,7 +19,7 @@ What it does:
     4. Prints (or writes with --out) the JSON ready to paste.
 
 Whenever you edit any prompt .txt, re-run this script, bump --config-version
-(default rc-v1), and paste the new JSON into the Firebase Console.
+(default rc-v3), and paste the new JSON into the Firebase Console.
 
 Zero dependencies — standard library only.
 
@@ -50,16 +50,16 @@ from pathlib import Path
 # refreshed their Remote Config.
 SCHEMA_VERSION = 2
 
-PROMPT_ANSWER_KEY = "answer_prompt_v2"
-PROMPT_BUDDY_KEY = "buddy_prompt_v2"
-PROMPT_EXERCISE_KEY = "exercise_prompt_v2"
+PROMPT_ANSWER_KEY = "answer_prompt_v3"
+PROMPT_BUDDY_KEY = "buddy_prompt_v3"
+PROMPT_EXERCISE_KEY = "exercise_prompt_v3"
 
-ASSET_ANSWER = "app/src/main/assets/prompts/answer_maker_v2.txt"
-ASSET_BUDDY = "app/src/main/assets/prompts/buddy_prompt_v2.txt"
-ASSET_EXERCISE = "app/src/main/assets/prompts/exercise_prompt_v2.txt"
+ASSET_ANSWER = "app/src/main/assets/prompts/answer_maker_v3.txt"
+ASSET_BUDDY = "app/src/main/assets/prompts/buddy_prompt_v3.txt"
+ASSET_EXERCISE = "app/src/main/assets/prompts/exercise_prompt_v3.txt"
 
-DEFAULT_PROMPT_VERSION = "v1"
-DEFAULT_CONFIG_VERSION = "rc-v1"
+DEFAULT_PROMPT_VERSION = "v3"
+DEFAULT_CONFIG_VERSION = "rc-v3"
 DEFAULT_MIN_APP_VERSION_CODE = 1
 
 # Must match RemoteConfigManager.defaultProviders(). If the app's generation

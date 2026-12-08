@@ -5,7 +5,7 @@
 > to be careful about* by reading only this document. It is the stable-technical source of
 > truth; changing status lives in `.agent-memory/`.
 >
-> **Last verified against source:** 2026-12-04 (branch `test-branch`; source commit `f904598`
+> **Last verified against source:** 2026-12-08 (branch `test-branch`; working tree at v3 prompt refinement
 > plus uncommitted F-01…F-07 fixes: fail-closed Remote Config/provider/retrieval gates,
 > newest-wins persistence through `LatestWriteGate`, R8 release optimization, bounded image I/O
 > off the main thread, lifecycle-aware state collection in the shell, and a 48 dp tool-pill touch
@@ -53,7 +53,7 @@
 ### 2.2 Tool: Answer Maker (`Tool.ANSWER`)
 - **What:** answer a question (or up to 10 numbered questions) with a structured, exam-ready answer plus citations.
 - **Inputs:** question text, optional image, current subject + chapter filter, last 6 USER→AI turns as context.
-- **Output:** streamed markdown+LaTeX answer, optionally with up to 3 rendered **SVG diagrams**; compact [S1]…[Sn] source index; citation detail sheet.
+- **Output:** streamed markdown+LaTeX answer, optionally with up to 3 rendered **SVG diagrams**; the response **always** begins with the restated question, then an explicit `**Answer:**` label, then the body, then `**Memory Trick:**`, and citation labels appear **only** on one final `**Sources:**` line (never inline — `PromptContractTest.answer_sources_live_only_on_the_final_line`); the app renders the actual citation chips/detail sheet.
 - **Implementation:** `net/RealFacade.kt::streamAnswer` → `MultiQuestion.parseQuestions` → `RetrievalEngine.retrieve` per question → `ToolsEngine.AnswerMaker.streamCombined`.
 - **Empty state:** when Answer has **no messages**, `ChatEmptyState(subjectSelected = subject != null)` is the **single** hero call site. With no subject it shows the supplied `chat-answer-no-subject.lottie` desk scene; with a subject it shows `chat-answer-subject-selected.lottie` (500×500, 14 layers, 144 frames). Both use the same `ChatHeroEmptyState` shell and `PenguinLottieStage`, so the 72 % width rule, `chatHeroSizeDp()` (**200–360 dp**; 230 dp on a 320 dp phone, 259 dp on 360 dp, 280 dp on 412 dp, 320–360 dp on tablets), height cap, 24 dp copy gap and circular glow cannot change between states. Selecting or clearing a subject crossfades between the two compositions inside the same stage; the last loaded scene stays visible while the next asset loads, so there is no static flash or frame-zero restart. The animations are decorative, loop, and fall back to the static penguin on first-load failure or when system animations are off (the reduced-motion setting is observed live).
 - **Limitations:** 10-question cap (toast `Only the first N questions were sent.`), 2000 chars/question, 12000 chars total.
@@ -61,14 +61,14 @@
 ### 2.3 Tool: Learner Buddy (`Tool.BUDDY`)
 - **What:** a tutor-style conversational turn that explains, detects confusion, and remembers the topic.
 - **Inputs:** question, optional image, `BuddyMode` (`SIMPLE` / `HINGLISH`), persisted `BuddyState`.
-- **Output:** streamed explanation + compact citation source index, optionally with 1–3 rendered **SVG diagrams**; updated topic state persisted to Room (`sessions.buddyState`).
+- **Output:** streamed explanation (basics-first: every dependent term is defined before use; prerequisites taught, never assumed — `PromptContractTest.buddy_basics_first_and_no_inline_citations`) + one final `**Sources:**` line with citation labels only (never inline), optionally with 1–3 rendered **SVG diagrams**; updated topic state persisted to Room (`sessions.buddyState`).
 - **Implementation:** `net/ToolsEngine.kt::LearnerBuddy.streamTurn`, state types `BuddyState`/`BuddyTurn`, JSON snapshot via `toSnapshotJson`/`buddyStateFromJson`, history rebuild `rebuildBuddyHistory`.
 - **Limitations:** state is per-session and restored from a JSON snapshot; a corrupt snapshot falls back to rebuilt history (query-only turn). `PhaseKey.RECALLING` (anchor-assist) is declared but **not emitted**.
 
 ### 2.4 Tool: Exercise Maker (`Tool.EXERCISE`)
 - **What:** generate a complete HSC-style question set for a chapter, using chapter sources as grounding.
 - **Inputs:** subject + chapter only (no free-text question).
-- **Output:** streamed question set (markdown) that includes 1–3 **SVG stimulus diagrams** whenever the chapter is visual (parts marked `A`, `B`, `C`, never the answers), a compact citation source index, persisted as `Session.exercise` with `exerciseStatus`.
+- **Output:** streamed question set (markdown) that includes 1–3 **SVG stimulus diagrams** whenever the chapter is visual (parts marked `A`, `B`, `C`, never the answers), a compact citation source index, persisted as `Session.exercise` with `exerciseStatus`. Marks appear **once per section heading** — `Section A … (1 mark each)` … `(5 marks each)` — never after an individual question (`PromptContractTest.exercise_marks_live_in_section_headings_only`).
 - **Implementation:** `RealFacade.streamExercise` → `RetrievalEngine.selectChapterUnits` (**no embeddings**) → `ExerciseMaker.streamExercise`.
 - **Selection algorithm:** deterministic per-section round-robin over type-prioritised units, budget `min(eligible, max(25, floor(sections × 0.90)))`.
 - **Empty state:** when the body is empty, not streaming and has no error, `ExerciseEmptyState(subjectSelected = subject != null)` is the **single** hero call site for no subject, chapter missing and ready to generate. It shows `exercise-no-subject.lottie` (500×500, 18 root layers + a 22-layer penguin precomp, 144 frames) before a subject and `exercise-subject-selected.lottie` (26 root layers, 144 frames) after one. Both use the same measured shell, `PenguinLottieStage` transparent art + circular glow, 72 % width rule and 24 dp copy gap. The stage is horizontally centred and the caption/body sit below it. Exercise cannot use Chat's weight layout because its body scrolls, so the weighted body height is passed in; `exerciseHeroSizeDp()` reserves 104 dp for copy and keeps a 120 dp floor, then centres the group in spare height and lets the body scroll when art + copy are taller. Changing subject crossfades the stage; picking a chapter only changes the step-specific copy, so the same library animation keeps playing without remounting. Only the History empty list uses the shared static `EmptyState`.
@@ -113,6 +113,8 @@
 - Waiting words → contextual **phase labels** (`net/Phase.kt`) → token stream with caret (`▎`) → settled rich render.
 - Phase labels are queued with a 650 ms minimum dwell (`ui/state/PhaseQueue.kt`) so steps are actually readable.
 - Markdown + `$…$` / `$$…$$` LaTeX render progressively; settled prefixes are frozen and only the active tail re-parses (`ui/markdown/StreamRender.kt`, `AiRichText.kt`).
+- **Font-ligature guard:** the bundled Manrope weights ship a default-on OpenType `liga` lookup that substitutes the literal `(c)` with a copyright-shape ligature glyph (plus `(>)`, `<3 `, f-f-l) — MCQ option labels rendered as "©". Every study-content text style (AiRichText paragraphs/headings/lists/quotes/code/tables, RichTable cells, math raw fallbacks) therefore applies `fontFeatureSettings = "-liga"` via `contentStyle()` / `NO_FONT_LIGATURES`; the separate `frac` feature (1/2 → ½) is untouched. `PromptContractTest.renderer_disables_manrope_liga_for_study_content` pins the guard.
+- **Option/subpart hard breaks (`normalizeOptionLines`):** the model already prints each MCQ option and `(i)/(ii)` subpart on its own line, but consecutive lines inside ONE paragraph are CommonMark soft breaks that the renderer joins with a space — every option collapsed onto the question line (verified against the real org.intellij parser: `Markdown:EOL` nodes inside one `Markdown:PARAGRAPH`). The render-layer pass inserts a hard break (two trailing spaces → `Markdown:BR`) at the end of the paragraph line above any line that starts with `(a)`–`(e)` / `(i)`–`(iv)` (leading whitespace and bold markers tolerated). Never global — wrapped prose is untouched; fences, table rows, `$$` display blocks and blank/heading/list predecessors are skipped; idempotent (no duplicate breaks); runs on settled AND live blocks via `StreamingRenderCache`, so old saved sessions re-separate on reload. Render-layer only: `Message.text` / `Session.exercise` stay untouched. Pinned by `OptionLinesNormalizerTest`.
 - ` ```svg ` fences become **diagram cards**: while the fence is open the card shows a quiet skeleton and "Drawing diagram…", once closed the SVG is sanitised and parsed off the main thread, and a malformed/truncated document settles into a friendly card. Raw SVG XML is never shown to the student. Tapping a card opens a vector viewer with pinch-zoom, pan (clamped so the figure cannot be dragged off-screen), and double-tap-to-fit. If the student explicitly asked for a diagram and the answer contains none, one bounded diagram-only retry appends the figure (`DiagramRequest` + `RealFacade.diagramOnlyRetry`).
 
 ---
@@ -190,7 +192,7 @@ PenguinIQAI/
 │   └── src/
 │       ├── main/
 │       │   ├── AndroidManifest.xml
-│       │   ├── assets/prompts/   # 3 versioned prompt files (v2, byte-exact defaults)
+│       │   ├── assets/prompts/   # 3 versioned prompt files (v3, byte-exact defaults)
 │       │   ├── java/com/penguiniq/ai/
 │       │   │   ├── MainActivity.kt
 │       │   │   ├── data/         # domain models, syllabus, image store, legacy AiService
@@ -198,7 +200,7 @@ PenguinIQAI/
 │       │   │   ├── ui/           # compose: shell, navigation, screens, components, markdown, theme
 │       │   │   └── practice/     # preview-only sandbox (unreferenced by app)
 │       │   └── res/              # theme, drawables (penguin art), xml backup rules
-│       ├── test/java/…           # 58 JVM test files (677 tests)
+│       ├── test/java/…           # 58 JVM test files (684 tests)
 │       └── androidTest/java/…    # 8 instrumented test classes (golden path, migrations 4→5, 5→6, diagrams, Lottie parse, Lottie pixel render)
 ```
 
@@ -481,11 +483,11 @@ Config comes from `BuildConfig.SUPABASE_URL` / `SUPABASE_ANON_KEY` (generated fr
 ### 9.3 Firebase Remote Config
 - Parameter: `penguiniq_config_v1`; fetch timeout 8 s, 3 attempts, LKG cache ≤24 h.
 - Payload schema v2 (`WirePayload`) validated before activation; secret material, private hosts, and unknown protocols are rejected.
-- Prompt keys are versioned and required: `answer_prompt_v2`, `buddy_prompt_v2`, `exercise_prompt_v2` (bundled `configVersion = "bundled-v2"`). A payload still carrying the v1 keys fails validation, so the app safely falls back to the bundled v2 prompts until the config is regenerated with `scripts/generate_firebase_config.py`.
+- Prompt keys are versioned and required: `answer_prompt_v3`, `buddy_prompt_v3`, `exercise_prompt_v3` (bundled `configVersion = "bundled-v3"`). A payload still carrying the v2 keys fails validation, so the app safely falls back to the bundled v3 prompts until the config is regenerated with `scripts/generate_firebase_config.py`.
 
 ### 9.4 Rate limits / quotas (as encoded)
 - Free-tier Gemini: 500 generation RPD, 1000 embedding RPD, reset at America/Los_Angeles midnight.
-- App-side: 1 s send cooldown, 10-question cap, 3 MB image cap, 120 s total call timeout.
+- App-side: 1 s send cooldown, 10-question cap, 3 MB image cap, 600 s total call timeout (30K-token streams).
 
 ---
 
@@ -509,7 +511,7 @@ Config comes from `BuildConfig.SUPABASE_URL` / `SUPABASE_ANON_KEY` (generated fr
 **Commands (from repo root):**
 ```bash
 ./gradlew :app:assembleDebug          # build debug APK
-./gradlew :app:testDebugUnitTest      # 58 JVM test files, 677 tests
+./gradlew :app:testDebugUnitTest      # 58 JVM test files, 684 tests
 ./gradlew :app:connectedDebugAndroidTest   # instrumented (needs device/emulator)
 ./gradlew :app:installDebug           # install on connected device
 ./gradlew :app:assembleRelease        # release (R8-optimized, unsigned output)
@@ -567,8 +569,8 @@ python3 scripts/validate-memory.py            # validate memory docs
 
 ## 15. Testing Architecture
 
-- **JVM unit tests (58 files, 677 tests at last run, 12 skipped)** in `app/src/test/java/com/penguiniq/ai/`, organised by development phase (`Phase3RemoteConfigTest`, `Phase5RetrievalTest`, `Phase11RRoutingTest`, …) plus focused suites for streaming/scroll (`StreamingPatchGateTest`, `StreamingRenderCacheTest`, `RendererPerformanceTest`), rendering (`StreamingRenderPolishTest`, `MarkdownStreamingLexerTest`, `MathMeasureTest`), diagrams (`SvgBlocksTest`, `SvgQualityTest`, `SvgParseTest`, `DiagramSubjectFixturesTest`, `PromptDiagramTest`, `DiagramRequestTest`), state (`StateFoundationTest`, `PhaseQueueTest`), and pure logic (`UsageCalculatorTest`, `PromptContractTest`, `MultiQuestion` cases).
-- **Contract tests:** `PromptContractTest` verifies the shared prompt contract section is present and byte-identical across the three assets; `PromptDiagramTest` runs the prompt's own worked SVG example through the real sanitiser + KSVG parser (so the prompts can never teach a format the app cannot draw); prompt integrity is additionally enforced at runtime by SHA-256 comparison in `validateWirePayload`. The prompt directory is declared as a `Test` task input so an asset-only edit re-runs the suite. `Phase1ContractsTest` pins domain contracts; `PenguinTokenTest` pins design tokens.
+- **JVM unit tests (58 files, 684 tests at last run, 12 skipped)** in `app/src/test/java/com/penguiniq/ai/`, organised by development phase (`Phase3RemoteConfigTest`, `Phase5RetrievalTest`, `Phase11RRoutingTest`, …) plus focused suites for streaming/scroll (`StreamingPatchGateTest`, `StreamingRenderCacheTest`, `RendererPerformanceTest`), rendering (`StreamingRenderPolishTest`, `MarkdownStreamingLexerTest`, `MathMeasureTest`), diagrams (`SvgBlocksTest`, `SvgQualityTest`, `SvgParseTest`, `DiagramSubjectFixturesTest`, `PromptDiagramTest`, `DiagramRequestTest`), state (`StateFoundationTest`, `PhaseQueueTest`), and pure logic (`UsageCalculatorTest`, `PromptContractTest`, `MultiQuestion` cases).
+- **Contract tests:** `PromptContractTest` verifies the shared prompt contract section is present and byte-identical across the three assets; `PromptDiagramTest` runs every worked SVG example through the real sanitiser + KSVG parser (so the prompts can never teach a format the app cannot draw); prompt integrity is additionally enforced at runtime by SHA-256 comparison in `validateWirePayload`. The prompt directory is declared as a `Test` task input so an asset-only edit re-runs the suite. `Phase1ContractsTest` pins domain contracts; `PenguinTokenTest` pins design tokens.
 - **Live tests are opt-in/skipped** by default (`Phase4LiveTransportTest`, `Phase5LiveRetrievalTest`, `Phase6LiveToolsTest`) — they need real keys and are excluded from the normal green run.
 - **Instrumented tests (8 classes):** `GoldenPathTest` (smoke), `Migration4To5Test`, `Migration5To6Test` (Room `MigrationTestHelper` with committed schema JSONs), `ExampleInstrumentedTest`, `DiagramRenderTest` (8 cases: ink is actually drawn, dense gradient/clipPath/`<use>` document, aspect-ratio letterboxing, ordering, pending/invalid cards, full-screen tap), `ChatLottieParseTest` (repacked dotLottie parses to 21/14 layers and the expected timeline), `ChatLottieRenderTest` (rasterises both Chat assets at frames 0/30/60/120; asserts >20,000 visible pixels and >5,000 in the subject character region), and `ExerciseLottieRenderTest` (rasterises both Exercise assets at the same frames; asserts >20,000 visible pixels and >20,000 in the character region).
 - **Known coverage gaps:** no Compose screenshot tests, no end-to-end test through the real Gemini/Supabase stack in CI, no automated performance regression test.
@@ -596,7 +598,7 @@ python3 scripts/validate-memory.py            # validate memory docs
 |---|---|
 | Platform | Android only, **minSdk 26** (KSVG requirement) with core-library desugaring for `java.time` |
 | Class support | **Class 11 only**; Class 12 is visible but disabled ("Coming soon") |
-| Language | Product copy is English; prompts support Hinglish for Buddy |
+| Language | Product copy is English; prompts support Hinglish for Buddy explanations and Answer Maker memory tricks |
 | Retrieval | Depends on Supabase availability; chapter is a boost, not a filter |
 | Embedding model | Fixed at `gemini-embedding-2`; changing it invalidates stored vectors |
 | Quotas | Free-tier 500 generation / 1000 embedding requests per PT day |
@@ -607,8 +609,8 @@ python3 scripts/validate-memory.py            # validate memory docs
 | Version gate | Enforced in `RemoteConfigManager`: cached and fetched payloads whose `minAppVersionCode` exceeds the installed app never activate; the previous state is kept |
 | Unemitted phases | `PhaseKey.RECALLING` and `FINALIZING` are declared but never emitted |
 | SVG renderer | `hu.oandras.ksvg:ksvg:1.0.0-beta03` requires Kotlin 2.4 metadata and minSdk 26; a renderer swap must go through the `DiagramRenderer` interface |
-| Diagram contract | Format is owned by the shared prompt contract (identical across all three assets, up to 3 diagrams, 90 elements and 14000 chars each); the sanitiser allowlist must match it |
-| Model output ceiling | `gemini-3.5-flash-lite` allows 65,536 output tokens; app caps are 12288 (Answer), 8192 (Buddy), 12288 (Exercise) |
+| Diagram contract | Format is owned by the shared prompt contract (identical across all three assets, up to 3 diagrams per answered question and 1–4 stimuli per exercise set, 90 elements and 14000 chars each); the sanitiser allowlist must match it |
+| Model output ceiling | `gemini-3.5-flash-lite` allows 65,536 output tokens; app caps are 30000 (Answer), 30000 (Buddy), 30000 (Exercise) |
 | Diagram retry cost | at most one extra generation per answer, only when the student explicitly asked for a visual and none appeared; failure is silent |
 | Dev-only code | `practice/PracticeBasics.kt`, `ui/components/ComponentGallery.kt`, `ui/theme/TokenGallery.kt` are preview-only sandboxes |
 | Automation | No CI workflows, no ktlint/detekt; the local memory validator checks docs freshness/toolchain, and the optional pre-commit hook blocks stable-fact changes without `project-context.md` |

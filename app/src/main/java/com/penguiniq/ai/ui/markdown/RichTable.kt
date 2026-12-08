@@ -202,7 +202,9 @@ fun RichMarkdownTable(
 ) {
     val content = model.content
     val node = model.node
-    val style = model.typography.table
+    // RichTable lives inside the study-content renderer; the Manrope
+    // default-liga "(c)"→© substitution must not leak into cells either.
+    val style = model.typography.table.copy(fontFeatureSettings = NO_FONT_LIGATURES)
     val dimens = LocalMarkdownDimens.current
     val cellPadding = dimens.tableCellPadding
     val cornerSize = dimens.tableCornerSize

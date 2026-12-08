@@ -5,6 +5,7 @@ package com.penguiniq.ai.ui.markdown
  *
  * - splitForStreaming: settled-prefix / active-tail segmentation.
  * - normalizeMathDelimiters: conservative render-layer delimiter repair.
+ * - normalizeOptionLines: MCQ option / subpart soft breaks -> hard breaks.
  * - decideMathPlacement: measurement-driven inline-vs-promote routing.
  * - caret helpers: stripCaretForCopy / hasStreamingCaret.
  *
@@ -411,6 +412,81 @@ fun normalizeMathDelimiters(segment: String): String {
             continue
         }
         out.add(normalizeUndelimitedLine(line))
+    }
+    return out.joinToString("\n")
+}
+
+/**
+ * MCQ option / subpart lines. A line that starts with one of these markers
+ * (optional leading whitespace and bold markers) must never share a rendered
+ * line with the paragraph line above it.
+ */
+private val OPTION_LINE_START = Regex(
+    """^\s*(?:\*\*)?\s*\((?:a|b|c|d|e|i|ii|iii|iv)\)(?:\s|\*\*|$)""",
+)
+
+/** The previous line already ends with a hard break (2+ trailing spaces or a backslash). */
+private val ENDS_WITH_HARD_BREAK = Regex("""(?:\s{2,}|\\)$""")
+
+/** Previous lines that are block markers: adding a break there is pointless. */
+private val BLOCK_MARKER_START = Regex(
+    """^\s*(?:#|>|[-*+]\s|\d+[.)]\s|\|)""",
+)
+
+/**
+ * Renders MCQ option lines and `(i)/(ii)` subpart lines as separate visual
+ * lines.
+ *
+ * Root cause (verified with the real org.intellij parser): the model already
+ * prints each option on its own line, but consecutive lines inside ONE
+ * paragraph are CommonMark soft breaks, which the renderer joins with a
+ * space — every option collapsed onto the question line. A line that STARTS
+ * with an option marker instead gets a hard break inserted at the end of the
+ * paragraph line above it (`Markdown:BR`), so options keep tight line
+ * spacing instead of paragraph gaps.
+ *
+ * Deliberately targeted, never global: a global soft-break conversion would
+ * shatter every wrapped prose paragraph. Only line-start option markers
+ * trigger it; fences, table rows, `$$` display blocks and blank/heading/list
+ * predecessors are skipped (same gating shape as normalizeMathDelimiters,
+ * including its length-aware StreamLexer).
+ *
+ * Idempotent (duplicate-break avoidance): a previous line that already ends
+ * with 2+ trailing spaces or a backslash is left alone. Pure + JVM-testable;
+ * render-layer only — raw Message.text / Session.exercise are never mutated.
+ */
+fun normalizeOptionLines(segment: String): String {
+    val text = segment.replace("\r\n", "\n").replace('\r', '\n')
+    val lines = text.split('\n')
+    if (lines.size < 2) return text
+    if (lines.none { OPTION_LINE_START.containsMatchIn(it) }) return text
+    val out = mutableListOf<String>()
+    val lexer = StreamLexer()
+    var inDisplayMath = false
+    for (line in lines) {
+        val scan = lexer.scan(line)
+        if (scan.insideFence || scan.isFence) {
+            out.add(line)
+            continue
+        }
+        if (countDoubleDollars(line) % 2 == 1) {
+            inDisplayMath = !inDisplayMath
+            out.add(line)
+            continue
+        }
+        if (inDisplayMath) {
+            out.add(line)
+            continue
+        }
+        if (OPTION_LINE_START.containsMatchIn(line) && out.isNotEmpty()) {
+            val prev = out.last()
+            val prevTrimmed = prev.trim()
+            val prevIsBlock = prevTrimmed.isEmpty() || BLOCK_MARKER_START.containsMatchIn(prevTrimmed)
+            if (!prevIsBlock && !ENDS_WITH_HARD_BREAK.containsMatchIn(prev)) {
+                out[out.lastIndex] = prev.trimEnd() + "  "
+            }
+        }
+        out.add(line)
     }
     return out.joinToString("\n")
 }

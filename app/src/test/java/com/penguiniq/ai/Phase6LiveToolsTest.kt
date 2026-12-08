@@ -73,9 +73,9 @@ class Phase6LiveToolsTest {
     // exact bundled assets load and are non-trivial prompt documents
     @Test
     fun live_assets_are_exact_and_usable() {
-        val answer = assetText("answer_maker_v2.txt")
-        val buddy = assetText("buddy_prompt_v2.txt")
-        val exercise = assetText("exercise_prompt_v2.txt")
+        val answer = assetText("answer_maker_v3.txt")
+        val buddy = assetText("buddy_prompt_v3.txt")
+        val exercise = assetText("exercise_prompt_v3.txt")
         for ((name, text) in listOf("answer" to answer, "buddy" to buddy, "exercise" to exercise)) {
             assertTrue("$name asset usable", text.isNotBlank() && text.length > 5000)
         }
@@ -88,7 +88,7 @@ class Phase6LiveToolsTest {
         env()
         val prompts = PromptProvider { key ->
             when (key) {
-                "answer_prompt_v2" -> assetText("answer_maker_v2.txt")
+                "answer_prompt_v3" -> assetText("answer_maker_v3.txt")
                 else -> null
             }
         }
@@ -115,7 +115,7 @@ class Phase6LiveToolsTest {
         env()
         val prompts = PromptProvider { key ->
             when (key) {
-                "buddy_prompt_v2" -> assetText("buddy_prompt_v2.txt")
+                "buddy_prompt_v3" -> assetText("buddy_prompt_v3.txt")
                 else -> null
             }
         }
@@ -144,7 +144,7 @@ class Phase6LiveToolsTest {
         env()
         val prompts = PromptProvider { key ->
             when (key) {
-                "exercise_prompt_v2" -> assetText("exercise_prompt_v2.txt")
+                "exercise_prompt_v3" -> assetText("exercise_prompt_v3.txt")
                 else -> null
             }
         }

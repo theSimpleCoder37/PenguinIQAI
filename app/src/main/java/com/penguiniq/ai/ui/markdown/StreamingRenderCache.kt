@@ -46,7 +46,12 @@ private fun processSegment(
         blocks += when (block) {
             is RenderBlock.Text -> {
                 val normalized = normalizeMathDelimiters(block.markdown)
-                val repaired = if (repairDangling) hideUnmatchedEmphasis(normalized) else normalized
+                // Option/subpart hard breaks run on SETTLED and LIVE blocks
+                // alike: the transform only fires on complete line-start
+                // markers, so a half-streamed line is a safe no-op, and the
+                // options separate as soon as their lines exist.
+                val optioned = normalizeOptionLines(normalized)
+                val repaired = if (repairDangling) hideUnmatchedEmphasis(optioned) else optioned
                 block.copy(markdown = repaired)
             }
             else -> block

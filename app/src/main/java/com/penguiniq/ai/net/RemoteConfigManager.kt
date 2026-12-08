@@ -156,9 +156,9 @@ fun defaultFlags(): WireFlags = WireFlags(
     retrievalEnabled = true,
 )
 
-const val ASSET_ANSWER = "prompts/answer_maker_v2.txt"
-const val ASSET_BUDDY = "prompts/buddy_prompt_v2.txt"
-const val ASSET_EXERCISE = "prompts/exercise_prompt_v2.txt"
+const val ASSET_ANSWER = "prompts/answer_maker_v3.txt"
+const val ASSET_BUDDY = "prompts/buddy_prompt_v3.txt"
+const val ASSET_EXERCISE = "prompts/exercise_prompt_v3.txt"
 
 /**
  * Builds the bundled payload from exact local assets. Prompt text is used
@@ -168,11 +168,11 @@ const val ASSET_EXERCISE = "prompts/exercise_prompt_v2.txt"
 fun bundledPayload(assets: AssetTextReader): WirePayload {
     fun prompt(assetPath: String, key: String): Pair<String, WirePrompt> {
         val text = assets.readAsset(assetPath) ?: ""
-        return key to WirePrompt(text = text, version = "v2", sha256 = sha256Hex(text))
+        return key to WirePrompt(text = text, version = "v3", sha256 = sha256Hex(text))
     }
     return WirePayload(
         schemaVersion = CONFIG_SCHEMA_VERSION,
-        configVersion = "bundled-v2",
+        configVersion = "bundled-v3",
         minAppVersionCode = 1,
         prompts = mapOf(
             prompt(ASSET_ANSWER, PROMPT_ANSWER_KEY),

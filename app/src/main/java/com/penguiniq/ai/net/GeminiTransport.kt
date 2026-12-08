@@ -31,9 +31,9 @@ import okio.IOException as OkioIOException
 
 const val GEMINI_API_HEADER = "x-goog-api-key"
 const val CONNECT_TIMEOUT_MS = 10_000L
-const val READ_TIMEOUT_MS = 30_000L
+const val READ_TIMEOUT_MS = 60_000L
 const val WRITE_TIMEOUT_MS = 15_000L
-const val CALL_TIMEOUT_MS = 120_000L
+const val CALL_TIMEOUT_MS = 600_000L
 
 /** Upper bound for one response body; larger bodies fail instead of OOMing. */
 const val MAX_RESPONSE_BYTES = 2L * 1024L * 1024L

@@ -76,6 +76,20 @@ import org.intellij.markdown.flavours.gfm.GFMElementTypes
 /** Display math baseline: body + 2sp. */
 private val DISPLAY_MATH_SIZE = 18.sp
 
+/**
+ * Manrope's default OpenType `liga` feature substitutes the literal "(c)"
+ * with a copyright-shape ligature glyph (and "(>)", "<3 ", f-f-l), which
+ * corrupts study content — MCQ option labels rendered as "©". Standard
+ * ligatures are disabled for ALL rendered study content; the `frac`
+ * feature (1/2 → ½) is a separate lookup and stays enabled. Verified by
+ * dumping the GSUB table of every bundled Manrope weight.
+ */
+internal const val NO_FONT_LIGATURES = "-liga"
+
+/** Content text style with the font-ligature substitution switched off. */
+private fun contentStyle(base: androidx.compose.ui.text.TextStyle): androidx.compose.ui.text.TextStyle =
+    base.copy(fontFeatureSettings = NO_FONT_LIGATURES)
+
 /** Max font-load retry rounds per math site (then the raw fallback stands). */
 private const val MAX_MATH_RETRY = 4
 
@@ -230,7 +244,7 @@ private fun PlainTextBlock(
     Text(
         text = text,
         modifier = modifier.fillMaxWidth(),
-        style = if (monospace) base.copy(fontFamily = FontFamily.Monospace) else base,
+        style = if (monospace) contentStyle(base.copy(fontFamily = FontFamily.Monospace)) else contentStyle(base),
         color = MaterialTheme.colorScheme.onSurface,
     )
 }
@@ -291,9 +305,11 @@ private fun SegmentBlock(
                         // to this paragraph's own slice.
                         Text(
                             text = slice.trimEnd(),
-                            style = MaterialTheme.typography.bodyLarge.copy(
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary,
+                            style = contentStyle(
+                                MaterialTheme.typography.bodyLarge.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                ),
                             ),
                             modifier = Modifier.fillMaxWidth(),
                         )
@@ -354,17 +370,17 @@ private fun SegmentBlock(
                 dividerColor = MaterialTheme.colorScheme.outlineVariant,
             ),
             typography = markdownTypography(
-                text = MaterialTheme.typography.bodyLarge,
-                h1 = MaterialTheme.typography.titleLarge,
-                h2 = MaterialTheme.typography.titleMedium,
-                h3 = MaterialTheme.typography.titleSmall,
-                paragraph = MaterialTheme.typography.bodyLarge,
-                ordered = MaterialTheme.typography.bodyLarge,
-                bullet = MaterialTheme.typography.bodyLarge,
-                list = MaterialTheme.typography.bodyLarge,
-                quote = MaterialTheme.typography.bodyLarge,
-                code = MaterialTheme.typography.bodyLarge,
-                table = MaterialTheme.typography.bodyLarge,
+                text = contentStyle(MaterialTheme.typography.bodyLarge),
+                h1 = contentStyle(MaterialTheme.typography.titleLarge),
+                h2 = contentStyle(MaterialTheme.typography.titleMedium),
+                h3 = contentStyle(MaterialTheme.typography.titleSmall),
+                paragraph = contentStyle(MaterialTheme.typography.bodyLarge),
+                ordered = contentStyle(MaterialTheme.typography.bodyLarge),
+                bullet = contentStyle(MaterialTheme.typography.bodyLarge),
+                list = contentStyle(MaterialTheme.typography.bodyLarge),
+                quote = contentStyle(MaterialTheme.typography.bodyLarge),
+                code = contentStyle(MaterialTheme.typography.bodyLarge),
+                table = contentStyle(MaterialTheme.typography.bodyLarge),
             ),
             components = components,
             modifier = modifier
@@ -642,11 +658,13 @@ private fun MathInlineRun(
         // an explicit lineHeight causes InlineTextContent to overlap the
         // next line. Setting it to Unspecified allows the line to expand.
         val hasTallInline = jobs.any { it.placement == MathPlacement.INLINE && (it.dims?.second ?: 0f) > lineHeightPx * 1.2f }
-        val textStyle = if (hasTallInline) {
-            MaterialTheme.typography.bodyLarge.copy(lineHeight = TextUnit.Unspecified)
-        } else {
-            MaterialTheme.typography.bodyLarge
-        }
+        val textStyle = contentStyle(
+            if (hasTallInline) {
+                MaterialTheme.typography.bodyLarge.copy(lineHeight = TextUnit.Unspecified)
+            } else {
+                MaterialTheme.typography.bodyLarge
+            },
+        )
         Column(Modifier.fillMaxWidth()) {
             Text(
                 text = annotated,
@@ -684,7 +702,7 @@ private fun PromotedMathLine(latex: String, measurer: LatexMeasurerState) {
     val rawFallback: @Composable () -> Unit = {
         Text(
             text = "$$$latex$$",
-            style = MaterialTheme.typography.bodyLarge,
+            style = contentStyle(MaterialTheme.typography.bodyLarge),
             color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier
                 .fillMaxWidth()
@@ -762,8 +780,10 @@ private fun DisplayMathBlock(
         if (pretty != null) {
             Text(
                 text = pretty,
-                style = MaterialTheme.typography.bodyLarge.copy(
-                    fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                style = contentStyle(
+                    MaterialTheme.typography.bodyLarge.copy(
+                        fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                    ),
                 ),
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier
@@ -773,7 +793,7 @@ private fun DisplayMathBlock(
         } else {
             Text(
                 text = rawSpan,
-                style = MaterialTheme.typography.bodyLarge,
+                style = contentStyle(MaterialTheme.typography.bodyLarge),
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier
                     .fillMaxWidth()

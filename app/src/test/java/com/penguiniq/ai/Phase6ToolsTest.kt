@@ -246,11 +246,11 @@ class Phase6ToolsTest {
         maker.streamAnswers("Physics", 11, listOf(maker.normalizeQuestion("drift speed now", 0)), requestId = "r1").toList()
         val genBody = calls.bodies.first { it.contains("user_query:") }
         assertTrue(genBody.contains("\"system_instruction\""))
-        assertTrue(genBody.contains("STUB-PROMPT[answer_prompt_v2]"))
+        assertTrue(genBody.contains("STUB-PROMPT[answer_prompt_v3]"))
         assertTrue(genBody.contains("user_query: drift speed now"))
         assertTrue(genBody.contains("\"temperature\":0.2"))
-        // SVG diagrams need headroom on top of prose (AnswerMaker: 12288).
-        assertTrue(genBody.contains("\"maxOutputTokens\":12288"))
+        // SVG diagrams need headroom on top of prose (AnswerMaker: 30000).
+        assertTrue(genBody.contains("\"maxOutputTokens\":30000"))
     }
 
     // buddy first turn: no anchor call, anchor set from top unit afterwards
@@ -399,7 +399,7 @@ class Phase6ToolsTest {
         assertEquals(27, set.citations.size)
         assertEquals("E1", set.citations[0].citationId)
         val genBody = calls.bodies.first { it.contains("chapter: 7") }
-        assertTrue(genBody.contains("STUB-PROMPT[exercise_prompt_v2]"))
+        assertTrue(genBody.contains("STUB-PROMPT[exercise_prompt_v3]"))
     }
 
     // generation params defaults mirror the lab reference

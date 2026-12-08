@@ -1,7 +1,14 @@
 # Current State — PenguinIQ AI
 
-> **Last updated:** 2026-12-04 · **Branch:** `test-branch` · **Code HEAD:** `f904598`
-> **Working tree:** F-01…F-07 production-readiness fixes uncommitted; no commit/push made
+> **Last updated:** 2026-12-08 · **Branch:** `test-branch` · **Code HEAD:** `f904598`
+> **Working tree:** prompt v3 redesign + F-01…F-07 fixes + 2026-12-08 device-QA refinement uncommitted; no commit/push made
+> **Latest:** all three prompts rewritten as v3 (30,000-token ceilings, byte-identical shared SVG
+> contract, four-section HSC exercises) and v2 assets retired; the owner's device QA feedback is
+> applied — inline `[Sx]` citation tokens banned (final Sources line only), Answer Maker output
+> starts with the restated question + `**Answer:**`, exercise marks once per section heading, and
+> the Manrope default `liga` feature (which rendered "(c)" as "©") is disabled in the study
+> content renderer. JVM **689/689**, debug + release builds green, lint 0 errors; owner device QA
+> of the refinement **UNVERIFIED**.
 > **Committed:** five Chat/Exercise/Home Lottie heroes, the UI-13 splash Lottie, shared stage,
 > one state-driven hero call site per screen, responsive sizing helpers and 8 Lottie test files;
 > UI-14 number-aware chapter picker search (`data/ChapterSearch.kt` + `ChapterSearchTest`). Chat
@@ -12,10 +19,11 @@
 > **UI-13 (splash):** the AVL mascot splash is replaced by `assets/splash.lottie` (1080×1920,
 > 192 frames @ 60 fps, dark scene) with a matching window background, half-width art, cold 1× /
 > warm 1.15× playback and a 3.6 s / 2.9 s hold; reduced motion and failure hold a 1.5 s poster.
-> **Last verified (2026-12-04):** JVM **677 / 0 failures / 0 errors / 12 skipped** (58 files);
+> **Last verified (2026-12-08):** JVM **707 / 0 failures / 0 errors / 12 skipped** (59 files);
 > `:app:assembleDebug` and optimized `:app:assembleRelease` BUILD SUCCESSFUL; release APK
-> **5,455,956 bytes**, SHA-256 `a67862ce3658be3c5b2fcc3337b66987101bcd95b26eeffeaddc727da4d3ee4d`;
-> debug APK **29,707,808 bytes**, SHA-256 `b1cfcd71cb569db2b28f4a5772131b8bf634a82239bd35022210ce3e793145eb`.
+> **5,476,548 bytes**, SHA-256 `3b240a03326aa182e80e5f4433c9b0ba3776cdf2b42011b36f279127ae3171ec`;
+> debug APK **30,240,537 bytes**, SHA-256 `f103b66c8b52e0e268d7d2ac7a26412cf4472181d9ce890d774433e15e685ba8`
+> (final; includes the option/subpart hard-break renderer fix and was installed on TB336FU).
 > `:app:lintDebug` is verified below; the earlier wireless-ADB Gradle exit-1 quirk still applies to
 > instrumented runs (`ExerciseLottieRenderTest` XML **1 / 0**, `ChatLottieParseTest` **2 / 0**,
 > `ChatLottieRenderTest` **1 / 0**). Owner visual QA of all five Lottie heroes, the new state
@@ -35,7 +43,7 @@
 | Overall | SVG diagrams render in all three tools; streaming/scroll path hardened; first-run Home keykeeper animation plus Chat/Exercise empty-state heroes; UI-12 keeps the last composition and crossfades asset changes so selecting subject/chapter does not flash or restart the animation; the Exercise heroes are measured inside the scrolling body and horizontally centred with their copy below; Phase 18.12 compact Subject/Chapter chips, Buddy reply-language footer and a 16/12/full shape system are implemented |
 | Class support | Class 11 only; Class 12 visible but **disabled** with "Coming soon" (`VERIFIED`) |
 | Release readiness | Source-level audit fixed: F-01…F-07; release is R8-optimized, version gate enforced, disabled providers/retrieval fail closed; no CI remains (`VERIFIED` for source/build, runtime QA pending) |
-| Working tree | `test-branch`: UI-7…UI-14 committed at `f904598`; F-01…F-07 fixes uncommitted. JVM **677/677**, debug + optimized release builds green; owner visual/motion and release-install QA pending |
+| Working tree | `test-branch`: UI-7…UI-14 committed at `f904598`; prompt v3 + F-01…F-07 fixes uncommitted. JVM **684/684**, debug + optimized release builds green; owner prompt/visual/release-install QA pending |
 
 ---
 
@@ -67,22 +75,24 @@
 | UI-11 | Exercise subject-selected Lottie hero: repaired `exercise-subject-selected.lottie`, shared measured shell with no-subject hero, both chapter-missing and ready states, asset guard + two-asset pixel render | **VERIFIED** by JVM 650/650, Exercise render XML 1/0, build, lint, install and on-device state open; owner visual QA **UNVERIFIED** |
 | UI-12 | Animation edge cases + smooth transitions: one state-driven hero call site per screen, retained last composition + 220 ms crossfade on asset change, live reduced-motion observation, stale/composition audit of all five assets | **VERIFIED** by JVM 650/650, Exercise render XML 1/0, build, lint (0 errors / 43 warnings / 3 hints), APK hash and install; owner visual QA of the transitions **UNVERIFIED** |
 | UI-13 | Splash replacement: `assets/splash.lottie` full-bleed scene, dark window/backdrop colours in both themes, light bar icons while splash is visible, half-width art with tagline below, cold 1×/warm 1.15× playback, reduced-motion poster, asset guard + device pixel test; old AVL splash removed | **VERIFIED** by JVM 653/653, `SplashLottieRenderTest` XML 1/0, build, lint (0 errors / 48 warnings / 3 hints) and install; owner visual QA **UNVERIFIED** (the first patch was too large/fast and was corrected) |
+| P2-prompts | Answer Maker / Learner Buddy / Exercise Maker rewritten as v3: simple exam English, Hinglish memory tricks, absolute-basics teaching, four-section HSC exercises, 30K output ceilings, shared SVG contract with three worked examples | **VERIFIED** by JVM 684/684 + debug/release + lint; owner device QA **UNVERIFIED** |
 | UI-14 | Chapter picker search accepts chapter numbers: `data/ChapterSearch.kt` (normalise, number tokens `4` / `#4` / `chapter 4` / `ch-4` / `unit 12` / `4th chapter`, exact-then-prefix ranking, chapter-number-only for numeric queries, whole-word-before-substring for text, root-locale + diacritic folding), wired into `PickerSheet` for all three tools with no UI change; `ChapterSearchTest` 14 cases | **VERIFIED** by JVM 667/667, build and lint (0 errors); APK installed; owner interactive check **UNVERIFIED** (owner reported it working before this record) |
 
 ### Verified facts that must not be re-litigated
 
 - **Model output ceiling:** `gemini-3.5-flash-lite` allows **65,536** output tokens (Google model
-  page + Vertex docs, checked 2026-11). Caps: Answer 12288, Buddy 8192, Exercise 12288.
+  page + Vertex docs, checked 2026-11). Caps: Answer **30000**, Buddy **30000**, Exercise **30000**;
+  the one-shot diagram retry stays at 8192.
 - **KSVG preserves aspect ratio** — `KSVGDrawable` sets `RenderOptions.viewPort(0,0,w,h)` from its
   bounds and `RenderScene.applyViewport` honours `preserveAspectRatio` (default `xMidYMid meet`),
   so a clamped card letterboxes instead of stretching. Re-verified by the new device test
   `diagram_letterboxes_instead_of_stretching` (2:1 document in a square canvas).
-- **Prompt assets are v2** (`answer_maker_v2.txt`, `buddy_prompt_v2.txt`, `exercise_prompt_v2.txt`)
-  with keys `answer_prompt_v2` / `buddy_prompt_v2` / `exercise_prompt_v2` and bundled
-  `configVersion = "bundled-v2"`.
-- **Remote Config consequence:** a published payload carrying only `*_prompt_v1` fails
-  `validateWirePayload`, so the app falls back to bundled v2. Re-publish with
-  `python3 scripts/generate_firebase_config.py` before shipping.
+- **Prompt assets are v3** (`answer_maker_v3.txt`, `buddy_prompt_v3.txt`, `exercise_prompt_v3.txt`)
+  with keys `answer_prompt_v3` / `buddy_prompt_v3` / `exercise_prompt_v3` and bundled
+  `configVersion = "bundled-v3"`; v2 assets were retired from `assets/prompts/`.
+- **Remote Config consequence:** a published payload carrying only `*_prompt_v2` fails
+  `validateWirePayload`, so the app falls back to bundled v3. Re-publish with
+  `python3 scripts/generate_firebase_config.py --config-version rc-v3` before shipping.
 - **P1d root cause (code + device evidence):** settled messages were split at blank lines into
   one Markdown tree per paragraph; LazyColumn disposal destroyed each tree; scrolling back
   re-parsed and re-measured LaTeX synchronously on the main thread. Baseline `dumpsys gfxinfo`
@@ -753,31 +763,41 @@ covered by JVM tests but not by an interactive pass.
 
 ## NEXT ACTION
 
-**FIX phase is complete at source/build level; owner device QA is pending.** No new APK was
-installed by the agent in this session. The debug APK is `app/build/outputs/apk/debug/app-debug.apk`
-(29,707,808 bytes, SHA-256 `b1cfcd71…3145eb`); the release build is
-`app/build/outputs/apk/release/app-release-unsigned.apk` (5,455,956 bytes, SHA-256 `a67862ce…d3ee4d`,
-**unsigned** by design). Install the debug APK yourself with `adb install -r -t`; do **not** ask
-the agent to drive the device UI.
+**The 2026-12-08 device-QA refinement is complete at source/build level; owner device QA is pending.**
+The debug APK is `app/build/outputs/apk/debug/app-debug.apk` (30,239,990 bytes, SHA-256
+`d5215c1b…62b1f79`); the release build is `app/build/outputs/apk/release/app-release-unsigned.apk`
+(5,476,548 bytes, SHA-256 `3b240a03…171ec`, **unsigned** by design). Install the debug APK with
+`adb install -r -t`; do **not** ask the agent to drive the device UI.
 
-1. **F-01 flags:** with provider `enabled=false` in Remote Config, Send must fail before any
+1. **Answer Maker:** re-run the earlier QA question (`State the second equation of motion…`):
+   the response must now start with the restated question, then a bold `**Answer:**` label, the
+   full derivation, the Hinglish memory trick, and exactly one `**Sources:**` line at the very end
+   with **no** `[S1]`-style tokens anywhere in the body.
+2. **Learner Buddy:** ask "What is Motion?" again: no `[B2]`-style tokens inline; the explanation
+   starts from the basics and defines each term before using it; sources only on the final line.
+3. **Exercise Maker:** regenerate the Motion in a Plane set: marks appear once per section heading
+   (`(1 mark each)` … `(5 marks each)`), **not** after questions, and MCQ option "(c)" renders as
+   "(c)" — not "©" — everywhere in answers, tables and exercises (font-ligature fix).
+4. **30K streams:** a long derivation and a full exercise set must finish without truncation or a
+   transport timeout (READ 60 s, CALL 600 s).
+5. **F-01 flags:** with provider `enabled=false` in Remote Config, Send must fail before any
    network request; with `retrievalEnabled=false`, Answer/Exercise must fail closed, not silently
    generate without textbook context.
-2. **F-01 version gate:** a cached or fetched payload whose `minAppVersionCode` is above the
+6. **F-01 version gate:** a cached or fetched payload whose `minAppVersionCode` is above the
    installed app must not activate; the previous config stays in use.
-3. **F-02 drafts/sessions:** type quickly then Send/New Chat; the final draft and session list must
+7. **F-02 drafts/sessions:** type quickly then Send/New Chat; the final draft and session list must
    match the screen, including delete/undo and process-death recovery.
-4. **F-04 images:** attach a normal photo (downscaled ≤1280 px) and a non-decodable/oversized file;
+8. **F-04 images:** attach a normal photo (downscaled ≤1280 px) and a non-decodable/oversized file;
    the second must fail gracefully and leave no partial file in `files/attachments`.
-5. **F-06/F-07:** background/foreground or rotate and confirm state continuity; tap the tool pill at
+9. **F-06/F-07:** background/foreground or rotate and confirm state continuity; tap the tool pill at
    its visual edge — the 48 dp wrapper must respond.
-6. **Chapter search by number:** type `4` (chapter 4 first), `1` (1 then 10–14), `12`,
-   `chapter 4`, `unit 12`; a title like `sound` or `trigon` must still work; `99` shows
-   "No matches".
-7. **Splash motion:** cold start is ~1/3 screen width and 1×/3.6 s; warm start is 1.15×/2.9 s;
-   reduced motion and asset failure hold the 1.5 s poster — no blank frame on rotation.
-8. **Theme/aspects:** splash stays dark in light theme with light bar icons; tall phone, tablet,
-   split-screen and landscape show the whole character (no crop/stretch).
+10. **Chapter search by number:** type `4` (chapter 4 first), `1` (1 then 10–14), `12`,
+    `chapter 4`, `unit 12`; a title like `sound` or `trigon` must still work; `99` shows
+    "No matches".
+11. **Splash motion:** cold start is ~1/3 screen width and 1×/3.6 s; warm start is 1.15×/2.9 s;
+    reduced motion and asset failure hold the 1.5 s poster — no blank frame on rotation.
+12. **Theme/aspects:** splash stays dark in light theme with light bar icons; tall phone, tablet,
+    split-screen and landscape show the whole character (no crop/stretch).
 
 After owner sign-off, fix any findings and run `python3 scripts/validate-memory.py`. Do **not**
 commit or push without being asked.
@@ -819,11 +839,11 @@ Workaround: read the XML/report, or use a USB serial.
 
 | Suite | Command | State |
 |---|---|---|
-| JVM unit | `./gradlew :app:testDebugUnitTest` | green, 677 tests / 58 files (12 skipped live-tests) |
+| JVM unit | `./gradlew :app:testDebugUnitTest` | green, 707 tests / 59 files (12 skipped live-tests) |
 | Instrumented | `./gradlew :app:connectedDebugAndroidTest` | Lottie parse **2/2**, Chat pixel render **1/1**, Exercise pixel render **1/1** (XML); task still reports spurious FAILED on wireless ADB (see above) |
 | Build | `./gradlew :app:assembleDebug` | green |
 | Memory | `python3 scripts/validate-memory.py` | 37 passed, 2 warnings, 0 failures (39 checks); warnings are duplicate prose + 301 KiB budget |
-| Lint | `./gradlew :app:lintDebug` | 0 errors, 43 warnings, 3 hints |
+| Lint | `./gradlew :app:lintDebug` | 0 errors, 47 warnings, 3 hints |
 
 ## Blockers
 

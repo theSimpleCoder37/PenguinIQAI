@@ -777,3 +777,85 @@ lands last. A delete is never silently skipped; it is only ordered. Any future w
 the same gate or it can bypass this guarantee.
 
 **Status:** ACCEPTED — implemented in F-02; no external API change.
+
+## D-047 — Three separate tool contracts share one byte-identical output/SVG contract
+
+**Context:** Answer Maker, Learner Buddy and Exercise Maker have different jobs, but all three
+render through the same Markdown/LaTeX/SVG pipeline. Copying renderer rules into each prompt let
+them drift; a valid-looking SVG could still fail the sanitiser or KSVG parser.
+
+**Decision:** each tool owns its workflow, length/difficulty policy and boundary, while the
+`## Diagrams (SVG)` / Markdown / LaTeX body is byte-identical in all three assets (enforced by
+`PromptContractTest`). Every worked SVG example is parsed by the real sanitiser + KSVG in
+`PromptDiagramTest`. All three request 30000 output tokens as a ceiling, never a target; the
+transport allows 60 s per read and 600 s per call so a long stream can finish. Prompt keys are
+versioned (`*_prompt_v3`, bundled `bundled-v3`); an older payload fails validation and falls back
+to bundled prompts.
+
+**Alternatives:** one shared mega-prompt (rejected: the tools need different boundaries and
+structures); free-form SVG (rejected: unsupported elements and scientifically wrong figures);
+smaller per-tool caps (rejected: a long derivation or full paper could truncate).
+
+**Consequences:** prompt edits must bump the version key, regenerate the Remote Config JSON and
+update hashes; the three assets stay large (~44–50 KB each) but below the 200 KB validation cap.
+Device QA remains the final check for visual quality.
+
+**Status:** ACCEPTED — implemented in the v3 prompt/assets + test changes; owner device QA pending.
+
+---
+
+## D-048 — Citation tokens live only on the final Sources line; exercise marks live in section headings; Manrope liga is disabled for study content
+
+**Context:** the owner's 2026-12-04 device QA of the v3 build found: `[S1]`/`[S2]` tokens
+scattered through Answer/Buddy bodies, the restated question and `**Answer:**` label missing,
+`[n]` marks printed after every exercise question, and MCQ option "(c)" rendered as "©".
+
+**Decision:** (1) the prompts ban inline `[Sx]` tokens outright — the body carries **zero**
+citation tokens and one final plain `**Sources:**` line; (2) Answer Maker always begins with the
+restated question, then `**Answer:**`; (3) exercise marks appear once per section heading
+(`(1 mark each)` … `(5 marks each)`) and never after a question; (4) the © bug is a renderer
+property, not model behaviour — Manrope's default OpenType `liga` lookup substitutes
+`parenleft + c + parenright` with a copyright ligature glyph, so every study-content text style
+(`AiRichText` + `RichTable`) sets `fontFeatureSettings = "-liga"` via `contentStyle()`;
+the separate `frac` feature (1/2 → ½) is kept.
+
+**Alternatives:** renderer-side scrubbing of `[Sx]` tokens (rejected for now: prompt-first is the
+contract, and scrubbing would silently hide model drift); switching the MCQ label format in the
+prompt (rejected: it would mask the font defect and change output style); replacing the Manrope
+weights (rejected: the liga feature is a font design choice that can be disabled without losing
+the typeface).
+
+**Consequences:** model drift away from the citation rule is still possible — device QA should
+watch for stray tokens; disabling `liga` also drops f-f-l and `(>)` ligatures (no informational
+loss for study content); the five new `PromptContractTest` pins must move with any future prompt
+restructure.
+
+**Status:** ACCEPTED — implemented in the 2026-12-08 refinement; owner device QA pending.
+
+---
+
+## D-049 — MCQ option / subpart soft breaks are repaired in the renderer, not the prompt
+
+**Context:** owner device QA showed MCQ options and `(i)/(ii)` subparts rendering on one line
+although the raw markdown printed them on separate lines. The real org.intellij parser proves
+they are CommonMark soft breaks inside one paragraph. Prompt-side hard breaks would be
+unreliable (invisible trailing spaces), would not fix old saved sessions, and would need a
+config bump.
+
+**Decision:** a targeted render-layer pass `normalizeOptionLines` (beside
+`normalizeMathDelimiters`, same fence/table/$$ gating) inserts a hard break (two trailing
+spaces) at the end of the paragraph line above any line starting with `(a)`–`(e)` /
+`(i)`–`(iv)` (leading whitespace + bold tolerated; duplicate-break avoidance makes it
+idempotent). Wired for settled and live blocks. Prompt and Remote Config stay untouched.
+
+**Alternatives:** prompt hard-break instruction (rejected: invisible trailing spaces are
+unreliable, old sessions unfixed); global soft-break conversion (rejected: shatters wrapped
+prose); paragraph-splitting (blank line insertion — rejected: paragraph gaps between options
+look wrong).
+
+**Consequences:** only line-start markers trigger the break — a prose wrap that happens to
+begin with `(b)` gains one line break (no data loss); the raw-source rule (Message.text /
+Session.exercise untouched) is preserved; `OptionLinesNormalizerTest` (18 tests) must move with
+any change to the marker set.
+
+**Status:** ACCEPTED — implemented; owner device QA pending.

@@ -25,13 +25,13 @@ import java.io.File
  */
 class PromptContractTest {
 
-    private val answer: String = asset("answer_maker_v2.txt")
-    private val buddy: String = asset("buddy_prompt_v2.txt")
-    private val exercise: String = asset("exercise_prompt_v2.txt")
+    private val answer: String = asset("answer_maker_v3.txt")
+    private val buddy: String = asset("buddy_prompt_v3.txt")
+    private val exercise: String = asset("exercise_prompt_v3.txt")
     private val all = mapOf(
-        "answer_maker_v2.txt" to answer,
-        "buddy_prompt_v2.txt" to buddy,
-        "exercise_prompt_v2.txt" to exercise,
+        "answer_maker_v3.txt" to answer,
+        "buddy_prompt_v3.txt" to buddy,
+        "exercise_prompt_v3.txt" to exercise,
     )
 
     private fun asset(name: String): String {
@@ -63,16 +63,16 @@ class PromptContractTest {
         val bodies = all.mapValues { (name, text) ->
             contractBody(text) ?: throw AssertionError("$name has no contract body")
         }
-        val reference = bodies.getValue("answer_maker_v2.txt")
+        val reference = bodies.getValue("answer_maker_v3.txt")
         assertEquals(
             "buddy contract body must match answer's exactly",
             reference,
-            bodies.getValue("buddy_prompt_v2.txt"),
+            bodies.getValue("buddy_prompt_v3.txt"),
         )
         assertEquals(
             "exercise contract body must match answer's exactly",
             reference,
-            bodies.getValue("exercise_prompt_v2.txt"),
+            bodies.getValue("exercise_prompt_v3.txt"),
         )
     }
 
@@ -153,6 +153,66 @@ class PromptContractTest {
     }
 
     @Test
+    fun answer_sources_live_only_on_the_final_line() {
+        // Raw 2026-12-04 device run scattered [S1]/[S2] through the answer
+        // body and duplicated them after the Sources line. The prompt now
+        // bans inline citation tokens outright.
+        assertFalse(answer.contains("Use inline `[S1]`"))
+        assertTrue(answer.contains("zero** citation tokens"))
+        assertTrue(answer.contains("never repeat the tokens"))
+    }
+
+    @Test
+    fun answer_output_starts_with_restated_question_and_answer_label() {
+        // Raw 2026-12-04 device run omitted the question and the Answer label.
+        // The prompt now pins: restated question → **Answer:** → Memory Trick.
+        assertTrue(answer.contains("restate it cleanly, exactly as asked"))
+        assertTrue(answer.contains("**Answer:**\n<answer body>"))
+        assertTrue(answer.contains("**Answer:**\n<answer>"))
+        assertTrue(answer.contains("Begin with the restated question"))
+    }
+
+    @Test
+    fun buddy_basics_first_and_no_inline_citations() {
+        assertFalse(buddy.contains("Use inline `[S1]`"))
+        assertTrue(buddy.contains("zero** citation tokens"))
+        assertTrue(buddy.contains("Basics-first rule"))
+        assertTrue(buddy.contains("never assume it, never skip it"))
+    }
+
+    @Test
+    fun exercise_marks_live_in_section_headings_only() {
+        // Raw 2026-12-04 device run printed [n] after every question and the
+        // owner asked for marks once per section heading instead.
+        assertTrue(exercise.contains("## Section A — Objective & Very Short Answer (1 mark each)"))
+        assertTrue(exercise.contains("(2 marks each)"))
+        assertTrue(exercise.contains("(3 marks each)"))
+        assertTrue(exercise.contains("(5 marks each)"))
+        assertFalse(exercise.contains("**B1.** <question> [2]"))
+        assertFalse(exercise.contains("Show marks in brackets for every question"))
+        assertTrue(exercise.contains("never next to an individual question"))
+        assertTrue(exercise.contains("Marks are shown in the section headings"))
+    }
+
+    @Test
+    fun renderer_disables_manrope_liga_for_study_content() {
+        // Manrope's default liga feature substitutes "(c)" with a copyright
+        // ligature glyph — MCQ options rendered as "©". The renderer must
+        // switch that feature off for every rendered content style.
+        val rich = File("src/main/java/com/penguiniq/ai/ui/markdown/AiRichText.kt").readText()
+        val table = File("src/main/java/com/penguiniq/ai/ui/markdown/RichTable.kt").readText()
+        assertTrue(rich.contains("NO_FONT_LIGATURES = \"-liga\""))
+        // Every content Text style must route through the guard.
+        val bareTexts = Regex("style = MaterialTheme\\.typography\\.").findAll(rich).count()
+        assertEquals(
+            "AiRichText must not style any Text with a bare typography (use contentStyle)",
+            0,
+            bareTexts,
+        )
+        assertTrue(table.contains("fontFeatureSettings = NO_FONT_LIGATURES"))
+    }
+
+    @Test
     fun answer_prompt_forbids_internal_source_ids() {
         // The answer body used to end with raw `source_id=CLS11_...` lines
         // duplicated by the app's citation chips. The prompt now asks for
@@ -172,7 +232,7 @@ class PromptContractTest {
     @Test
     fun existing_instructions_preserved_exercise() {
         assertTrue(exercise.contains("Exercise Maker"))
-        assertTrue(exercise.contains("Section A — Fundamentals"))
+        assertTrue(exercise.contains("Section A — Objective & Very Short Answer"))
         assertTrue(exercise.contains("HSC STYLE"))
         assertTrue(exercise.contains("QUESTION WORDING"))
     }
@@ -192,14 +252,105 @@ class PromptContractTest {
 
     @Test
     fun final_check_section_is_last_and_renumbered() {
-        assertEquals(1, Regex("# 24\\. FINAL INTERNAL CHECK").findAll(answer).count())
-        assertEquals(1, Regex("# 22\\. FINAL INTERNAL CHECK").findAll(buddy).count())
-        assertEquals(1, Regex("# 21\\. FINAL INTERNAL CHECK").findAll(exercise).count())
-        // The contract must precede the final check in every file.
+        // Numbering is allowed to move; exactly one final check must remain,
+        // and it must come after the shared contract in every asset.
         for ((name, text) in all) {
+            assertEquals(
+                "$name: exactly one numbered final check",
+                1,
+                Regex("# [0-9]+[.] FINAL INTERNAL CHECK").findAll(text).count(),
+            )
             val contractIdx = text.indexOf("OUTPUT CONTRACT")
             val finalIdx = text.lastIndexOf("FINAL INTERNAL CHECK")
             assertTrue("$name: contract must precede final check", contractIdx in 0 until finalIdx)
+        }
+    }
+
+    @Test
+    fun all_tools_request_thirty_thousand_output_tokens() {
+        for ((name, text) in all) {
+            assertTrue(
+                "$name must state the 30,000-token ceiling",
+                text.contains("up to 30,000 output tokens"),
+            )
+        }
+        // The prompt ceiling is only real if the runtime default matches it.
+        val engine = File("src/main/java/com/penguiniq/ai/net/ToolsEngine.kt").readText()
+        assertEquals(
+            "all three tools must default to 30,000 output tokens",
+            3,
+            Regex("maxOutputTokens = 30000").findAll(engine).count(),
+        )
+        assertFalse("no tool may keep the old 12,288 budget", engine.contains("maxOutputTokens = 12288"))
+        assertFalse("no tool may keep the old 8,192 budget", engine.contains("maxOutputTokens = 8192"))
+    }
+
+    @Test
+    fun transport_allows_a_long_thirty_thousand_token_stream() {
+        // 30K tokens can stream for several minutes; the old 120 s call timeout
+        // cut long answers off mid-<svg>.
+        val transport = File("src/main/java/com/penguiniq/ai/net/GeminiTransport.kt").readText()
+        assertTrue("call timeout must accommodate a 30K stream", transport.contains("CALL_TIMEOUT_MS = 600_000L"))
+        assertTrue("read timeout must tolerate a long model pause", transport.contains("READ_TIMEOUT_MS = 60_000L"))
+    }
+
+    @Test
+    fun answer_memory_trick_is_hinglish_and_answer_specific() {
+        assertTrue(answer.contains("Hinglish (Roman script)"))
+        assertTrue(answer.contains("Base it on the actual content and sequence"))
+        assertTrue(answer.contains("**Map:**"))
+        assertTrue(answer.contains("Never distort the science"))
+        assertTrue(answer.contains("For a numerical or derivation answer, encode the formula or step chain"))
+    }
+
+    @Test
+    fun exercise_uses_the_four_hsc_sections_and_never_answers() {
+        val sections = listOf(
+            "Section A — Objective & Very Short Answer",
+            "Section B — Short Answer Type I",
+            "Section C — Short Answer Type II",
+            "Section D — Long Answer",
+        )
+        for (section in sections) {
+            assertTrue("exercise must contain $section", exercise.contains(section))
+        }
+        assertTrue(exercise.contains("**Section A total:"))
+        assertTrue(exercise.contains("**Overall total:"))
+        assertTrue(exercise.contains("You generate **questions only**"))
+        assertTrue(exercise.contains("Answer its own questions"))
+        assertTrue(exercise.contains("Did I avoid answers, hints, explanations, memory tricks, and sources?"))
+    }
+
+    @Test
+    fun exercise_diagrams_are_stimuli_not_answers() {
+        assertTrue(exercise.contains("A diagram in an exercise is a **stimulus**, not an answer."))
+        assertTrue(exercise.contains("do **not** provide the finished figure"))
+        assertTrue(exercise.contains("immediately before the question it belongs to"))
+        assertTrue(exercise.contains("Never put a figure at the end of the paper"))
+    }
+
+    @Test
+    fun cross_tool_boundaries_are_explicit() {
+        assertTrue(answer.contains("**not** a tutor"))
+        assertTrue(answer.contains("That is Learner Buddy's job"))
+        assertTrue(answer.contains("That is Exercise Maker's job"))
+        assertTrue(buddy.contains("**not** Answer Maker"))
+        assertTrue(buddy.contains("That is Exercise Maker's job"))
+        assertTrue(exercise.contains("This tool produces the paper"))
+    }
+
+    @Test
+    fun svg_contract_requires_scientific_accuracy_not_just_valid_xml() {
+        val contract = contractBody(answer) ?: throw AssertionError("no contract body")
+        val rules = listOf(
+            "Scientific accuracy (hard rules)",
+            "Ray optics:", "Circuits:", "Force diagrams:",
+            "Structures:", "Mechanisms:", "Processes and cycles:",
+            "Geometry and alignment", "Labels and completeness",
+            "The tool-specific DIAGRAM POLICY decides",
+        )
+        for (rule in rules) {
+            assertTrue("contract must state: $rule", contract.contains(rule))
         }
     }
 

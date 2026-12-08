@@ -3,8 +3,9 @@
 > **Purpose:** let a fresh agent continue with zero ambiguity. Keep it short; history belongs in
 > `changelog.md`. Update this file at the end of every meaningful session.
 >
-> **Last session:** 2026-12-04 (FIX F-01…F-07) · **Branch:** `test-branch` · **Code HEAD:**
-> `f904598` · **Working tree:** F-01…F-07 + memory/docs uncommitted; **no commit/push made**.
+> **Last session:** 2026-12-08 (device-QA refinement: citations/answer shape/section marks/© font bug) · **Branch:** `test-branch` ·
+> **Code HEAD:** `f904598` · **Working tree:** prompt v3 + F-01…F-07 + 2026-12-08 refinement + memory/docs uncommitted;
+> **no commit/push made**.
 > **FIX session:** Remote Config/version/provider/retrieval gates are fail-closed; prefs and
 > session writes are newest-wins and serialised (`LatestWriteGate`); release uses R8; image copy
 > runs on IO with a 3 MiB fallback cap; title/filename logs removed; state collection is
@@ -15,7 +16,102 @@
 
 ---
 
-## Latest task — FIX production audit F-01…F-07 (2026-12-04, uncommitted)
+## Latest task — Option/subpart line-break renderer fix (2026-12-08, uncommitted)
+
+**Request:** owner QA of the refreshed build: MCQ options and D3 `(i)/(ii)` subparts rendered on
+ONE line although the raw markdown printed them on separate lines. Analyze, plan, get approval,
+then implement (approved with conditions).
+
+**Root cause (parser-probe verified):** CommonMark soft breaks — consecutive lines inside one
+paragraph join with a space on render; the model's output is correct. A global conversion would
+shatter wrapped prose, so the fix is targeted.
+
+**What changed:**
+- `StreamRender.kt`: `normalizeOptionLines()` — hard break (two trailing spaces →
+  `Markdown:BR`, probe-verified) above any line starting with `(a)`–`(e)` / `(i)`–`(iv)`
+  (leading whitespace + bold tolerated; idempotent, no duplicate breaks). Same fence/table/$$
+  gating as `normalizeMathDelimiters`; render-layer only (raw text untouched); no prompt change,
+  no Remote Config bump.
+- `StreamingRenderCache.kt`: wired for settled AND live blocks (old saved sessions re-separate on
+  reload; streaming options separate as lines complete).
+- `OptionLinesNormalizerTest`: 18 tests (options, bold, indent, subparts, guards, idempotency,
+  prose/fence/table/display-math untouched, streaming + settled wiring, old-session reload).
+
+**Verification:** JVM **707 / 0 failures / 0 errors / 12 skipped** (59 files);
+`:app:assembleDebug` green (30,240,537 B, `f103b66c…e685ba8`); lint **0 errors / 47 warnings /
+3 hints**; installed on TB336FU (Success, launch verified, `lastUpdateTime 2026-12-08 19:26`).
+
+**Next:** owner regenerates a Mathematical Methods / Motion exercise on device and verifies
+options and subparts now sit on separate lines with tight spacing; then the remaining checklist
+items in `current-state.md` `NEXT ACTION`. Do not commit/push without being asked. No agent
+device driving.
+
+---
+## Previous task — Device-QA refinement (2026-12-08, uncommitted)
+
+**Request:** fix the owner's device-QA findings on the v3 build: inline `[S1]`/`[S2]` tokens in
+Answer/Buddy output, the missing restated question and `**Answer:**` label in Answer Maker,
+per-question `[n]` marks in exercises, and MCQ option "(c)" rendering as "©".
+
+**What changed:**
+- `answer_maker_v3.txt` + `buddy_prompt_v3.txt`: inline `[Sx]` tokens banned (body has **zero**
+  citation tokens; one final plain `**Sources:**` line, never bracketed, never repeated);
+  Answer Maker output pinned to restated question → `**Answer:**` → body → `**Memory Trick:**`;
+  Buddy gained the **Basics-first rule** (define every dependent term before use; prerequisites
+  taught, never assumed).
+- `exercise_prompt_v3.txt`: marks moved once into each section heading
+  (`Section A — Objective & Very Short Answer (1 mark each)` … `(5 marks each)`), removed from
+  every question; instructions updated.
+- Renderer root cause for "©": NOT markdown — the bundled Manrope weights' default OpenType
+  `liga` lookup substitutes `(c)` with a copyright ligature glyph (verified by dumping the GSUB
+  table of all five `manrope_*.ttf` weights). Fix: `AiRichText.kt` `NO_FONT_LIGATURES = "-liga"`
+  + `contentStyle()` applied to every content Text style (headings/paragraphs/lists/quote/code/
+  tables/Refer/math fallbacks); `RichTable.kt` cells too. `frac` (1/2 → ½) stays enabled.
+- `PromptContractTest` +5 pinning tests.
+
+**Verification:** JVM **689 / 0 failures / 0 errors / 12 skipped** (58 files); debug (30,239,990 B,
+`d5215c1b…62b1f79`, final build) + optimized release (5,476,548 B, `3b240a03…171ec`) builds green; lint
+**0 errors / 47 warnings / 3 hints**; regenerated `rc-v3` hashes match all three assets.
+
+**Next:** owner installs the refreshed debug APK (`adb install -r -t`) and re-runs the three
+checklist items in `current-state.md` `NEXT ACTION`; then paste the regenerated `rc-v3` JSON into
+Firebase Remote Config. Do not commit/push without being asked. No agent device driving.
+
+---
+## Previous task — Prompt v3 redesign (2026-12-04, uncommitted)
+
+**Request:** redesign all three tool prompts for accuracy, instruction hierarchy, adaptive
+structure, simple exam English, Hinglish memory tricks, absolute-basics teaching, four-section
+Maharashtra HSC exercises, and scientifically accurate SVG diagrams; set all three tools to
+30,000 output tokens.
+
+**What changed:**
+- Added `answer_maker_v3.txt`, `buddy_prompt_v3.txt`, `exercise_prompt_v3.txt`; removed the v2
+  assets. Keys are `answer_prompt_v3` / `buddy_prompt_v3` / `exercise_prompt_v3`, bundled
+  `configVersion = "bundled-v3"`.
+- Shared `## Diagrams (SVG)` contract is byte-identical in all three (24,616 chars); three worked
+  examples (convex lens, tetrahedral methane, five-stage reflex arc) pass the real sanitiser + KSVG.
+- Answer Maker: marks are a signal (not a formula), PCMB step mandate, Hinglish memory trick mapped
+  to the actual answer, minimal Sources line at the very end, adaptive answer shapes.
+- Learner Buddy: absolute-basics arc, visual-first teaching, complete derivations, balanced humour,
+  explicit "do not invent conversation memory".
+- Exercise Maker: four HSC sections, chapter coverage matrix, subject adaptation, balanced
+  difficulty, diagrams as stimuli before their questions, no answers/hints/sources.
+- `ToolsEngine` defaults are 30000 for all three; transport READ 60 s / CALL 600 s; the one-shot
+  diagram retry stays at 8192.
+
+**Verification:** JVM **684 / 0 failures / 0 errors / 12 skipped** (58 files); `:app:assembleDebug`
+and `:app:assembleRelease` SUCCESSFUL; lint **0 errors / 47 warnings / 3 hints**; generated
+`rc-v3` payload hashes match all three assets. Debug APK 29,707,808 B
+(`40b4dbec…dfb02e`); unsigned release 5,476,096 B (`bde90555…841b5bc0`).
+
+**Next:** owner installs the debug APK and checks Answer/Buddy/Exercise prompts (1/2/5-mark PCMB,
+absolute-basics doubt, one full four-section paper, long 30K stream), then the existing F-01…F-07
+checklist. Paste the regenerated `rc-v3` JSON into Firebase Remote Config before shipping.
+No commit/push.
+
+---
+## Previous task — FIX production audit F-01…F-07 (2026-12-04, uncommitted)
 
 **Request:** start the FIX phase for audit findings F-01…F-07 in the recommended order; source/JVM evidence, debug build, no device UI driving, no commit/push unless asked.
 

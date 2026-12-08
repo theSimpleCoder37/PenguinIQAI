@@ -213,7 +213,7 @@ class RealStreamingFacade(
                 userText = instruction,
                 requestId = "${snapshot.requestId}:diagram",
                 systemInstruction = system,
-                params = GenerationParams(temperature = 0.2, maxOutputTokens = 3072),
+                params = GenerationParams(temperature = 0.2, maxOutputTokens = 8192),
             )
             result.text.takeIf { it.isNotBlank() }
         } catch (e: kotlinx.coroutines.CancellationException) {

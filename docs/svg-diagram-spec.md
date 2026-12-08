@@ -5,7 +5,7 @@
 >
 > **Last verified:** 2026-11-24 · branch `svg-test` · KSVG `1.0.0-beta03` · minSdk 26
 > **Code of record:** `ui/markdown/SvgBlocks.kt`, `ui/markdown/DiagramRenderer.kt`,
-> `ui/markdown/DiagramBlock.kt`, `assets/prompts/*_v2.txt` (§ "Diagrams (SVG)")
+> `ui/markdown/DiagramBlock.kt`, `assets/prompts/*_v3.txt` (§ "Diagrams (SVG)")
 > **Tests of record:** `SvgBlocksTest`, `SvgQualityTest`, `SvgParseTest`,
 > `DiagramSubjectFixturesTest`, `PromptDiagramTest`, `DiagramRenderTest` (device)
 
@@ -149,14 +149,15 @@ The authoritative text is the shared `## Diagrams (SVG)` section in each prompt 
 - Block: fenced code block with info string `svg`, exactly one `<svg>` element inside.
 - Root: `xmlns="http://www.w3.org/2000/svg"`, `viewBox="0 0 W H"` with W/H 200–800. No `width`,
   no `height` (the app fits to screen width and keeps the aspect ratio).
-- Budgets: up to **3 diagrams** per response, **90 drawn elements** and **14,000 chars** each.
+- Budgets: up to **3 diagrams per answered question** (exercise sets may use **1–4 stimulus figures**), **90 drawn elements** and **14,000 chars** each.
 - Palette: `#1F2A37` outline, `#2563EB` accent, `#0EA5E9` highlight, `#6B7280` muted,
   `#FFFFFF`, light accent tint `#E8F1FF`. At most three colours plus white per figure.
 - Text: `font-family="sans-serif"`, `font-size` 12–16, `x`/`y` always present, ≤ 10 words per
   `<text>`, ASCII only (formulas as `CO2`, units as `m/s`, Greek as words).
 - Accessibility: `<title>` (≤ 60 chars) and `<desc>` (≤ 160 chars, one sentence) first.
-- Placement: immediately after the paragraph/question that mentions it; never in the first
-  paragraph, a list item, a table cell or a blockquote.
+- Placement: in an explanation, immediately after the paragraph that introduces it (never
+  before the text); in an exercise, immediately before the question it belongs to. Never in a
+  list item, a table cell or a blockquote.
 
 ### Explicitly forbidden
 
