@@ -3,9 +3,9 @@
 > **Purpose:** let a fresh agent continue with zero ambiguity. Keep it short; history belongs in
 > `changelog.md`. Update this file at the end of every meaningful session.
 >
-> **Last session:** 2026-12-08 (device-QA refinement: citations/answer shape/section marks/© font bug) · **Branch:** `test-branch` ·
-> **Code HEAD:** `f904598` · **Working tree:** prompt v3 + F-01…F-07 + 2026-12-08 refinement + memory/docs uncommitted;
-> **no commit/push made**.
+> **Last session:** 2026-12-08 (device-QA refinement + option/subpart line-break fix, all committed) · **Branch:** `test-branch` ·
+> **Code HEAD:** `33ea790` — "feat(prompts+render): v3 tool prompts, production hardening, content-render fixes",
+> pushed to origin · **Working tree:** clean.
 > **FIX session:** Remote Config/version/provider/retrieval gates are fail-closed; prefs and
 > session writes are newest-wins and serialised (`LatestWriteGate`); release uses R8; image copy
 > runs on IO with a 3 MiB fallback cap; title/filename logs removed; state collection is

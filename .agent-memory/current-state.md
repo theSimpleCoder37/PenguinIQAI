@@ -1,7 +1,7 @@
 # Current State — PenguinIQ AI
 
 > **Last updated:** 2026-12-08 · **Branch:** `test-branch` · **Code HEAD:** `f904598`
-> **Working tree:** prompt v3 redesign + F-01…F-07 fixes + 2026-12-08 device-QA refinement uncommitted; no commit/push made
+> **Working tree:** clean — prompt v3 + F-01…F-07 + all 2026-12-08 refinements committed and pushed as `33ea790` on `test-branch`
 > **Latest:** all three prompts rewritten as v3 (30,000-token ceilings, byte-identical shared SVG
 > contract, four-section HSC exercises) and v2 assets retired; the owner's device QA feedback is
 > applied — inline `[Sx]` citation tokens banned (final Sources line only), Answer Maker output
