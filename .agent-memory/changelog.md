@@ -6,6 +6,17 @@
 
 ---
 
+## 2026-12-11 — Firebase generator fix: gemma provider added to DEFAULT_PROVIDERS
+
+**WHAT:** found while preparing the owner's rc-v5 payload paste: `scripts/generate_firebase_config.py`
+carried only the `gemini` provider despite its "must match defaultProviders()" comment, so a
+generated payload would have activated schema-2-valid but dropped `gemma` on fetching installs
+(live console payload is still rc-v1/schema 1/v1 prompts, rejected by validation → bundled
+kept, so users were unaffected). Added the `gemma` entry mirroring Kotlin `defaultProviders()`;
+regenerated rc-v5 payload verified: schema 2, providers `[gemini, gemma]`, prompt SHA-256s equal
+to bundled assets, update fields blank/latest=1. Fix is on `test-branch`; the copy on `main`
+updates with the next release transfer.
+
 ## 2026-12-11 — v1.0 official release published (signed APK, public repo)
 
 **WHAT:** website integrated (`OFFICIAL_WEBSITE_URL` = `https://penguiniq.pages.dev`) and the

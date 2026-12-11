@@ -79,7 +79,21 @@ DEFAULT_PROVIDERS = [
         "maximumContext": 1_048_576,
         "enabled": True,
         "configVersion": "v1",
-    }
+    },
+    {
+        "providerId": "gemma",
+        "displayName": "Gemma",
+        "keyGenerationUrl": "https://aistudio.google.com",
+        "baseUrl": "https://generativelanguage.googleapis.com",
+        "generationModelId": "gemma-4-26b-a4b-it",
+        "protocol": "GEMINI_GENERATIVE_LANGUAGE",
+        "authScheme": "API_KEY_HEADER",
+        "supportsStreaming": False,
+        "supportsVision": False,
+        "maximumContext": 131_072,
+        "enabled": True,
+        "configVersion": "v1",
+    },
 ]
 
 DEFAULT_FLAGS = {
