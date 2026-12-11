@@ -1,0 +1,19 @@
+.gradle/
+build/
+app/build/
+.kotlin/
+local.properties
+# Local Firebase artifact (credential gate: never commit).
+app/google-services.json
+# Lab reference files (read-only; never compiled or committed).
+app/*.py
+.idea/
+.fonts-venv/
+.freebuff/
+
+# Brud Code workspace history
+.brud/
+# Release signing material (never commit; see docs/RELEASE_WORKFLOW.md).
+*.keystore
+*.jks
+key.properties

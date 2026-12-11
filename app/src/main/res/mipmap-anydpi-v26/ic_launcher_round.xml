@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@drawable/ic_launcher_background" />
+    <foreground android:drawable="@drawable/ic_launcher_foreground" />
+    <!-- No monochrome layer: the artwork is a full-colour illustration,
+         so themed icons stay unthemed instead of muddy (D-057). -->
+</adaptive-icon>

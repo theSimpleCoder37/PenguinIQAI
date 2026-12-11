@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Phase 2: the Keystore-backed credential file is excluded from cloud
+     backup and device transfer on API 31+. See
+     https://developer.android.com/about/versions/12/backup-restore#xml-changes
+-->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="sharedpref" path="penguiniq_credentials.xml"/>
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="sharedpref" path="penguiniq_credentials.xml"/>
+    </device-transfer>
+</data-extraction-rules>

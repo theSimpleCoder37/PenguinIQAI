@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- UI-13: the window background is theme-independent because the splash
+         artwork is always dark. Home still follows ThemePref after navigation. -->
+    <style name="Theme.PenguinIQAI" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/splash_background</item>
+    </style>
+</resources>

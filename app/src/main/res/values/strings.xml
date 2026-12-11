@@ -1,0 +1,225 @@
+<resources>
+    <string name="app_name">PenguinIQ AI</string>
+
+    <!-- ============================== Splash ============================== -->
+    <!-- Brand tagline; kept always lowercase by design (Caveat accent). -->
+    <string name="pg_splash_tagline">curious minds, clear answers</string>
+
+    <!-- ============================== Home =============================== -->
+    <string name="pg_home_welcome_heading">Answers from your own textbook</string>
+    <string name="pg_home_welcome_body">PenguinIQ AI answers your Class 11 Science questions from your HSC textbook, and shows the chapter and page so you can check every answer.</string>
+    <string name="pg_home_setup_cta">Set up PenguinIQ AI</string>
+    <string name="pg_home_setup_hint">You need a free Gemini API key. It stays on your phone.</string>
+    <string name="pg_home_skip">Skip for now</string>
+    <string name="pg_home_ready_heading">What are you studying?</string>
+    <string name="pg_home_klass_pill">Class 11 · HSC Science</string>
+    <string name="pg_home_ready_footnote">Every answer shows the chapter and page it came from, so you can check it in your book.</string>
+
+    <!-- Tool card descriptors (labels come from Tool.label and must not change). -->
+    <string name="pg_tool_answer_card">Ask a question, get an answer with chapter and page</string>
+    <string name="pg_tool_exercise_card">Make a practice paper for your chapter</string>
+    <string name="pg_tool_buddy_card">Ask anything, explain it simply</string>
+
+    <!-- ============================ Chat screen =========================== -->
+    <string name="pg_chat_caption_no_subject">Choose a subject</string>
+    <string name="pg_chat_caption_ready_answer">Your textbook answer is one question away</string>
+    <string name="pg_chat_caption_ready_buddy">Learner Buddy is ready</string>
+    <string name="pg_chat_empty_subject">Step 1. Choose your subject above.\nStep 2. Type your question below.</string>
+    <string name="pg_chat_empty_buddy_subject">Choose your subject above, then ask anything.</string>
+    <string name="pg_chat_empty_answer">Ask any question from your Class 11 textbook.</string>
+    <string name="pg_chat_empty_buddy">Ask Learner Buddy anything. It explains ideas in simple words.</string>
+    <string name="pg_send_placeholder_no_subject">Choose a subject first</string>
+    <string name="pg_send_placeholder_answer">Type your question…</string>
+    <string name="pg_send_placeholder_buddy">Type anything…</string>
+    <string name="pg_send_blocked_reason">Choose a subject above to send your question.</string>
+
+    <!-- ========================== Exercise screen ========================= -->
+    <string name="pg_exercise_headline">PenguinIQ AI makes one practice paper at a time, from the chapter you choose.</string>
+    <string name="pg_exercise_caption_no_subject">Choose a chapter</string>
+    <string name="pg_exercise_caption_need_chapter">Almost set</string>
+    <string name="pg_exercise_empty_no_subject">Step 1. Choose your subject and chapter above.</string>
+    <string name="pg_exercise_empty_need_chapter">Step 2. Generate a practice paper for this chapter.</string>
+    <string name="pg_exercise_empty_ready">Ready. Generate a practice paper for this chapter.</string>
+    <string name="pg_exercise_generate">Generate paper</string>
+    <string name="pg_exercise_replace">Replace paper</string>
+    <string name="pg_exercise_replace_title">Replace this paper?</string>
+    <string name="pg_exercise_replace_body">Your current questions will be replaced. This cannot be undone.</string>
+    <string name="pg_exercise_replace_confirm">Replace</string>
+
+    <!-- ============================ History ============================== -->
+    <string name="pg_history_title">History</string>
+    <string name="pg_history_empty">Nothing here yet. Your sessions appear here.</string>
+    <string name="pg_history_go_back">Back</string>
+
+    <!-- ============================ Pickers ============================== -->
+    <string name="pg_picker_subject_title">Choose subject</string>
+    <string name="pg_picker_chapter_title">Choose chapter</string>
+    <string name="pg_picker_search_subjects">Search subjects…</string>
+    <string name="pg_picker_search_chapters">Search chapters…</string>
+    <string name="pg_picker_no_matches_subject">No subject named “%1$s”. Check the spelling.</string>
+    <string name="pg_picker_no_matches_chapter">No chapter named “%1$s”. Check the spelling.</string>
+    <string name="pg_picker_whole_subject">Whole subject (all chapters)</string>
+    <string name="pg_picker_clear_search">Clear search</string>
+
+    <!-- ======================== Settings / key =========================== -->
+    <string name="pg_settings_title">Settings</string>
+    <string name="pg_welcome_title">Welcome to PenguinIQ AI</string>
+    <string name="pg_welcome_body_heading">PenguinIQ AI answers from your Class 11 HSC textbook and shows chapter and page for every answer.</string>
+    <string name="pg_welcome_body_tools">Three tools. Answer Maker answers questions. Exercise Maker makes practice papers. Learner Buddy explains anything.</string>
+    <string name="pg_welcome_not_setup">Choose your class and add your key to start.</string>
+    <string name="pg_field_class">Class</string>
+    <string name="pg_field_class_unselected">Choose class</string>
+    <string name="pg_class_11_note">HSC Science</string>
+    <string name="pg_class_12_note">Coming soon</string>
+    <string name="pg_class_cd">Class: %1$s</string>
+    <string name="pg_field_key">Gemini API key</string>
+    <string name="pg_key_placeholder">Paste your key</string>
+    <string name="pg_key_privacy_note">Your key stays on this phone. It is sent only to Google to generate answers.</string>
+    <string name="pg_key_saving">Saving…</string>
+    <string name="pg_key_saved">Saved on this device</string>
+    <string name="pg_key_save_failed">Couldn\'t update the saved key. Try again.</string>
+    <string name="pg_key_show">Show key</string>
+    <string name="pg_key_hide">Hide key</string>
+    <string name="pg_key_check">Check the key</string>
+    <string name="pg_key_checking">Checking the key…</string>
+    <string name="pg_get_free_key">Get a free key</string>
+    <string name="pg_key_howto_heading">How to get your free key</string>
+    <string name="pg_key_howto_steps">1. Tap Get a free key below and sign in with Google.\n2. Tap Create API key, then copy the key.\n3. Paste the key above and tap Check the key.</string>
+    <string name="pg_key_video_button">Watch the video tutorial</string>
+    <string name="pg_theme_label">Theme</string>
+    <string name="pg_theme_light">Light</string>
+    <string name="pg_theme_dark">Dark</string>
+    <string name="pg_theme_system">System</string>
+    <string name="pg_start_studying">Start studying</string>
+    <string name="pg_welcome_gate_both">Choose a class and add your key to continue.</string>
+    <string name="pg_welcome_gate_class">Choose a class to continue.</string>
+    <string name="pg_welcome_gate_key">Add a valid Gemini API key to continue.</string>
+    <string name="pg_welcome_privacy_note">Everything you save stays on this phone, not on our servers. If Android backup is on, your notes may be included in your phone backup.</string>
+    <string name="pg_key_gate_note">Add your free Gemini API key to get answers. The key stays on your phone.</string>
+        <string name="pg_welcome_change_note">You can change your class, key and theme later from Settings.</string>
+    <string name="pg_welcome_continue_earlier_title">Continue your earlier question?</string>
+    <string name="pg_welcome_continue_earlier_body">Your question is still typed in the box. Nothing was sent yet.</string>
+    <string name="pg_welcome_continue_send">Send it</string>
+    <string name="pg_welcome_continue_later">Not now</string>
+
+    <!-- Daily usage (Settings). -->
+    <string name="pg_usage_title">Today\'s usage</string>
+    <string name="pg_usage_answers">Answers</string>
+    <string name="pg_usage_answers_note">generation quota</string>
+    <string name="pg_usage_search">Textbook search</string>
+    <string name="pg_usage_search_note">retrieval quota</string>
+    <string name="pg_usage_budget">About %1$s more questions today. Limited by %2$s.</string>
+    <string name="pg_usage_budget_answers">Answers quota</string>
+    <string name="pg_usage_budget_search">Textbook search quota</string>
+    <string name="pg_usage_reset_note">Usage limit resets around 1 PM IST (Indian time).</string>
+    <string name="pg_usage_warn_general">Heads up</string>
+    <string name="pg_usage_warn_critical">Almost out</string>
+    <string name="pg_usage_warn_full_answers">Answer limit reached</string>
+    <string name="pg_usage_warn_full_search">Textbook search limit reached</string>
+    <string name="pg_usage_warn_full_both">Daily limit reached</string>
+    <string name="pg_usage_full_both_body">Both the Answers and Textbook search quotas are used up.%1$s</string>
+    <string name="pg_usage_full_answers_body">New questions will not get answers until the limit resets.%1$s</string>
+    <string name="pg_usage_full_search_body">New questions cannot search your textbook until the limit resets.%1$s</string>
+    <string name="pg_usage_critical_body">Only %1$s remaining.%2$s</string>
+    <string name="pg_usage_crit_both">answers and textbook search quotas</string>
+    <string name="pg_usage_crit_gen">the Answers quota (%1$s left)</string>
+    <string name="pg_usage_crit_search">the Textbook search quota (%1$s left)</string>
+    <string name="pg_usage_low_both">Both quotas are running low</string>
+    <string name="pg_usage_low_answers">Answers quota is running low (%1$s left)</string>
+    <string name="pg_usage_low_search">Textbook search quota is running low (%1$s left)</string>
+
+    <!-- ============================== Drawer ============================= -->
+    <string name="pg_drawer_setup_pending">Setup pending</string>
+    <string name="pg_drawer_no_sessions">No sessions yet</string>
+    <string name="pg_drawer_about">About</string>
+    <string name="pg_drawer_help">Help</string>
+
+    <!-- ======================= Messages and meta row ===================== -->
+    <string name="pg_msg_stopped_caption">Stopped. This is the part that arrived.</string>
+    <string name="pg_msg_action_new">New answer</string>
+    <string name="pg_msg_action_copy">Copy</string>
+    <string name="pg_msg_action_retry">Try again</string>
+    <string name="pg_msg_back">Back</string>
+    <string name="pg_msg_attach_image">Attach image</string>
+    <string name="pg_msg_stop">Stop generating</string>
+    <string name="pg_msg_send">Send</string>
+    <string name="pg_msg_image_view">Attached image. Tap to view full size.</string>
+    <string name="pg_msg_image_close">Close image</string>
+
+    <!-- =========================== Citations ============================= -->
+    <string name="pg_citation_detail_unavailable">The textbook text for this source is not shown here. Open the page in your book.</string>
+    <string name="pg_citation_copy_source">Copy source</string>
+
+    <!-- ============================== Toasts ============================= -->
+    <string name="pg_toast_undo">Undo</string>
+
+    <!-- =========================== Delete dialog ========================= -->
+    <string name="pg_delete_title">Delete this session?</string>
+    <string name="pg_delete_body">This action cannot be undone.</string>
+    <string name="pg_delete_confirm">Delete</string>
+    <string name="pg_delete_cancel">Cancel</string>
+
+    <!-- ====================== Errors (net layer keeps its own text) ====== -->
+
+    <!-- ========================== First-answer card ====================== -->
+    <string name="pg_first_answer_title">Answers come from your textbook</string>
+    <string name="pg_first_answer_body">Tap a source to see the chapter and page.</string>
+    <string name="pg_first_answer_dismiss">Got it</string>
+    <string name="pg_coach_exercise">Set your subject and chapter above, then tap Generate.</string>
+    <string name="pg_coach_buddy">Tap the chip to switch between Hinglish and English.</string>
+    <string name="pg_coach_filter">Tap a pill above to pick your class, subject and chapter.</string>
+    <string name="pg_coach_dismiss">Dismiss</string>
+
+    <!-- ========================== Feedback dialog ======================== -->
+
+    <!-- ============================ Coach marks ========================== -->
+
+    <!-- ============================ About screen ========================= -->
+    <string name="pg_about_title">About</string>
+    <string name="pg_about_version_line">Version %1$s</string>
+    <string name="pg_about_what_body">PenguinIQ AI answers Class 11 Science questions from your HSC textbook.</string>
+    <string name="pg_about_not_body">It is not a general chatbot. It does not answer from the internet. It reads your Class 11 textbook and shows the page, so you can check every answer.</string>
+    <string name="pg_about_why_heading">Why this exists</string>
+    <string name="pg_about_why_body">I built PenguinIQ AI because my friends could get answers from anywhere on the internet, but never with a page number they could trust. Class 11 marks are built on textbook facts, so answers should come from the textbook.</string>
+    <string name="pg_about_who_heading">Who built it</string>
+    <string name="pg_about_who_name">Rehan Sayyed</string>
+    <string name="pg_about_who_role">Developer · Computer Science Student</string>
+    <string name="pg_about_connect_heading">Find me on</string>
+    <string name="pg_about_whatsapp">WhatsApp</string>
+    <string name="pg_about_instagram">Instagram</string>
+    <string name="pg_about_github">GitHub</string>
+    <string name="pg_about_linkedin">LinkedIn</string>
+    <string name="pg_about_repo_heading">Open source</string>
+    <string name="pg_about_repo_line">PenguinIQ AI is open source. You can read the whole code on GitHub.</string>
+    <string name="pg_about_view_repo">View the source on GitHub</string>
+    <string name="pg_about_website">Visit our website</string>
+    <string name="pg_link_open_failed">Couldn\'t open this link. Please try again.</string>
+    <string name="pg_update_download">Open download page</string>
+    <string name="pg_update_later">Later</string>
+    <string name="pg_about_footer">PenguinIQ AI is free. No ads. No tracking. Your API key stays on your phone. Social icons: Font Awesome (CC BY 4.0).</string>
+
+    <!-- ============================ Help screen ========================== -->
+    <string name="pg_help_title">Help</string>
+    <string name="pg_help_heading">Why answers here look different</string>
+    <string name="pg_help_line1">PenguinIQ AI gives you answers straight from your Class 11 HSC textbook.</string>
+    <string name="pg_help_line2">Every answer shows the chapter and page it came from.</string>
+    <string name="pg_help_line3">Tap a source chip below any answer to check its chapter and page in your book.</string>
+    <string name="pg_help_faq_heading">Questions students ask</string>
+    <string name="pg_help_faq1_q">Do I need the internet?</string>
+    <string name="pg_help_faq1_a">Yes, for every answer. PenguinIQ AI checks your question against the textbook stored online, so it needs a working internet connection.</string>
+    <string name="pg_help_faq2_q">Where is my API key stored?</string>
+    <string name="pg_help_faq2_a">Only on your phone, encrypted by Android. Nobody else can see it, including the developer.</string>
+    <string name="pg_help_faq3_q">Why does an answer sometimes fail?</string>
+    <string name="pg_help_faq3_a">Usually one of three things: your internet, your key\'s daily limit, or a problem at Google\'s end. PenguinIQ AI tells you which one it was and what you can do next.</string>
+    <string name="pg_help_faq4_q">Can I use photos of questions?</string>
+    <string name="pg_help_faq4_a">Yes. In Answer Maker and Learner Buddy, tap the attachment icon and choose a clear photo of the question.</string>
+    <string name="pg_help_faq5_q">Will Class 12 come?</string>
+    <string name="pg_help_faq5_a">It is planned. Class 11 Science is fully working today.</string>
+    <string name="pg_help_community_heading">Join the community</string>
+    <string name="pg_help_community_body">Ask questions, share feedback, and get update news in the WhatsApp community.</string>
+    <string name="pg_help_community_cta">Join the community on WhatsApp</string>
+    <string name="pg_whatsapp_confirm_title">Before you open WhatsApp</string>
+    <string name="pg_whatsapp_confirm_body">This link opens a public WhatsApp group. Anyone in the group can see that you joined. Your messages there are outside PenguinIQ AI.</string>
+    <string name="pg_whatsapp_confirm_cta">Open WhatsApp</string>
+
+</resources>
