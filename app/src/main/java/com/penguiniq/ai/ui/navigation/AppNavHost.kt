@@ -7,12 +7,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
 import com.penguiniq.ai.data.Tool
+import com.penguiniq.ai.ui.screens.AboutScreen
+import com.penguiniq.ai.ui.screens.HelpScreen
 import com.penguiniq.ai.ui.screens.ChatScreen
 import com.penguiniq.ai.ui.screens.ExerciseScreen
 import com.penguiniq.ai.ui.screens.HistoryScreen
@@ -38,6 +41,8 @@ object Routes {
     const val CHAT = "chat/{tool}"
     const val EXERCISE = "exercise"
     const val HISTORY = "history/{tool}"
+    const val HELP = "help"
+    const val ABOUT = "about"
 
     fun chat(tool: Tool) = "chat/${tool.id}"
     fun history(tool: Tool) = "history/${tool.id}"
@@ -88,9 +93,10 @@ fun AppNavHost(
         }
         composable(Routes.HOME) {
             HomeScreen(
-                isSetup = uiState.isSetup,
+                showWelcome = !uiState.isSetup && !uiState.setupSkipped,
                 onOpenDrawer = { onEvent(com.penguiniq.ai.ui.state.UiEvent.OpenDrawer) },
                 onOpenSettings = { onEvent(com.penguiniq.ai.ui.state.UiEvent.OpenSettings) },
+                onSkip = { onEvent(com.penguiniq.ai.ui.state.UiEvent.SkipSetup) },
                 onPickTool = { tool ->
                     onEvent(com.penguiniq.ai.ui.state.UiEvent.PickTool(tool))
                     // pick-tool stack move (§7 action 6): from home → push
@@ -100,6 +106,12 @@ fun AppNavHost(
                     }
                 },
             )
+        }
+        composable(Routes.ABOUT) {
+            AboutScreen(onBack = { navController.popBackStack() })
+        }
+        composable(Routes.HELP) {
+            HelpScreen(onBack = { navController.popBackStack() })
         }
         composable(
             Routes.CHAT,
@@ -116,6 +128,12 @@ fun AppNavHost(
                 attached = uiState.attached,
                 buddyMode = uiState.buddyMode,
                 activePhase = uiState.activePhase, // Batch 5A B3
+                firstAnswerCardSeen = uiState.firstAnswerCardSeen, // F: one-time card
+                onDismissFirstAnswerCard = { onEvent(com.penguiniq.ai.ui.state.UiEvent.DismissFirstAnswerCard) },
+                coachBuddySeen = uiState.coachBuddySeen, // H: one-time chip coach
+                onDismissCoachBuddy = { onEvent(com.penguiniq.ai.ui.state.UiEvent.DismissCoachBuddy) },
+                coachFilterSeen = uiState.coachFilterSeen, // H: one-time filter coach
+                onDismissCoachFilter = { onEvent(com.penguiniq.ai.ui.state.UiEvent.DismissCoachFilter) },
                 onOpenHistory = { navController.navigate(Routes.history(tool)) },
                 onBack = { navController.popBackStack() },
                 onOpenPicker = { onEvent(com.penguiniq.ai.ui.state.UiEvent.OpenPicker(it)) },
@@ -163,6 +181,8 @@ fun AppNavHost(
                 onGenerate = { onEvent(com.penguiniq.ai.ui.state.UiEvent.Generate) },
                 onCopied = { onEvent(com.penguiniq.ai.ui.state.UiEvent.Copied) },
                 onOpenSettings = { onEvent(com.penguiniq.ai.ui.state.UiEvent.OpenSettings) }, // H2
+                coachExerciseSeen = uiState.coachExerciseSeen, // H: one-time coach mark
+                onDismissCoachExercise = { onEvent(com.penguiniq.ai.ui.state.UiEvent.DismissCoachExercise) },
                 dropdown = uiState.dropdown,
                 onToggleDropdown = { onEvent(com.penguiniq.ai.ui.state.UiEvent.OpenDropdown(com.penguiniq.ai.ui.state.DropdownKind.TOOL)) },
                 onDismissDropdown = { onEvent(com.penguiniq.ai.ui.state.UiEvent.CloseDropdown) }, // dismiss = close, toggle NAHI

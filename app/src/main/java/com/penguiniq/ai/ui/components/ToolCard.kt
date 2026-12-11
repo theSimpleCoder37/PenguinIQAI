@@ -21,8 +21,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.penguiniq.ai.R
 import com.penguiniq.ai.data.Tool
 import com.penguiniq.ai.data.toolLabel
 import com.penguiniq.ai.ui.theme.PenguinIQTheme
@@ -42,11 +44,13 @@ fun ToolCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val descriptor = when (tool) {
-        Tool.ANSWER -> "Step-by-step answers for your HSC questions"
-        Tool.EXERCISE -> "A chapter practice set with marks"
-        Tool.BUDDY -> "Talk it through in English or Hinglish"
-    }
+    val descriptor = stringResource(
+        when (tool) {
+            Tool.ANSWER -> R.string.pg_tool_answer_card
+            Tool.EXERCISE -> R.string.pg_tool_exercise_card
+            Tool.BUDDY -> R.string.pg_tool_buddy_card
+        },
+    )
 
     Surface(
         onClick = onClick,

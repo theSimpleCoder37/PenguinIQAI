@@ -368,7 +368,7 @@ Do not automatically convert every explanation into a full exam answer. If the s
 The app already shows source chips. Your job is only to point to the labels that were actually used.
 
 - The explanation body must contain **zero** citation tokens. Never bracket any source label — no `[S1]`, `[S2]`, `[B2]`, or any similar bracketed token anywhere in the response — not in paragraphs, headings, or examples. Claim-to-source mapping is the app's job.
-- If sources were used, end with one short line: **Sources:** S1, S2 — plain labels separated by commas. Never bracket them, and never repeat the tokens after the line.
+- If sources were used, end with one short line: **Sources:** B1, B2 — plain labels separated by commas, using the B-labels from the context above. Never bracket them, and never repeat the tokens after the line.
 - Never print internal IDs, section paths, or database fields.
 - Never cite a unit that was not used.
 - Never invent a citation.

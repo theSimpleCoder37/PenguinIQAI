@@ -5,12 +5,18 @@
 > to be careful about* by reading only this document. It is the stable-technical source of
 > truth; changing status lives in `.agent-memory/`.
 >
-> **Last verified against source:** 2026-12-08 (branch `test-branch`; working tree at v3 prompt refinement
-> plus uncommitted F-01…F-07 fixes: fail-closed Remote Config/provider/retrieval gates,
-> newest-wins persistence through `LatestWriteGate`, R8 release optimization, bounded image I/O
-> off the main thread, lifecycle-aware state collection in the shell, and a 48 dp tool-pill touch
-> target. Lottie heroes, compact selectors, adaptive 1000 dp width, three shape roles and
-> number-aware chapter picker search are unchanged).
+> **Last verified against source:** 2026-12-11 (branch `test-branch`; working tree at the production-polish
+> pass — new `about` and `help` routes (`AboutScreen.kt`, `HelpScreen.kt`) with four Font Awesome
+> brand VectorDrawables, the InfoSheet system retired (`InfoSheet`, `MockAi.INFO`,
+> `InfoSheetKind`, `UiEvent.OpenInfo` all removed; the Learn screen was requested and removed the
+> same day), plus the compact first-answer card and three
+> one-time coach marks (the flag/report UI was briefly present, fully removed
+the same day at the owner's request) — on top of the v3 prompt refinement
+> and F-01…F-07 fixes: fail-closed Remote Config/provider/retrieval gates, newest-wins persistence
+> through `LatestWriteGate`, R8 release optimization, bounded image I/O off the main thread,
+> lifecycle-aware state collection in the shell, and a 48 dp tool-pill touch target. Lottie heroes,
+> compact selectors, adaptive 1000 dp width, three shape roles and number-aware chapter picker
+> search are unchanged).
 > **Verification state:** every claim below was read from the actual files listed in §4.
 > Anything marked UNKNOWN/UNVERIFIED was not confirmed.
 
@@ -97,9 +103,10 @@
 
 ### 2.8 Remote configuration (prompts, providers, flags, quotas)
 - Firebase Remote Config parameter **`penguiniq_config_v1`** holds one JSON document (`WirePayload`).
-- It supplies: prompt texts + SHA-256, provider catalog (base URL, model id, protocol, capabilities), feature flags, quota numbers, `configVersion`, `minAppVersionCode`.
+- It supplies: prompt texts + SHA-256, provider catalog (base URL, model id, protocol, capabilities), feature flags, quota numbers, `configVersion`, `minAppVersionCode`, and optional update-announcement fields (`updateLatestVersionCode`, `updateTitle`, `updateBody`, `updateUrl`; all default off).
 - Sources are layered: **bundled exact defaults → last-known-good disk snapshot (≤24 h) → fetched**. Activation is atomic: validate everything, then swap once (`net/RemoteConfigManager.kt`).
 - The same JSON is generated for the console by `scripts/generate_firebase_config.py`.
+- Update announcements: pure `updateAnnouncementFor(...)` decision in `net/RemoteConfig.kt`, shown from `ui/shell/RootShell.kt` after splash. Destination = payload `updateUrl` when set, else the `OFFICIAL_WEBSITE_URL` constant (the single configurable website URL, empty until the site is live; the same constant drives the About website row). "Later" snoozes the same versionCode for 7 days (`UPDATE_SNOOZE_DURATION_MS`); a higher payload version always shows. See D-055.
 
 ### 2.9 Usage tracking
 - Counts real HTTP calls per PT day in a separate DataStore (`penguiniq_usage`): generation (500 RPD free tier) and embeddings (1000 RPD), resetting at **America/Los_Angeles** midnight.
@@ -228,6 +235,11 @@ PenguinIQAI/
 | `ui/markdown/DiagramRenderer.kt` | `DiagramRenderer` seam + KSVG parse/draw, LRU cache, timeouts | renderer swap or parse policy |
 | `ui/markdown/DiagramBlock.kt` | Diagram card, aspect-ratio sizing, full-screen view | diagram appearance/interaction |
 | `ui/screens/PlaceholderScreens.kt` | Splash, Home, Chat, Exercise, History screens | screen layout/behaviour |
+| `ui/screens/AboutScreen.kt` | About route (`Routes.ABOUT`): identity, what it is/is not, why, author, four social marks, open-source row, CC BY attribution. Links live in the internal `AboutLinks` object, shared with Help | About copy, social URLs or the icon row |
+| `ui/screens/HelpScreen.kt` | Help route (`Routes.HELP`): why answers look different, five FAQs, wrong-answer path, WhatsApp community with public-group pre-flight dialog | Help copy or the FAQ set |
+| `ui/components/FirstAnswerCard.kt` | One-time compact card under the first settled answer; dismissed on close or the student's first citation tap (`firstAnswerCardSeen`) | Card copy or dismissal rules |
+| `ui/components/CoachMark.kt` | `CoachBubble` compact, tappable one-time coach marks (filter row, Exercise generate, Buddy language chip); seen flags in prefs; never overlay an interactive row | Copy, placement or flags |
+| `res/drawable/ic_{whatsapp,instagram,github,linkedin}.xml` | Font Awesome Free 6.7.2 brand SVGs converted 1:1 to VectorDrawables (24 dp, square 512 viewport with the original 448/496-wide art centred) | brand icon geometry (**do not redraw**) |
 | `ui/components/PenguinLottieStage.kt` | Shared decorative dotLottie stage: no plate, theme **circular** radial glow, Fit, retained composition + 220 ms crossfade on asset switch, live reduced-motion observation, error fallback, cleared semantics | Lottie playback, glow, transition or fallback behaviour |
 | `ui/components/PenguinHomeMascot.kt` | First-run Home hero wrapper: transparent stage, 190–320 dp via `homeMascotSizeDp()` | Home hero animation or size |
 | `ui/components/PenguinChatEmptyState.kt` | Chat no-subject + subject-selected wrappers over one shared shell: transparent 200–360 dp via `chatHeroSizeDp()` + 24 dp caption gap | Chat empty-state animation or sizing |
@@ -317,6 +329,7 @@ Every document passes `SvgSanitizer` (allowlist incl. `symbol`/`use`, `clipPath`
 - Chat and Exercise use **instant** scroll following (no animated re-targeting during streams). The list anchors the **bottom** of the last item, follows only when the user is at the real list end (`!canScrollForward`), and a real user drag releases follow; a newly added message force-follows once.
 - `ChatWidgets.kt`: waiting words, bubbles, `AiText` (rich render), `AiError` + Retry, copy/regenerate meta row, attachment chip, fullscreen viewer, composer input bar.
 - `PenguinSheets.kt`: setup/settings sheet (class, key, theme, usage bars, test connection), info sheets, pickers. `PickerSheet` (opened from Home, Chat and Exercise) filters through `data/ChapterSearch.kt`: the chapter sheet matches **both** title text and the visible chapter number, so `4`, `12`, `#4`, `chapter 4`, `ch-4`, `unit 12` and `4th chapter` find that chapter; a numeric query is chapter-number-only (exact number first, then numbers starting with the typed digits, syllabus order) and never scans titles for digits, while text queries keep whole-word-before-substring ranking, root-locale lower-casing and diacritic folding. The subject sheet keeps plain substring matching. An unmatched query shows the same "No matches" empty state.
+- Branding assets: the official penguin logo (cleaned 2048 source at `docs/assets/penguin-logo.svg`) is rasterised into the adaptive launcher foreground (`drawable-xxxhdpi/ic_launcher_foreground.png`, artwork at 0.8× scale centred, backdrop `#D6E2EC`, no monochrome layer), legacy PNG mipmaps with circle-cropped rounds, and the About header badge (`penguin_logo_badge.png`). The transparent `penguin_nobg.xml` cutout remains the fallback inside `PenguinEmptyState`'s circle plate and the Lottie stages (D-057).
 
 ---
 
@@ -453,7 +466,7 @@ SettingsSheet input → UiEvent.SetApiKey
 **Hard rule:** `fallbackToDestructiveMigration()` is forbidden — it wipes student history. Procedure: `DATABASE_MIGRATION_GUIDE.md`. Runtime migration tests exist for 4→5 and 5→6 (`app/src/androidTest/`), and schema JSONs 1 and 3 are intentionally absent (documented in `SessionRepository.kt`, never fabricated).
 
 ### DataStore
-- `penguiniq` (via `PrefsStore`): class, theme, tool, subject, chapter, buddy mode, active ids, `splashSeen`, draft, provider id, `keyMigrated`, legacy key (only until migrated).
+- `penguiniq` (via `PrefsStore`): class, theme, tool, subject, chapter, buddy mode, active ids, `splashSeen`, draft, provider id, `keyMigrated`, legacy key (only until migrated), `setupSkipped`, one-time UX flags (`firstAnswerCardSeen`, `coachFilterSeen`, `coachExerciseSeen`, `coachBuddySeen`), update-announcement markers (`updateSeenVersionCode` legacy + compatibility-written, `updateSnoozedVersionCode`, `updateSnoozeUntilMs`).
 - `penguiniq_usage`: PT date + generation/embedding counters.
 - App-private files: attached images (`filesDir/attachments`) and `remote_config/lkg.json`.
 

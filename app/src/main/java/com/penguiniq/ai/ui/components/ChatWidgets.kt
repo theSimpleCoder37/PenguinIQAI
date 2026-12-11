@@ -52,6 +52,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -72,6 +73,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import com.penguiniq.ai.R
 import com.penguiniq.ai.data.AttachImage
 import com.penguiniq.ai.ui.theme.AttachChipNameMaxWidth
 import com.penguiniq.ai.ui.theme.AttachThumbSize
@@ -165,6 +167,7 @@ fun UserBubble(
     image: AttachImage? = null,
     onImageClick: (() -> Unit)? = null,
 ) {
+    val imageDescription = stringResource(R.string.pg_msg_image_view)
     Row(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = androidx.compose.foundation.layout.Arrangement.End,
@@ -184,7 +187,7 @@ fun UserBubble(
                             .clip(RoundedCornerShape(R_SM))
                             .clickable(onClick = onImageClick)
                             .semantics {
-                                contentDescription = "Attached image — tap to view full size"
+                                contentDescription = imageDescription
                             }
                     } else {
                         Modifier
@@ -268,7 +271,7 @@ fun AiError(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Text(
-            text = "Retry",
+            text = stringResource(R.string.pg_msg_action_retry),
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.primary,
             modifier = Modifier
@@ -335,7 +338,7 @@ fun AiMessageMetaRow(
                     ) {
                         if (status == com.penguiniq.ai.data.MessageStatus.INTERRUPTED) {
                             Text(
-                                text = "Stopped — partial answer",
+                                text = stringResource(R.string.pg_msg_stopped_caption),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(end = S2),
@@ -391,7 +394,7 @@ private fun MetaActionRow(
     ) {
         if (status == com.penguiniq.ai.data.MessageStatus.INTERRUPTED) {
             Text(
-                text = "Stopped — partial answer",
+                text = stringResource(R.string.pg_msg_stopped_caption),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f),
@@ -417,14 +420,14 @@ private fun MetaActionIcons(
         if (onRegenerate != null) {
             PenguinIconButton(
                 icon = PenguinIcons.Regenerate,
-                contentDescription = "Regenerate",
+                contentDescription = stringResource(R.string.pg_msg_action_new),
                 onClick = onRegenerate,
             )
         }
         if (showCopy) {
             PenguinIconButton(
                 icon = PenguinIcons.Copy,
-                contentDescription = "Copy",
+                contentDescription = stringResource(R.string.pg_msg_action_copy),
                 onClick = onCopy,
             )
         }
@@ -472,6 +475,7 @@ fun AttachChip(
     modifier: Modifier = Modifier,
     onImageClick: (() -> Unit)? = null,
 ) {
+    val imageDescription = stringResource(R.string.pg_msg_image_view)
     Surface(
         shape = SurfaceShape,
         color = MaterialTheme.colorScheme.surfaceContainer,
@@ -490,7 +494,7 @@ fun AttachChip(
                             Modifier
                                 .clickable(onClick = onImageClick)
                                 .semantics {
-                                    contentDescription = "Attached image — tap to view full size"
+                                    contentDescription = imageDescription
                                 }
                         } else {
                             Modifier
@@ -547,7 +551,7 @@ fun FullscreenImageViewer(
     ) {
         AsyncImage(
             model = image.uri,
-            contentDescription = "Attached image — tap to close",
+            contentDescription = stringResource(R.string.pg_msg_image_close),
             contentScale = ContentScale.Fit,
             modifier = Modifier
                 .fillMaxSize()
@@ -560,7 +564,7 @@ fun FullscreenImageViewer(
         )
         PenguinIconButton(
             icon = PenguinIcons.Close,
-            contentDescription = "Close image",
+            contentDescription = stringResource(R.string.pg_msg_image_close),
             onClick = onDismiss,
             modifier = Modifier.align(Alignment.TopEnd),
         )
@@ -581,6 +585,9 @@ fun InputBar(
     // Phase 18.12: Buddy-only reply-language footer. Null hides it entirely (Answer/Exercise).
     replyModeHinglish: Boolean? = null,
     onToggleReplyMode: () -> Unit = {},
+    // H: one-time coach mark shown just above the reply-language chip.
+    coachText: String? = null,
+    onCoachDismiss: () -> Unit = {},
 ) {
     Column(
         modifier = modifier
@@ -616,7 +623,7 @@ fun InputBar(
             ) {
                 PenguinIconButton(
                     icon = PenguinIcons.Attach,
-                    contentDescription = "Attach image",
+                    contentDescription = stringResource(R.string.pg_msg_attach_image),
                     onClick = onAttach,
                 )
                 BasicTextField(
@@ -660,14 +667,14 @@ fun InputBar(
                     // any partial text (ViewModel's stopGeneration handles the rest).
                     PenguinIconButton(
                         icon = PenguinIcons.Stop,
-                        contentDescription = "Stop generating",
+                        contentDescription = stringResource(R.string.pg_msg_stop),
                         onClick = onStop,
                         tint = MaterialTheme.colorScheme.primary,
                     )
                 } else {
                     PenguinIconButton(
                         icon = PenguinIcons.Send,
-                        contentDescription = "Send",
+                        contentDescription = stringResource(R.string.pg_msg_send),
                         onClick = onSend,
                         enabled = sendEnabled,
                         tint = if (sendEnabled) MaterialTheme.colorScheme.primary
@@ -675,6 +682,13 @@ fun InputBar(
                     )
                 }
             }
+        }
+        if (coachText != null) {
+            CoachBubble(
+                text = coachText,
+                onDismiss = onCoachDismiss,
+                modifier = Modifier.padding(bottom = 6.dp),
+            )
         }
         if (replyModeHinglish != null) {
             ReplyModeChip(

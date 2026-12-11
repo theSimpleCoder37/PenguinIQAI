@@ -19,12 +19,13 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
-import com.penguiniq.ai.ui.components.InfoSheet
+import com.penguiniq.ai.ui.components.DrawerLink
 import com.penguiniq.ai.ui.components.PenguinDrawer
 import com.penguiniq.ai.ui.components.PenguinToastHost
 import com.penguiniq.ai.ui.components.PickerSheet
 import com.penguiniq.ai.ui.components.SettingsSheet
 import com.penguiniq.ai.ui.navigation.AppNavHost
+import com.penguiniq.ai.ui.navigation.Routes
 import com.penguiniq.ai.ui.state.AppViewModel
 import com.penguiniq.ai.ui.state.DropdownKind
 import com.penguiniq.ai.ui.state.UiEvent
@@ -102,7 +103,7 @@ fun RootShell(
 
     // F8: hardware/gesture Back closes the top-most overlay instead of navigating.
     val anyOverlayOpen = uiState.drawerOpen || uiState.settingsOpen ||
-        uiState.infoSheet != null || uiState.picker != null || uiState.dropdown != null ||
+        uiState.picker != null || uiState.dropdown != null ||
         uiState.pendingDelete != null
     BackHandler(enabled = anyOverlayOpen) {
         viewModel.onEvent(UiEvent.ScrimTap)
@@ -142,7 +143,13 @@ fun RootShell(
                     }
                 }
             },
-            onOpenInfo = { viewModel.onEvent(UiEvent.OpenInfo(it)) },
+            onOpenInfo = { link ->
+                viewModel.onEvent(UiEvent.CloseDrawer)
+                when (link) {
+                    DrawerLink.ABOUT -> navController.navigate(Routes.ABOUT) { launchSingleTop = true }
+                    DrawerLink.HELP -> navController.navigate(Routes.HELP) { launchSingleTop = true }
+                }
+            },
             onClose = { viewModel.onEvent(UiEvent.CloseDrawer) },
             drawerState = drawerState,
             gesturesEnabled = !uiState.splashVisible, // R2: no swipe-to-open during splash
@@ -164,6 +171,7 @@ fun RootShell(
                         klass = uiState.klass,
                         apiKey = uiState.apiKey,
                         welcome = uiState.settingsWelcome,
+                        keyGateNote = uiState.keyGateNote,
                         keySaveState = uiState.keySaveState,
                         themePref = uiState.themePref,
                         showKey = uiState.showKey,
@@ -204,10 +212,6 @@ fun RootShell(
                     )
                 }
 
-                uiState.infoSheet?.let { kind ->
-                    InfoSheet(kind = kind, onDismiss = { viewModel.onEvent(UiEvent.ScrimTap) })
-                }
-
                 // Batch 4B (#17): citation detail sheet, shown when the user
                 // taps a citation chip below an AI answer. Dismissed by scrim
                 // tap, back gesture, or the sheet's own drag-to-close.
@@ -225,6 +229,104 @@ fun RootShell(
                     com.penguiniq.ai.ui.components.DeleteSessionDialog(
                         onCancel = { viewModel.onEvent(UiEvent.CancelDelete) },
                         onConfirm = { viewModel.onEvent(UiEvent.ConfirmDelete) },
+                    )
+                }
+
+                // E key gate: after setup completes, ask before running the
+                // generation the student originally attempted. Never automatic.
+                if (uiState.showContinueDialog) {
+                    androidx.compose.material3.AlertDialog(
+                        onDismissRequest = { viewModel.onEvent(UiEvent.DeclineAfterSetup) },
+                        title = {
+                            androidx.compose.material3.Text(
+                                text = androidx.compose.ui.res.stringResource(
+                                    com.penguiniq.ai.R.string.pg_welcome_continue_earlier_title,
+                                ),
+                            )
+                        },
+                        text = {
+                            androidx.compose.material3.Text(
+                                text = androidx.compose.ui.res.stringResource(
+                                    com.penguiniq.ai.R.string.pg_welcome_continue_earlier_body,
+                                ),
+                            )
+                        },
+                        confirmButton = {
+                            androidx.compose.material3.TextButton(
+                                onClick = { viewModel.onEvent(UiEvent.ContinueAfterSetup) },
+                            ) {
+                                androidx.compose.material3.Text(
+                                    text = androidx.compose.ui.res.stringResource(
+                                        com.penguiniq.ai.R.string.pg_welcome_continue_send,
+                                    ),
+                                )
+                            }
+                        },
+                        dismissButton = {
+                            androidx.compose.material3.TextButton(
+                                onClick = { viewModel.onEvent(UiEvent.DeclineAfterSetup) },
+                            ) {
+                                androidx.compose.material3.Text(
+                                    text = androidx.compose.ui.res.stringResource(
+                                        com.penguiniq.ai.R.string.pg_welcome_continue_later,
+                                    ),
+                                )
+                            }
+                        },
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    )
+                }
+
+                // Update announcement: after splash. The confirm button opens
+                // the download page (official website) in the browser; either
+                // button snoozes this version's reminder for 7 days.
+                uiState.updateAnnouncement?.takeIf { !uiState.splashVisible }?.let { announcement ->
+                    val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
+                    val context = androidx.compose.ui.platform.LocalContext.current
+                    val linkFailedText = androidx.compose.ui.res.stringResource(
+                        com.penguiniq.ai.R.string.pg_link_open_failed,
+                    )
+                    androidx.compose.material3.AlertDialog(
+                        onDismissRequest = { viewModel.onEvent(UiEvent.DismissUpdateAnnouncement) },
+                        title = {
+                            androidx.compose.material3.Text(text = announcement.title)
+                        },
+                        text = {
+                            androidx.compose.material3.Text(text = announcement.body)
+                        },
+                        confirmButton = {
+                            androidx.compose.material3.TextButton(
+                                onClick = {
+                                    viewModel.onEvent(UiEvent.OpenUpdateAnnouncement)
+                                    val opened = runCatching { uriHandler.openUri(announcement.url) }.isSuccess
+                                    if (!opened) {
+                                        android.widget.Toast.makeText(
+                                            context,
+                                            linkFailedText,
+                                            android.widget.Toast.LENGTH_SHORT,
+                                        ).show()
+                                    }
+                                },
+                            ) {
+                                androidx.compose.material3.Text(
+                                    text = androidx.compose.ui.res.stringResource(
+                                        com.penguiniq.ai.R.string.pg_update_download,
+                                    ),
+                                )
+                            }
+                        },
+                        dismissButton = {
+                            androidx.compose.material3.TextButton(
+                                onClick = { viewModel.onEvent(UiEvent.DismissUpdateAnnouncement) },
+                            ) {
+                                androidx.compose.material3.Text(
+                                    text = androidx.compose.ui.res.stringResource(
+                                        com.penguiniq.ai.R.string.pg_update_later,
+                                    ),
+                                )
+                            }
+                        },
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                     )
                 }
 

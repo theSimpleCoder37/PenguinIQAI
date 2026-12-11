@@ -859,3 +859,253 @@ Session.exercise untouched) is preserved; `OptionLinesNormalizerTest` (18 tests)
 any change to the marker set.
 
 **Status:** ACCEPTED — implemented; owner device QA pending.
+
+---
+
+## D-050 — Brand icons keep upstream geometry, and a missing link is not a button
+
+**Context:** the About screen needs the four official social marks (WhatsApp, Instagram, GitHub,
+LinkedIn). Hand-redrawing them violates the owners' brand guidelines and drifts from upstream,
+and a typo in path data is invisible until someone looks closely. The handles were also not all
+available when the screen was built.
+
+**Decision:**
+1. Icons are generated from the official Font Awesome Free 6 brand SVGs by copying the single
+   `<path d>` element verbatim. The only change is the wrapper: `24dp x 24dp`, a **square** 512
+   viewport, and `translateX` 32 for 448-wide art or 8 for the 496-wide GitHub mark to centre the
+   original art. A square viewport is required because a VectorDrawable scales both axes
+   independently — a 448x512 viewport inside a 24 dp square would squash the mark.
+2. The glyph renders at a fixed 24 dp inside a 48 dp target; the platform name sits underneath
+   and the whole badge is one merged semantics node, so TalkBack announces it once.
+3. Destinations live in one private `AboutLinks` object. A `null` URL renders a non-clickable
+   brand mark rather than a button, so the app never ships a dead tap target while handles are
+   still pending.
+
+**Alternatives:** hand-drawn vector paths (rejected: brand-guideline risk, drift); a 448x512
+viewport with `width`/`height` scale hacks (rejected: distorts, and translation is enough);
+disabling the badge until a URL arrives (rejected: the marks are still meaningful identity on the
+page and are read by TalkBack); adding an icon library (rejected: four files, no dependency
+needed).
+
+**Consequences:** adding a handle is a one-line edit in `AboutLinks`; replacing an icon means
+re-running the same copy-from-SVG step, never hand-editing path data. CC BY 4.0 requires
+attribution, which the About footer carries with a link to the license page.
+
+**Status:** ACCEPTED — implemented; three URLs pending from the owner.
+
+
+
+## D-051 — Help/Learn share the About route pattern; Help keeps a copy-light FAQ, Learn keeps posters still
+
+**Date:** 2026-12-09 · **Status:** ACCEPTED
+
+**Context:** after About landed as a route, the drawer's Help/Learn entries still opened the
+retired-style sheet. Help needed the FAQ + wrong-answer path + WhatsApp community; Learn needed
+a tutorial hub with no backend.
+
+**Decision:**
+1. Both are plain routes in `AppNavHost` (`Routes.HELP`, `Routes.LEARN`) using the same 200 ms
+   fade and `PenguinTopBar` pattern as About. The `InfoSheet` composable, `MockAi.INFO`,
+   `InfoSheetKind` and `UiEvent.OpenInfo` are deleted — one info system, not two.
+2. Help does not restate product facts verbatim; it explains *how to use* and links the
+   community. The WhatsApp button confirms first (public group); other socials never will.
+3. Learn modules re-render shipped Lottie heroes as still posters (no new artwork, no motion
+   burden); a module's CTA navigates instead of embedding screens. Sample questions only fill
+   the draft when it is empty — the student's text is never overwritten.
+4. Coach marks are inline bubbles between content, not overlays — they cannot cover a control,
+   and TalkBack reads them in document order. Each mark is one-time (prefs flag), and there is
+   intentionally no settings toggle for them.
+
+**Files:** `ui/screens/{HelpScreen,LearnScreen,LearnModules}.kt`, `ui/components/CoachMark.kt`,
+`app/src/test/java/com/penguiniq/ai/LearnModulesTest.kt`.
+
+## D-052 — Guidance is compact and tappable; chips show citation ids, not page labels
+
+**Date:** 2026-12-09 · **Status:** ACCEPTED
+
+**Context:** owner device QA found the one-time guidance bubbles reading as system notices —
+full-width banners that pushed content and (in the filter row, a Box stacking bug) literally
+covered the selector pills. The citation chips had also drifted from their approved design
+(visible page labels instead of S-numbers), and Learner Buddy's prompt said "B1, B2" while its
+chips showed "U1, U2". Separately, Help promised a "Found a wrong answer?" flow that did not
+exist, and the community CTA did not read as tappable.
+
+**Decision:**
+1. Guidance UI (`CoachBubble`, `FirstAnswerCard`) is one compact row: small leading icon, one
+   sentence, tap anywhere to dismiss. A separate close icon is no longer part of coach bubbles.
+   The `FilterRow` overlap bug is fixed structurally (Column, coach below the pills) — never
+   place guidance in a Box sibling position over an interactive row.
+2. Source chips show the citation id (S1… for Answer Maker, B1… for Learner Buddy) exactly as
+   the original design did. Buddy's engine-side citation ids now match its prompt labels via
+   `copy(citationId = "B{index+1}")`; the prompt's final Sources line says B1, B2. Do not
+   re-design these chips again — owner-approved twice.
+3. Help describes only features that exist. Because the local-only feedback dialog is a real,
+   owner-approved feature, the answer action row carries a flag icon that opens it; the Help
+   section about it was still removed at the owner's request (the icon does not need prose).
+4. Learner Buddy defaults to Hinglish (`PREFS_STORE` + `AppUiState` defaults; prefs restore
+   still wins once the student toggles).
+5. The Learn screen is removed (route, drawer entry, data, tests, strings); Help and the coach
+   marks carry the onboarding purpose.
+
+**Files:** `ui/components/{CoachMark,FirstAnswerCard,FilterRow,CitationChips,ChatWidgets,
+PenguinIcons}.kt`, `ui/screens/{HelpScreen,PlaceholderScreens}.kt`, `net/ToolsEngine.kt`,
+`ui/state/{PrefsStore,AppUiState,UiEvent,AppViewModel}.kt`,
+`assets/prompts/buddy_prompt_v3.txt`.
+
+## D-053 — The flag/report feature is removed (owner request, 2026-12-09)
+
+**Date:** 2026-12-09 · **Status:** ACCEPTED
+
+**Context:** an earlier owner-approved plan item (local-only answer feedback) led to a
+`FeedbackDialog` opened by a flag icon in the answer action row. The owner then decided the
+feature is not wanted at all ("woh UI me se nikal de, humein nahi chahiye kuch flag answer
+feature"). A separate discussion about delivering reports to a backend (Supabase RPC options)
+had produced no code before the removal.
+
+**Decision:** the feature is deleted end to end — flag icon, `onReport` plumbing through
+`AiMessageMetaRow`, `UiEvent` feedback events, `PrefsStore.saveFeedback` + keys,
+`FeedbackDialog`, and all `pg_feedback_*` strings. No replacement ships. If the owner revisits
+reporting, the delivery options discussed (Supabase insert-only RPC, WhatsApp prefill) remain
+on record in the session handoff but were never implemented.
+
+**Files:** `ui/components/ChatWidgets.kt`, `ui/components/FeedbackDialog.kt` (deleted),
+`ui/components/PenguinIcons.kt`, `ui/screens/PlaceholderScreens.kt`,
+`ui/navigation/AppNavHost.kt`, `ui/shell/RootShell.kt`,
+`ui/state/{AppViewModel,AppUiState,UiEvent,PrefsStore}.kt`, `res/values/strings.xml`.
+
+## D-054 — Update announcements ride Remote Config; releases publish to GitHub, never auto-built
+
+**Date:** 2026-12-10 · **Status:** ACCEPTED
+
+**Context:** the app needed a "What's new" surface for future releases, coordinated with a
+website whose download button will fetch the latest APK from GitHub Releases. No release APK
+was to be built or published until the workflow is ready, and the app has a hard privacy
+promise (no tracking), so an analytics or in-app-downloader design was out of scope.
+
+**Decision:**
+1. Announcement data lives in the existing `WirePayload` as four optional fields
+   (`updateLatestVersionCode`, `updateTitle`, `updateBody`, `updateUrl`) with safe defaults,
+   so payloads written before this feature keep decoding and simply never announce.
+2. Visibility is a pure function (`updateAnnouncementFor` in `net/RemoteConfig.kt`): newer
+   than installed, newer than the prefs seen-marker, non-blank copy within length caps, and
+   an HTTPS URL. The UI one-time dialog in `RootShell` shows it after splash; **Download
+   update** opens the GitHub release page in the browser (no in-app APK download, no installer
+   permission), and both buttons record the version as seen.
+3. The release train is documented in `docs/RELEASE_WORKFLOW.md`: bump `versionCode`, set the
+   four fields via `scripts/generate_firebase_config.py` flags, tag `v<versionName>`, attach
+   `PenguinIQAI-v<versionName>.apk` to a GitHub Release. The website points at that page.
+4. Repo docs ship with the code: root `README.md`, MIT `LICENSE`,
+   `docs/screenshots/README.md`. Screenshot capture (TB336FU, portrait) is owner homework
+   listed there; the README table stays honest placeholders until the PNGs exist.
+
+**Files:** `net/RemoteConfig.kt`, `net/RemoteConfigManager.kt`,
+`scripts/generate_firebase_config.py`, `ui/state/{PrefsStore,AppUiState,UiEvent,AppViewModel}.kt`,
+`ui/shell/RootShell.kt`, `ui/components/FilterRow.kt`, `ui/screens/AboutScreen.kt`,
+`app/src/test/.../Phase3RemoteConfigTest.kt`, `README.md`, `LICENSE`, `docs/RELEASE_WORKFLOW.md`,
+`docs/screenshots/README.md`.
+
+## D-055 — Update dialog opens the official website; "Later" snoozes 7 days
+
+**Date:** 2026-12-10 · **Status:** ACCEPTED (amends D-054)
+
+**Context:** D-054 v1 pointed the dialog at GitHub Releases and dismissed a version forever
+after one tap, so a student who tapped Later once would never learn about that update again.
+The owner also finalized the destination decision: the dialog should take students to the
+official website once it is live, with the URL kept in exactly one configurable place.
+
+**Decision:**
+1. Destination resolution in `updateAnnouncementFor(...)`: payload `updateUrl` when set, else
+   the `OFFICIAL_WEBSITE_URL` constant (`net/RemoteConfig.kt`, empty until the site is live).
+   The same constant drives the About website row (`AboutLinks.website` derives from it), so
+   going live is one line plus an app update. Bundled/generator `updateUrl` defaults are empty.
+2. "Later" (and the confirm button, which also records handling) snoozes the same
+   `versionCode` for 7 days (`UPDATE_SNOOZE_DURATION_MS`) instead of dismissing forever.
+   Prefs keys `updateSnoozedVersionCode` + `updateSnoozeUntilMs`; the legacy
+   `updateSeenVersionCode` is still written for compatibility and migrated on read
+   (snoozed 7 days from first read). A higher payload versionCode always shows immediately.
+3. Dialog confirm label is now "Open download page" (destination is the website), not
+   "Download update".
+4. The decision function stays pure and JVM-tested (snooze window, expiry reminder,
+   newer-wins, website fallback, both-blank silent) — 6 tests in `Phase3RemoteConfigTest`.
+
+**Files:** `net/RemoteConfig.kt`, `net/RemoteConfigManager.kt`, `ui/state/PrefsStore.kt`,
+`ui/state/AppViewModel.kt`, `ui/screens/AboutScreen.kt`, `ui/shell/RootShell.kt`,
+`res/values/strings.xml`, `scripts/generate_firebase_config.py`,
+`app/src/test/.../Phase3RemoteConfigTest.kt`, `docs/RELEASE_WORKFLOW.md`.
+
+## D-056 — API-key help lives in Settings: 3 steps + video tutorial button
+
+**Date:** 2026-12-10 · **Status:** ACCEPTED
+
+**Context:** the owner's fresh screenshots showed first-run students reaching the
+"Get a free key" button with no explanation of what an API key is or what to do next.
+
+**Decision:** the Settings/welcome sheet shows three numbered steps directly above the
+existing "Get a free key" button, plus a full-width "Watch the video tutorial" outline
+button under it opening the owner's YouTube Short (`KEY_TUTORIAL_VIDEO_URL` in
+`ui/components/PenguinSheets.kt`, the single place to change it). Same full-width outline
+button style as the other external key-help action in the sheet.
+
+**Files:** `ui/components/PenguinSheets.kt`, `res/values/strings.xml`,
+`README.md` (Getting started section links the same video).
+
+## D-057 — Official penguin logo applied: launcher icon + About badge (rasterised from SVG)
+
+**Date:** 2026-12-10 · **Status:** ACCEPTED
+
+**Context:** the launcher icon was still the untouched Android Studio template (green grid
+background `#3DDC84`, default foreground). The owner supplied `penguin-logo-new.svg`
+(2048×2048, 135 paths, 11 linear gradients, C2PA metadata; a close-up penguin head on a light
+rounded plate with a slightly darker outer background).
+
+**Decision:**
+1. Rasterise, do not hand-convert to VectorDrawable — gradient fidelity is guaranteed from the
+   2048 source, and launcher icons are density buckets anyway. Clean source (metadata stripped)
+   kept at `docs/assets/penguin-logo.svg` for re-exports and the website.
+2. Adaptive foreground = full artwork scaled 1.12× centred (plate near full-bleed; checked in
+   circle/squircle mask simulations — eye, beak and feather tuft stay in the safe zone).
+   Backdrop `drawable/ic_launcher_background.xml` = solid `#D6E2EC` (artwork outer colour).
+   No `<monochrome>` layer (a full-colour illustration would theme muddy).
+3. Legacy mipmaps regenerated as PNG (48–192); round variants genuinely circle-cropped.
+   Old template `.webp` files and `ic_launcher_foreground.xml` deleted.
+4. In-app: the About header uses the new badge (`drawable-xxxhdpi/penguin_logo_badge.png`,
+   1024, outer-background path dropped, cropped to the plate, transparent corners). The
+   transparent cutout `penguin_nobg.xml` is KEPT for `PenguinEmptyState` (circle plate) and
+   the `PenguinLottieStage`/splash fallbacks, where a cutout, not a badge, is correct.
+
+**Files:** `docs/assets/penguin-logo.svg`, `res/drawable-xxxhdpi/ic_launcher_foreground.png`,
+`res/drawable-xxxhdpi/penguin_logo_badge.png`, `res/drawable/ic_launcher_background.xml`,
+`res/mipmap-anydpi-v26/ic_launcher.xml`, `res/mipmap-anydpi-v26/ic_launcher_round.xml`,
+`res/mipmap-*/ic_launcher*.png`, `ui/screens/AboutScreen.kt`.
+
+## D-058 — Launcher artwork at native scale (1.0×), superseding D-057 scale
+
+**Date:** 2026-12-11 · **Status:** ACCEPTED
+
+**Context:** D-057 scaled the artwork 1.12× so the plate would fill the adaptive canvas
+edge-to-edge. On the owner's tablet the icon read as over-zoomed — the penguin face felt
+cropped — while the About badge (native scale) looked correct.
+
+**Decision:** adaptive foreground, legacy mipmaps and round crops use the artwork at native
+1.0× scale, exactly as designed (plate inset on the `#D6E2EC` backdrop). Geometrically the
+whole face (tuft, eye, beak) sits inside even a pure-circle mask at 1.0×, so nothing crops
+on any launcher; the plate's own rounded corners read as the icon shape. About badge
+unchanged (already 1.0×).
+
+**Files:** `res/drawable-xxxhdpi/ic_launcher_foreground.png`, `res/mipmap-*/ic_launcher*.png`.
+
+## D-059 — Launcher artwork at 0.8× (owner QA round 2)
+
+**Date:** 2026-12-11 · **Status:** ACCEPTED (supersedes D-058 scale only)
+
+**Context:** at native 1.0× (D-058) the owner still found the home-screen icon over-zoomed
+versus the About badge presentation. The owner's home launcher is a third-party app
+(`ginlemon.flowerfree`), which may scale adaptive icons up and cache icon bitmaps across
+reinstalls.
+
+**Decision:** foreground + legacy mipmaps regenerated at 0.8× centred on the `#D6E2EC`
+backdrop (plate ≈67% of canvas; whole plate inside even a circle mask). After installing,
+the launcher process is force-stopped to bust its icon cache so the new size is actually
+seen. About badge unchanged.
+
+**Files:** `res/drawable-xxxhdpi/ic_launcher_foreground.png`, `res/mipmap-*/ic_launcher*.png`.

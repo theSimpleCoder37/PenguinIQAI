@@ -9,6 +9,7 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -72,11 +73,14 @@ fun FilterRow(
     onOpenChapterPicker: () -> Unit,
     modifier: Modifier = Modifier,
     chapterOptional: Boolean = true,
+    // H: one-time coach mark shown below the pills.
+    coachText: String? = null,
+    onCoachDismiss: () -> Unit = {},
 ) {
-    Box(
-        modifier = modifier.fillMaxWidth(),
-        contentAlignment = Alignment.TopCenter,
-    ) {
+    // Owner QA (2026-12-09): this was a Box with the coach bubble as a second
+    // child — the bubble stacked ON TOP of the selector pills and hid them.
+    // A Column keeps the pills visible with the coach mark below them.
+    Column(modifier = modifier.fillMaxWidth()) {
         BoxWithConstraints(
             modifier = Modifier
                 .widthIn(max = ReaderMaxWidthDp)
@@ -85,13 +89,17 @@ fun FilterRow(
         ) {
             val compact = LocalConfiguration.current.screenWidthDp < CompactMaxWidthDp
             val maxChipWidth = selectorChipMaxWidthDp(maxWidth.value.roundToInt(), compact).dp
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
+            // Owner QA (2026-12-09): the chips hug the left edge and the row
+            // looks unbalanced on wide screens. Centre the row as a group:
+            // when both chips fit, the Box centres their combined width; when
+            // they do not fit, the Row caps at the container width and still
+            // scrolls from the start edge.
+            Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+              Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(S2),
                 verticalAlignment = Alignment.CenterVertically,
-            ) {
+              ) {
                 SelectorChip(
                     text = selectorChipLabel(subject, isChapter = false, chapterOptional = true),
                     contentDescription = selectorChipDescription(
@@ -113,6 +121,22 @@ fun FilterRow(
                     maxWidth = maxChipWidth,
                     enabled = subject != null,
                     onOpen = onOpenChapterPicker,
+                )
+              }
+            }
+        }
+        if (coachText != null) {
+            // Same centring + width cap the pills row uses.
+            Box(
+                modifier = Modifier.fillMaxWidth(),
+                contentAlignment = Alignment.TopCenter,
+            ) {
+                CoachBubble(
+                    text = coachText,
+                    onDismiss = onCoachDismiss,
+                    modifier = Modifier
+                        .widthIn(max = ReaderMaxWidthDp)
+                        .padding(top = 6.dp),
                 )
             }
         }

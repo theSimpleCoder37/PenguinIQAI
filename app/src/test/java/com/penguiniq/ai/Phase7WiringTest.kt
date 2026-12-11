@@ -221,19 +221,19 @@ class Phase7WiringTest {
     @Test
     fun friendlyMessage_copy() {
         assertEquals(
-            "Add your Gemini API key first — open Settings and paste your key.",
+            "Your key is not set up yet. Open Settings and add your free key.",
             friendlyMessage(NetworkFailure.MissingApiKey("r")),
         )
         assertEquals(
-            "That API key isn't working. Check the key in Settings, or create a new one at aistudio.google.com.",
+            "Your key isn't working. Open Settings to check it, or get a new free key.",
             friendlyMessage(NetworkFailure.Unauthorized("r")),
         )
         assertEquals(
-            "That API key isn't working. Check the key in Settings, or create a new one at aistudio.google.com.",
+            "Your key isn't working. Open Settings to check it, or get a new free key.",
             friendlyMessage(NetworkFailure.Forbidden("r")),
         )
         assertEquals(
-            "The request limit for this key has been reached. Wait for it to reset, or try a different key in Settings.",
+            "You have used today's limit for this key. It resets around 1 PM IST.",
             friendlyMessage(NetworkFailure.QuotaExceeded("r")),
         )
         assertEquals(
@@ -245,15 +245,15 @@ class Phase7WiringTest {
             friendlyMessage(NetworkFailure.Dns("r")),
         )
         assertEquals(
-            "The request took too long. Check your connection and try again.",
+            "This took too long. Check your internet and try again.",
             friendlyMessage(NetworkFailure.Timeout("r")),
         )
         assertEquals(
-            "Secure connection failed. Check your internet and try again.",
+            "Your internet isn't stable right now. Try again.",
             friendlyMessage(NetworkFailure.Tls("r")),
         )
         assertEquals(
-            "Textbook data couldn't be accessed right now. Please try again in a bit.",
+            "Textbook data couldn't be reached right now. Please try again in a bit.",
             friendlyMessage(NetworkFailure.SupabaseRlsDenied("r")),
         )
         assertEquals(
@@ -265,26 +265,26 @@ class Phase7WiringTest {
             friendlyMessage(NetworkFailure.RemoteConfigInvalid("r", "x")),
         )
         assertEquals(
-            "I couldn't find this in your textbook. Try rephrasing, or pick a different chapter.",
+            "This topic may not be in the selected textbook section. Try another chapter, or ask it differently.",
             friendlyMessage(NetworkFailure.EmptyContext("r")),
         )
         assertEquals("No answer came back. Please try again.", friendlyMessage(NetworkFailure.EmptyGeneration("r")))
         assertEquals(
-            "Something unexpected came back from the server. Please try again.",
+            "The answer didn't come through properly. Please try again.",
             friendlyMessage(NetworkFailure.MalformedResponse("r")),
         )
         assertEquals(
-            "That image couldn't be used. Try a clearer photo or a different image.",
+            "That image couldn't be used. Try a clearer photo.",
             friendlyMessage(NetworkFailure.UnsupportedImage("r", "bad")),
         )
         assertEquals(
             "This feature isn't available with your current setup.",
             friendlyMessage(NetworkFailure.UnsupportedProviderCapability("r", "vision")),
         )
-        assertEquals("Something went wrong. Please try again.", friendlyMessage(NetworkFailure.Unknown("r")))
+        assertEquals("PenguinIQ AI didn't send an answer. Check your internet and try again.", friendlyMessage(NetworkFailure.Unknown("r")))
         // 5xx keeps its status: transient provider outage gets an accurate message.
         assertEquals(
-            "Google's servers are temporarily busy. Please try again in a moment.",
+            "PenguinIQ AI's server didn't respond. Try again in a moment.",
             friendlyMessage(NetworkFailure.Unknown("r", httpStatus = 503)),
         )
         assertNull(friendlyMessage(NetworkFailure.Cancelled("r"))) // silent reset
@@ -293,7 +293,7 @@ class Phase7WiringTest {
         assertEquals("Type a question or attach an image", friendlyMessage(NetworkFailure.Validation("r", "empty question with no image")))
         assertEquals("Pick a chapter first", friendlyMessage(NetworkFailure.Validation("r", "exercise requires a chapter")))
         assertEquals(
-            "Class 12 is coming soon — Class 11 works today.",
+            "Class 12 is coming soon. Class 11 works today.",
             friendlyMessage(NetworkFailure.Validation("r", "class not available")),
         )
         assertEquals(
@@ -306,7 +306,7 @@ class Phase7WiringTest {
         )
         // retry-after appends rounded-up minutes
         assertEquals(
-            "The request limit for this key has been reached. Wait for it to reset, or try a different key in Settings. Try again in about 3 minutes.",
+            "You have used today's limit for this key. It resets around 1 PM IST. Try again in about 3 minutes.",
             friendlyMessage(NetworkFailure.RateLimited("r", retryAfterSecs = 125)),
         )
     }

@@ -1,6 +1,16 @@
 import org.gradle.api.tasks.PathSensitivity
 import java.util.Properties
 
+// Release signing: credentials live in the gitignored root `key.properties`
+// (storeFile points at the keystore kept outside the repo). When the file is
+// absent (fresh contributor clone), the release build simply stays unsigned
+// and debug builds are unaffected.
+val keystoreProperties = Properties().apply {
+    val f = rootProject.file("key.properties")
+    if (f.exists()) f.inputStream().use(::load)
+}
+val hasReleaseSigning = keystoreProperties.containsKey("storeFile")
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -41,8 +51,22 @@ android {
         )
     }
 
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = file(keystoreProperties.getProperty("storeFile"))
+                storePassword = keystoreProperties.getProperty("storePassword")
+                keyAlias = keystoreProperties.getProperty("keyAlias")
+                keyPassword = keystoreProperties.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
             // F-03: release must be R8-optimised. The previous explicit
             // disable shipped unshrunk, unobfuscated bytecode.
             optimization {

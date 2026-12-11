@@ -25,6 +25,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -64,6 +65,8 @@ fun PenguinToastHost(
         // the content recomposes to an empty pill the instant `toast` flips to null.
         var shown by remember { mutableStateOf(toast) }
         LaunchedEffect(toast) { if (toast != null) shown = toast }
+        // Toast copy comes from resources like every other user-visible string.
+        val undoLabel = stringResource(com.penguiniq.ai.R.string.pg_toast_undo)
 
         val slidePx = with(LocalDensity.current) { 8.dp.roundToPx() }
 
@@ -98,7 +101,7 @@ fun PenguinToastHost(
                                 modifier = Modifier.heightIn(min = 36.dp), // 16.4 touch target
                             ) {
                                 Text(
-                                    text = "Undo",
+                                    text = undoLabel,
                                     style = MaterialTheme.typography.labelLarge,
                                     color = MaterialTheme.colorScheme.inversePrimary,
                                 )

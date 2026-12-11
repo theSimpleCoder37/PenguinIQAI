@@ -87,25 +87,6 @@ Q5. Application: describe one real-life use of the principle studied in $ch, sui
 
     private fun pick(arr: List<*>, seed: Int): Any? = arr[seed % arr.size]
 
-    // ---------------- Info bottom sheets (placeholder content) ----------------
-
-    data class InfoSheet(val title: String, val body: String)
-
-    val INFO: Map<String, InfoSheet> = mapOf(
-        "about" to InfoSheet(
-            "About",
-            "PenguinIQ AI is a study companion for HSC Class 11 Science. It answers questions, builds practice sets and explains ideas with help from your syllabus and textbook.",
-        ),
-        "tutorial" to InfoSheet(
-            "Tutorial",
-            "1) Choose Class 11 and add your Gemini API key in Settings. 2) Pick Answer Maker, Exercise Maker or Learner Buddy. 3) Choose a subject (and, for exercises, a chapter). 4) Ask a question, attach a photo in Answer Maker or Learner Buddy, or generate a practice set in Exercise Maker. Your saved sessions appear in History.",
-        ),
-        "help" to InfoSheet(
-            "Help",
-            "Get a free Gemini API key at aistudio.google.com, then paste it in Settings. Your key is encrypted on this device. Chat and exercise history is stored in the app's local database; if Android backup is on, it may be included in your device backup. A photo you attach is sent to Gemini with that request. If a request fails, check your internet and key, then try again.",
-        ),
-    )
-
     // ---------------- Seeded sessions (demo content) --------------------------
 
     private fun ansAI(sub: String) =
@@ -166,17 +147,16 @@ Refer Fig 4.2 in your textbook for the diagram."""
     // ---------------- Waiting words (rotated every 480ms by the ViewModel) ----
 
     private val WAITING_WORDS: Map<Tool, List<String>> = mapOf(
+        // Production copy pass: trimmed to lines that earn their place — the
+        // specific phase labels (Phase.kt) replace most of the rotation anyway.
         Tool.ANSWER to listOf(
-            "Thinking…", "Pondering…", "Reasoning…", "Recalling…",
-            "Turning pages…", "Searching your textbook…", "Connecting the dots…", "Almost there…",
+            "Thinking…", "Reading your textbook…", "Finding examples…", "Noting sources…",
         ),
         Tool.BUDDY to listOf(
-            "Thinking…", "Warming up…", "Breaking it down…", "Finding easy words…",
-            "Pondering…", "Sipping chai…", "Almost there…",
+            "Thinking…", "Finding easy words…", "Reading your textbook…",
         ),
         Tool.EXERCISE to listOf(
-            "Preparing…", "Composing…", "Checking marks…",
-            "Sharpening pencils…", "Balancing marks…", "Framing Q1…", "Almost done…",
+            "Preparing…", "Reading your textbook…", "Setting marks…",
         ),
     )
 

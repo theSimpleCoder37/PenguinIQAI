@@ -96,18 +96,18 @@ fun phaseMessage(context: PhaseContext): String {
             }
             PhaseKey.RECALLING -> "Recalling our conversation…"
             PhaseKey.DRAFTING -> "Putting it in simple words…"
-            PhaseKey.FINALIZING -> "Wrapping up…"
+            PhaseKey.FINALIZING -> "Almost done…"
         }
         Tool.EXERCISE -> when (context.phase) {
             PhaseKey.UNDERSTANDING -> "Setting up your exercise…"
             PhaseKey.READING_IMAGE -> "Setting up your exercise…" // not emitted by Exercise
             PhaseKey.SEARCHING_TEXTBOOK -> when (chapter) {
-                null -> "Collecting key concepts…"
+                null -> "Reading your textbook…"
                 else -> "Collecting chapter $chapter concepts…"
             }
-            PhaseKey.RECALLING -> "Collecting key concepts…" // not emitted by Exercise
+            PhaseKey.RECALLING -> "Reading your textbook…" // not emitted by Exercise
             PhaseKey.DRAFTING -> "Structuring your questions…"
-            PhaseKey.FINALIZING -> "Balancing marks…"
+            PhaseKey.FINALIZING -> "Setting marks…"
         }
     }
 }

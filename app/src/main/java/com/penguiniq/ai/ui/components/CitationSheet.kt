@@ -15,9 +15,11 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.penguiniq.ai.R
 import com.penguiniq.ai.net.Citation
 import com.penguiniq.ai.ui.theme.PillShape
 import com.penguiniq.ai.ui.theme.S3
@@ -91,7 +93,7 @@ fun CitationDetailSheet(
         val sourceText = citation.text
         if (sourceText.isNullOrBlank()) {
             Text(
-                text = "Source text not available for this citation.",
+                text = stringResource(R.string.pg_citation_detail_unavailable),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -118,7 +120,7 @@ fun CitationDetailSheet(
                 onClick = { clipboard.setText(AnnotatedString(sourceText)) },
             ) {
                 Text(
-                    text = "Copy source text",
+                    text = stringResource(R.string.pg_citation_copy_source),
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.primary,
                 )

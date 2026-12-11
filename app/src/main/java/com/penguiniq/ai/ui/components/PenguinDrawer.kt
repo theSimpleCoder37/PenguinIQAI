@@ -40,9 +40,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.penguiniq.ai.data.Session
 import com.penguiniq.ai.data.Tool
+import androidx.compose.ui.res.stringResource
+import com.penguiniq.ai.R
 import com.penguiniq.ai.data.fmtDate
 import com.penguiniq.ai.data.toolLabel
-import com.penguiniq.ai.ui.state.InfoSheetKind
 import com.penguiniq.ai.ui.theme.E1
 import com.penguiniq.ai.ui.theme.E2
 import com.penguiniq.ai.ui.theme.IconSizeSm
@@ -58,7 +59,7 @@ import com.penguiniq.ai.ui.theme.drawerWidthDp
  * Drawer (frontend.md §3.6; roadmap 7.1) — responsive width (~82 % of window,
  * clamped 260–400 dp; phone look ≈ old 296 preserved), inset 8, shared surface radius, e2, bg --bg.
  * Header "PenguinIQ AI" + ChevronLeft close; per-tool heading (→ history) +
- * last-3 session rows (→ resume); footer About/Tutorial/Help (→ InfoSheet).
+ * last-3 session rows (→ resume); footer About/Help (→ About and Help screens).
  */
 @Composable
 fun PenguinDrawer(
@@ -66,7 +67,7 @@ fun PenguinDrawer(
     klass: String? = null,
     onOpenHistory: (Tool) -> Unit,
     onResume: (Tool, String) -> Unit,
-    onOpenInfo: (InfoSheetKind) -> Unit,
+    onOpenInfo: (DrawerLink) -> Unit,
     onClose: () -> Unit,
     drawerState: androidx.compose.material3.DrawerState,
     gesturesEnabled: Boolean = true,
@@ -93,7 +94,7 @@ fun PenguinDrawer(
             ) {
                 // Content root: bottom (+ gesture sides) inset only — the top
                 // inset lives on the sheet above, so no double top padding.
-                // Footer (About/Tutorial/Help) clears the 3-button nav bar.
+                // Footer (About/Help) clears the 3-button nav bar.
                 Column(
                     modifier = Modifier
                         .navigationBarsPadding()
@@ -118,6 +119,9 @@ fun PenguinDrawer(
     }
 }
 
+/** Drawer footer destinations (About / Help / Learn real screens). */
+enum class DrawerLink { ABOUT, HELP }
+
 @Composable
 private fun DrawerHeader(klass: String?, onClose: () -> Unit) {
     Row(
@@ -136,7 +140,7 @@ private fun DrawerHeader(klass: String?, onClose: () -> Unit) {
                 text = if (klass != null) {
                     (if (klass.startsWith("Class")) klass else "Class " + klass) + " · HSC Science"
                 } else {
-                    "Not set up yet"
+                    stringResource(R.string.pg_drawer_setup_pending)
                 },
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -169,7 +173,7 @@ private fun ColumnScope.DrawerBody(
                 .take(3)
             if (recent.isEmpty()) {
                 Text(
-                    text = "No sessions yet",
+                    text = stringResource(R.string.pg_drawer_no_sessions),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(8.dp),
@@ -185,7 +189,7 @@ private fun ColumnScope.DrawerBody(
 }
 
 @Composable
-private fun DrawerFooter(onOpenInfo: (InfoSheetKind) -> Unit) {
+private fun DrawerFooter(onOpenInfo: (DrawerLink) -> Unit) {
     // Alignment fix: footer start is S2 (8 dp) + TextButton's own 16 dp
     // content padding = labels at 24 dp — exactly aligned with the header
     // title and the session-row titles (12 body margin + 12 row padding).
@@ -196,9 +200,8 @@ private fun DrawerFooter(onOpenInfo: (InfoSheetKind) -> Unit) {
             .padding(start = S2, end = S5, bottom = S5, top = S3),
     ) {
         listOf(
-            "About" to InfoSheetKind.ABOUT,
-            "Tutorial" to InfoSheetKind.TUTORIAL,
-            "Help" to InfoSheetKind.HELP,
+            stringResource(R.string.pg_drawer_about) to DrawerLink.ABOUT,
+            stringResource(R.string.pg_drawer_help) to DrawerLink.HELP,
         ).forEach { (label, kind) ->
             TextButton(
                 onClick = { onOpenInfo(kind) },

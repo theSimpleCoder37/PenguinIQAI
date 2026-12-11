@@ -1,6 +1,21 @@
 # Current State — PenguinIQ AI
 
-> **Last updated:** 2026-12-08 · **Branch:** `test-branch` · **Code HEAD:** `f904598`
+> **Last updated:** 2026-12-10 (release-ready pass) · **Branch:** `test-branch` · **Code HEAD:** `28366a9`
+> **Latest work (production-polish pass, uncommitted):** Help (`Routes.HELP` →
+> `ui/screens/HelpScreen.kt`, five FAQs + why-answers-look-different + wrong-answer path + WhatsApp
+> community with its pre-flight dialog) and Learn (`Routes.LEARN` → `ui/screens/LearnScreen.kt`,
+> six Lottie-poster module cards with sample-state CTAs) are now real routes. The `InfoSheet`
+> system is retired (composable, `MockAi.INFO`, `InfoSheetKind`, `UiEvent.OpenInfo` all removed).
+> First-answer card (`ui/components/FirstAnswerCard.kt`), local-only feedback dialog
+> (`ui/components/FeedbackDialog.kt` → `PrefsStore.saveFeedback`), and exactly three coach marks
+> (`ui/components/CoachMark.kt`: filter row, Exercise generate, Buddy language chip) are wired. Four official Font Awesome Free 6.7.2 brand SVGs were
+> converted 1:1 into `res/drawable/ic_{whatsapp,instagram,github,linkedin}.xml` (24 dp, original
+> geometry untouched) and rendered in a 24 dp glyph / 48 dp target row with merged TalkBack labels.
+> Social URLs live in the private `AboutLinks` object — **all four are live** from the owner's
+> 2026-12-09 links (WhatsApp group, Instagram, LinkedIn, GitHub). A failed external open shows a
+> short toast instead of failing silently. JVM **707/707**, debug build green, lint **0 errors /
+> 118 warnings / 3 hints**; debug APK installed on the connected TB336FU and launched. Owner visual
+> and TalkBack check is pending.
 > **Working tree:** clean — prompt v3 + F-01…F-07 + all 2026-12-08 refinements committed and pushed as `33ea790` on `test-branch`
 > **Latest:** all three prompts rewritten as v3 (30,000-token ceilings, byte-identical shared SVG
 > contract, four-section HSC exercises) and v2 assets retired; the owner's device QA feedback is
@@ -22,7 +37,7 @@
 > **Last verified (2026-12-08):** JVM **707 / 0 failures / 0 errors / 12 skipped** (59 files);
 > `:app:assembleDebug` and optimized `:app:assembleRelease` BUILD SUCCESSFUL; release APK
 > **5,476,548 bytes**, SHA-256 `3b240a03326aa182e80e5f4433c9b0ba3776cdf2b42011b36f279127ae3171ec`;
-> debug APK **30,240,537 bytes**, SHA-256 `f103b66c8b52e0e268d7d2ac7a26412cf4472181d9ce890d774433e15e685ba8`
+> debug APK **30,235,846 bytes**, SHA-256 `b0b3189816c0ba1711a7d30b401ff165efacc1327f90b7d423178891b47cc096` (About polish: icon-only badges, license block removed, name bold+italic + role line)
 > (final; includes the option/subpart hard-break renderer fix and was installed on TB336FU).
 > `:app:lintDebug` is verified below; the earlier wireless-ADB Gradle exit-1 quirk still applies to
 > instrumented runs (`ExerciseLottieRenderTest` XML **1 / 0**, `ChatLottieParseTest` **2 / 0**,
@@ -43,7 +58,8 @@
 | Overall | SVG diagrams render in all three tools; streaming/scroll path hardened; first-run Home keykeeper animation plus Chat/Exercise empty-state heroes; UI-12 keeps the last composition and crossfades asset changes so selecting subject/chapter does not flash or restart the animation; the Exercise heroes are measured inside the scrolling body and horizontally centred with their copy below; Phase 18.12 compact Subject/Chapter chips, Buddy reply-language footer and a 16/12/full shape system are implemented |
 | Class support | Class 11 only; Class 12 visible but **disabled** with "Coming soon" (`VERIFIED`) |
 | Release readiness | Source-level audit fixed: F-01…F-07; release is R8-optimized, version gate enforced, disabled providers/retrieval fail closed; no CI remains (`VERIFIED` for source/build, runtime QA pending) |
-| Working tree | `test-branch`: UI-7…UI-14 committed at `f904598`; prompt v3 + F-01…F-07 fixes uncommitted. JVM **684/684**, debug + optimized release builds green; owner prompt/visual/release-install QA pending |
+| Working tree | `test-branch`: UI-7…UI-14 committed at `f904598`, prompt v3 + F-01…F-07 committed at `28366a9`; the production-polish pass (copy rewrite, onboarding skip + key gate, About route, brand icons) is uncommitted. JVM **707/707**, debug build green. Owner prompt/visual/release-install QA pending |
+| About screen | Route + `AboutScreen.kt` + four brand VectorDrawables **VERIFIED** by JVM/build/lint; all four social destinations **VERIFIED** (owner-supplied live URLs); APK installed on TB336FU; on-device visual/TalkBack **UNVERIFIED** (owner checking) |
 
 ---
 
@@ -763,88 +779,28 @@ covered by JVM tests but not by an interactive pass.
 
 ## NEXT ACTION
 
-**The 2026-12-08 device-QA refinement is complete at source/build level; owner device QA is pending.**
-The debug APK is `app/build/outputs/apk/debug/app-debug.apk` (30,239,990 bytes, SHA-256
-`d5215c1b…62b1f79`); the release build is `app/build/outputs/apk/release/app-release-unsigned.apk`
-(5,476,548 bytes, SHA-256 `3b240a03…171ec`, **unsigned** by design). Install the debug APK with
-`adb install -r -t`; do **not** ask the agent to drive the device UI.
+**Update-dialog rework + key tutorial + README screenshots implemented (uncommitted;
+device install pending).** Fresh owner screenshots verified (pills centred everywhere;
+chips-vs-cited-sources mismatch in Answer is an open owner decision, behavior unchanged).
+Update dialog now destinations to the official website (`OFFICIAL_WEBSITE_URL` const in
+`net/RemoteConfig.kt`, empty until the site is live; payload `updateUrl` overrides;
+`AboutLinks.website` derives from the same const) and "Later" snoozes 7 days (D-055).
+Settings/welcome sheet gained 3 API-key steps + YouTube tutorial button (D-056).
+README simplified and embeds the 6 fresh screenshots. Official logo applied same evening:
+adaptive launcher icon + legacy PNGs + About badge (D-057; old template icon deleted, cutout
+kept for fallbacks). JVM **712** tests green, lint 0 errors / 41 warnings, debug APK
+`578419b6…` (30,787,007 B) built and installed on TB336FU 2026-12-11 (icon at 0.8× per
+D-059 after owner found 1.0× still over-zoomed; launcher cache busted via force-stop;
+owner verdict pending).
+**No release APK built or published.**
 
-1. **Answer Maker:** re-run the earlier QA question (`State the second equation of motion…`):
-   the response must now start with the restated question, then a bold `**Answer:**` label, the
-   full derivation, the Hinglish memory trick, and exactly one `**Sources:**` line at the very end
-   with **no** `[S1]`-style tokens anywhere in the body.
-2. **Learner Buddy:** ask "What is Motion?" again: no `[B2]`-style tokens inline; the explanation
-   starts from the basics and defines each term before using it; sources only on the final line.
-3. **Exercise Maker:** regenerate the Motion in a Plane set: marks appear once per section heading
-   (`(1 mark each)` … `(5 marks each)`), **not** after questions, and MCQ option "(c)" renders as
-   "(c)" — not "©" — everywhere in answers, tables and exercises (font-ligature fix).
-4. **30K streams:** a long derivation and a full exercise set must finish without truncation or a
-   transport timeout (READ 60 s, CALL 600 s).
-5. **F-01 flags:** with provider `enabled=false` in Remote Config, Send must fail before any
-   network request; with `retrievalEnabled=false`, Answer/Exercise must fail closed, not silently
-   generate without textbook context.
-6. **F-01 version gate:** a cached or fetched payload whose `minAppVersionCode` is above the
-   installed app must not activate; the previous config stays in use.
-7. **F-02 drafts/sessions:** type quickly then Send/New Chat; the final draft and session list must
-   match the screen, including delete/undo and process-death recovery.
-8. **F-04 images:** attach a normal photo (downscaled ≤1280 px) and a non-decodable/oversized file;
-   the second must fail gracefully and leave no partial file in `files/attachments`.
-9. **F-06/F-07:** background/foreground or rotate and confirm state continuity; tap the tool pill at
-   its visual edge — the 48 dp wrapper must respond.
-10. **Chapter search by number:** type `4` (chapter 4 first), `1` (1 then 10–14), `12`,
-    `chapter 4`, `unit 12`; a title like `sound` or `trigon` must still work; `99` shows
-    "No matches".
-11. **Splash motion:** cold start is ~1/3 screen width and 1×/3.6 s; warm start is 1.15×/2.9 s;
-    reduced motion and asset failure hold the 1.5 s poster — no blank frame on rotation.
-12. **Theme/aspects:** splash stays dark in light theme with light bar icons; tall phone, tablet,
-    split-screen and landscape show the whole character (no crop/stretch).
+**Owner next:** (1) QA the centred pills on the tablet; (2) capture the six README screenshots
+per `docs/screenshots/README.md`; (3) share the website URL when live; (4) decide the commit
+split for the whole polish pass. Then the signed-release rehearsal in
+`docs/RELEASE_WORKFLOW.md`.
 
-After owner sign-off, fix any findings and run `python3 scripts/validate-memory.py`. Do **not**
-commit or push without being asked.
-
-1. If a *new* freeze appears later: use **low-overhead** evidence — reset `dumpsys gfxinfo`,
-   capture `framestats`, or add one-shot timing around Markdown/LaTeX/table/diagram draw. **Do
-   not** run `am profile --sampling 1000` again; it caused an ANR on this debug build (KI-T2).
-   Remaining known bounded cost: active-tail scan/split is linear within the 6k/12k caps (KI-09).
-
-### P0-stream evidence (earlier reference)
-
-| Check | Result |
-|---|---|
-| JVM unit tests | **640 / 0 failures / 0 errors / 12 skipped** (52 files) |
-| `:app:assembleDebug` | SUCCESSFUL, APK 34,184,000 bytes (2026-11-29); `adb install -r` **Success** 2026-11-29 08:51 |
-| `:app:lintDebug` | 0 errors, 43 warnings, 3 hints; only changed-file warning is the existing
-`Configuration.screenWidthDp` note in `FilterRow.kt` |
-| Focused P0 suites | `StreamingPatchGateTest` + `StreamingRenderCacheTest` green |
-| SVG-P0 fix | `KsvgDiagramRenderer.parse()` runs sanitise + polish + hash + KSVG parse on `Dispatchers.Default` |
-| SVG-DRAW fix | one `KSVGDrawable` per parsed document; scene prewarmed off-main; `draw()` no longer rebuilds the tree |
-| Device draw benchmark | before: first **42.15 ms**, later 2.47 ms; after: main first **1.92 ms**, later **1.65 ms**, prewarm **173.87 ms** off-main |
-| Device `DiagramRenderTest` | **8/8 passed** (XML `failures="0"`; Gradle exit 1 is the wireless-ADB bug) |
-| Device feel after SVG-DRAW | **Owner confirmed smooth** around SVG diagrams (2026-11-28); no hard freeze reported |
-| Remaining freeze evidence | Pre-fix: 37 frames over 300 ms, worst 1.4–2.9 s; traversal 1.0–1.25 s, GPU 2–6 ms; recording gaps up to 1.471 s at diagram cards |
-| Flake note | `RendererPerformanceTest.split_for_streaming_is_linear_in_input_size` failed once earlier; passed isolated and in the latest full runs; timing gate, not a deterministic regression. |
-
-### Known tooling defect (not our code)
-
-`./gradlew :app:connectedDebugAndroidTest` reports "There were failing tests" on this machine
-even when every test passes. Cause: **Google Issue 556780790** — AGP 9.4.x percent-encodes the
-device id, and any wireless-ADB serial containing a colon (`192.168.0.103:40193`) misses the
-per-device pass/fail lookup; only `test-result-exit-code.txt` contains `1`. The HTML/XML report
-says 0 failures, and raw `am instrument` prints `OK`. Fixed in AGP 9.5.0-alpha06 (not adopted).
-Workaround: read the XML/report, or use a USB serial.
-
----
-
-## Test health
-
-| Suite | Command | State |
-|---|---|---|
-| JVM unit | `./gradlew :app:testDebugUnitTest` | green, 707 tests / 59 files (12 skipped live-tests) |
-| Instrumented | `./gradlew :app:connectedDebugAndroidTest` | Lottie parse **2/2**, Chat pixel render **1/1**, Exercise pixel render **1/1** (XML); task still reports spurious FAILED on wireless ADB (see above) |
-| Build | `./gradlew :app:assembleDebug` | green |
-| Memory | `python3 scripts/validate-memory.py` | 37 passed, 2 warnings, 0 failures (39 checks); warnings are duplicate prose + 301 KiB budget |
-| Lint | `./gradlew :app:lintDebug` | 0 errors, 47 warnings, 3 hints |
 
 ## Blockers
 
-None.
+None. TB336FU wireless ADB port rotates every session (last seen `<old-ip>:34455`, also
+visible as an mDNS TLS device) — if `adb devices` is empty, run `adb reconnect offline` and wait.

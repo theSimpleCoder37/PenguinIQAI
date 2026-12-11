@@ -1,6 +1,0 @@
-<animated-vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:drawable="@drawable/penguin">
-  <target
-      android:name="penguin"
-      android:animation="@animator/penguin_intro"/>
-</animated-vector>

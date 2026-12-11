@@ -42,6 +42,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -59,6 +60,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.penguiniq.ai.R
 import com.penguiniq.ai.data.Syllabus
 import com.penguiniq.ai.data.searchChapters
 import com.penguiniq.ai.data.searchSubjects
@@ -75,6 +77,12 @@ import com.penguiniq.ai.ui.theme.ThemePref
  * Shared geometry: handle 36×4 r-full, max-h 78%, top shared surface radius, e2, 250 ms slide;
  * persist-on-change (no save button). Body column: gap 16, padding 12/24/32.
  */
+
+/**
+ * Video tutorial that shows a first-time student how to create a free
+ * Gemini API key. Change this one line if the video ever moves.
+ */
+internal const val KEY_TUTORIAL_VIDEO_URL: String = "https://youtube.com/shorts/evXCdiNwEiQ"
 
 /**
  * Batch 4B (#17): made `internal` so CitationDetailSheet can reuse the same
@@ -314,31 +322,36 @@ private fun UsageWarningBanner(
 
     val (title, body) = when {
         genLevel == WarnLevel.FULL && embLevel == WarnLevel.FULL ->
-            "Daily limit reached" to
-                "Both Generation and Embedding quotas are used up.$resetSuffix"
+            stringResource(R.string.pg_usage_warn_full_both) to
+                stringResource(R.string.pg_usage_full_both_body, resetSuffix)
         genLevel == WarnLevel.FULL ->
-            "Generation limit reached" to
-                "Answer and Exercise generation will fail until reset.$resetSuffix"
+            stringResource(R.string.pg_usage_warn_full_answers) to
+                stringResource(R.string.pg_usage_full_answers_body, resetSuffix)
         embLevel == WarnLevel.FULL ->
-            "Embedding limit reached" to
-                "New questions can't retrieve textbook sources until reset.$resetSuffix"
+            stringResource(R.string.pg_usage_warn_full_search) to
+                stringResource(R.string.pg_usage_full_search_body, resetSuffix)
         maxLevel == WarnLevel.CRITICAL -> {
             val which = when {
                 genLevel == WarnLevel.CRITICAL && embLevel == WarnLevel.CRITICAL ->
-                    "both quotas"
-                genLevel == WarnLevel.CRITICAL -> "Generation ($genLeft left)"
-                else -> "Embedding ($embLeft left)"
+                    stringResource(R.string.pg_usage_crit_both)
+                genLevel == WarnLevel.CRITICAL ->
+                    stringResource(R.string.pg_usage_crit_gen, genLeft)
+                else ->
+                    stringResource(R.string.pg_usage_crit_search, embLeft)
             }
-            "Almost out" to "Only $which remaining.$resetSuffix"
+            stringResource(R.string.pg_usage_warn_critical) to
+                stringResource(R.string.pg_usage_critical_body, which, resetSuffix)
         }
         else -> {
             val which = when {
                 genLevel == WarnLevel.LOW && embLevel == WarnLevel.LOW ->
-                    "Both quotas are running low"
-                genLevel == WarnLevel.LOW -> "Generation is running low ($genLeft left)"
-                else -> "Embedding is running low ($embLeft left)"
+                    stringResource(R.string.pg_usage_low_both)
+                genLevel == WarnLevel.LOW ->
+                    stringResource(R.string.pg_usage_low_answers, genLeft)
+                else ->
+                    stringResource(R.string.pg_usage_low_search, embLeft)
             }
-            "Heads up" to "$which.$resetSuffix"
+            stringResource(R.string.pg_usage_warn_general) to "$which.$resetSuffix"
         }
     }
 
@@ -443,7 +456,7 @@ private fun UsageSection(
                 // Header: title + reset countdown
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = "Today's Gemini usage",
+                        text = stringResource(R.string.pg_usage_title),
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.weight(1f),
@@ -463,16 +476,16 @@ private fun UsageSection(
                 )
                 UsageRowEnhanced(
                     icon = PenguinIcons.Bolt,
-                    label = "Generation",
-                    subtitle = "flash-lite",
+                    label = stringResource(R.string.pg_usage_answers),
+                    subtitle = stringResource(R.string.pg_usage_answers_note),
                     count = usage.generationCount,
                     limit = generationLimit,
                     leftText = "%,d left".format(genLeft),
                 )
                 UsageRowEnhanced(
                     icon = PenguinIcons.MenuBook,
-                    label = "Embedding",
-                    subtitle = "textbook retrieval",
+                    label = stringResource(R.string.pg_usage_search),
+                    subtitle = stringResource(R.string.pg_usage_search_note),
                     count = usage.embeddingCount,
                     limit = embeddingLimit,
                     // Honest raw embed count. The combined "questions today"
@@ -484,15 +497,22 @@ private fun UsageSection(
                 // to "how many more questions can I ask today?" instead of a
                 // misleading embed-only figure.
                 Text(
-                    text = "≈ %,d more questions today · limited by %s".format(
-                        questionsLeft,
-                        if (limitedByGeneration) "Generation" else "Embedding",
+                    text = stringResource(
+                        R.string.pg_usage_budget,
+        "%,d".format(questionsLeft),
+                        stringResource(
+                            if (limitedByGeneration) {
+                                R.string.pg_usage_budget_answers
+                            } else {
+                                R.string.pg_usage_budget_search
+                            },
+                        ),
                     ),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 Text(
-                    text = "Daily limit resets around 1 PM IST",
+                    text = stringResource(R.string.pg_usage_reset_note),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -525,6 +545,8 @@ fun SettingsSheet(
     classMenuOpen: Boolean,
     modifier: Modifier = Modifier,
     welcome: Boolean = false,
+    /** E key gate: the sheet was opened because the student tried to generate without a key. */
+    keyGateNote: Boolean = false,
     keySaveState: ApiKeySaveState = ApiKeySaveState.Idle,
     connectionTest: com.penguiniq.ai.ui.state.ConnectionTestState? = null,
     onTestConnection: () -> Unit = {},
@@ -540,37 +562,46 @@ fun SettingsSheet(
     val uriHandler = LocalUriHandler.current
 
     SheetScaffold(
-        title = if (welcome) "Welcome to PenguinIQ AI" else "Settings",
+        title = stringResource(if (welcome) R.string.pg_welcome_title else R.string.pg_settings_title),
         onDismiss = onDismiss,
         modifier = modifier,
     ) {
+        // E key gate: one honest line above everything — the student came here
+        // because a generation asked for the key.
+        if (keyGateNote) {
+            Text(
+                text = stringResource(R.string.pg_key_gate_note),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
         // First-run welcome: explain the promise before asking for credentials.
         if (welcome) {
             Text(
-                text = "Clear, exam-ready help for Class 11 Science — grounded in your HSC textbook.",
+                text = stringResource(R.string.pg_welcome_body_heading),
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurface,
             )
             Text(
-                text = "Ask a question, build a practice set, or talk an idea through with Learner Buddy.",
+                text = stringResource(R.string.pg_welcome_body_tools),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         } else if (!isSetup) {
             Text(
-                text = "Add a valid key and choose your class to start studying.",
+                text = stringResource(R.string.pg_welcome_not_setup),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         // Class field — dd-btn opens the CLASS dropdown anchored inside the sheet
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            FieldLabel("Class")
+            FieldLabel(stringResource(R.string.pg_field_class))
             Box {
                 PenguinDropdownButton(
-                    label = klass ?: "Choose class",
+                    label = klass ?: stringResource(R.string.pg_field_class_unselected),
                     onClick = onOpenClassMenu,
-                    contentDescription = "Class: " + (klass ?: "not selected"),
+                    contentDescription = stringResource(R.string.pg_class_cd, klass ?: stringResource(R.string.pg_drawer_setup_pending)),
                     modifier = Modifier.fillMaxWidth(),
                 )
                 if (classMenuOpen) {
@@ -583,12 +614,12 @@ fun SettingsSheet(
                             items = listOf(
                                 PenguinMenuItem(
                                     "Class 11",
-                                    note = "HSC Science",
+                                    note = stringResource(R.string.pg_class_11_note),
                                     enabled = true,
                                 ) { onPickClass("Class 11") },
                                 PenguinMenuItem(
                                     "Class 12",
-                                    note = "Coming soon",
+                                    note = stringResource(R.string.pg_class_12_note),
                                     enabled = false,
                                 ) {},
                             ),
@@ -601,7 +632,7 @@ fun SettingsSheet(
 
         // API key field — min-h 56, r12, focus border primary, eye toggle
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            FieldLabel("Gemini API key")
+            FieldLabel(stringResource(R.string.pg_field_key))
             Surface(
                 shape = SurfaceShape,
                 color = Color.Transparent,
@@ -629,7 +660,7 @@ fun SettingsSheet(
                                 Box(Modifier.weight(1f)) {
                                     if (apiKey.isEmpty()) {
                                         Text(
-                                            text = "Paste your key",
+                                            text = stringResource(R.string.pg_key_placeholder),
                                             style = MaterialTheme.typography.bodyLarge,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
@@ -646,21 +677,21 @@ fun SettingsSheet(
                     )
                     PenguinIconButton(
                         icon = if (showKey) PenguinIcons.Eye else PenguinIcons.EyeOff,
-                        contentDescription = if (showKey) "Hide key" else "Show key",
+                        contentDescription = stringResource(if (showKey) R.string.pg_key_hide else R.string.pg_key_show),
                         onClick = onToggleEye,
                     )
                 }
             }
             Text(
-                text = "Encrypted on this device. It is sent only to Google's Gemini API to generate your answers.",
+                text = stringResource(R.string.pg_key_privacy_note),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             if (apiKey.isNotBlank() || keySaveState == ApiKeySaveState.Failed) {
                 val statusText = when (keySaveState) {
-                    ApiKeySaveState.Saving -> "Saving…"
-                    ApiKeySaveState.Saved -> "Saved on this device"
-                    ApiKeySaveState.Failed -> "Couldn't update the saved key. Try again."
+                    ApiKeySaveState.Saving -> stringResource(R.string.pg_key_saving)
+                    ApiKeySaveState.Saved -> stringResource(R.string.pg_key_saved)
+                    ApiKeySaveState.Failed -> stringResource(R.string.pg_key_save_failed)
                     ApiKeySaveState.Idle -> ""
                 }
                 if (statusText.isNotEmpty()) {
@@ -683,7 +714,7 @@ fun SettingsSheet(
             // while the field is blank or a test is already running.
             val testing = connectionTest?.running == true
             PenguinOutlineButton(
-                text = if (testing) "Testing…" else "Test connection",
+                text = stringResource(if (testing) R.string.pg_key_checking else R.string.pg_key_check),
                 onClick = onTestConnection,
                 enabled = apiKey.isNotBlank() && !testing,
                 modifier = Modifier
@@ -718,9 +749,13 @@ fun SettingsSheet(
         if (!welcome) {
             // Theme segment
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                FieldLabel("Theme")
+                FieldLabel(stringResource(R.string.pg_theme_label))
                 SegmentedPill(
-                    options = listOf("Light", "Dark", "System"),
+                    options = listOf(
+                        stringResource(R.string.pg_theme_light),
+                        stringResource(R.string.pg_theme_dark),
+                        stringResource(R.string.pg_theme_system),
+                    ),
                     selectedIndex = when (themePref) {
                         ThemePref.LIGHT -> 0
                         ThemePref.DARK -> 1
@@ -739,26 +774,44 @@ fun SettingsSheet(
             }
         }
 
+        // Beginner help right at the action: three short steps, the key
+        // button, then the video tutorial. First-run students often do not
+        // know what an API key is, so help sits here instead of only in Help.
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            FieldLabel(stringResource(R.string.pg_key_howto_heading))
+            Text(
+                text = stringResource(R.string.pg_key_howto_steps),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+
         // External key help stays a full-width 48 dp target, not a tiny link.
         PenguinOutlineButton(
-            text = "Get a free Gemini API key",
+            text = stringResource(R.string.pg_get_free_key),
             onClick = { uriHandler.openUri("https://aistudio.google.com/app/apikey") },
+            modifier = Modifier.fillMaxWidth(),
+        )
+
+        PenguinOutlineButton(
+            text = stringResource(R.string.pg_key_video_button),
+            onClick = { uriHandler.openUri(KEY_TUTORIAL_VIDEO_URL) },
             modifier = Modifier.fillMaxWidth(),
         )
 
         if (welcome) {
             Text(
-                text = "Your chat and exercise history is stored in the app's local database. If Android backup is on, it may be included in your device backup.",
+                text = stringResource(R.string.pg_welcome_privacy_note),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(
-                text = "You can change your class, key and theme later from Settings.",
+                text = stringResource(R.string.pg_welcome_change_note),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             PenguinPrimaryButton(
-                text = "Start studying",
+                text = stringResource(R.string.pg_start_studying),
                 onClick = onDismiss,
                 enabled = isSetup,
                 modifier = Modifier.fillMaxWidth(),
@@ -767,9 +820,9 @@ fun SettingsSheet(
                 val keyReady = isValidApiKeyFormat(apiKey.trim())
                 Text(
                     text = when {
-                        klass == null && !keyReady -> "Choose a class and add your key to continue."
-                        klass == null -> "Choose a class to continue."
-                        else -> "Add a valid Gemini API key to continue."
+                        klass == null && !keyReady -> stringResource(R.string.pg_welcome_gate_both)
+                        klass == null -> stringResource(R.string.pg_welcome_gate_class)
+                        else -> stringResource(R.string.pg_welcome_gate_key)
                     },
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -798,8 +851,8 @@ fun PickerSheet(
     modifier: Modifier = Modifier,
 ) {
     val isSubject = kind == com.penguiniq.ai.ui.state.PickerKind.SUBJECT
-    val title = if (isSubject) "Select Subject" else "Select Chapter"
-    val placeholder = if (isSubject) "Search subjects…" else "Search chapters…"
+    val title = stringResource(if (isSubject) R.string.pg_picker_subject_title else R.string.pg_picker_chapter_title)
+    val placeholder = stringResource(if (isSubject) R.string.pg_picker_search_subjects else R.string.pg_picker_search_chapters)
 
     // UI-14: one matcher for both sheets. Chapters accept both title text and
     // the visible chapter number ("4", "chapter 4", "ch-4"), with number hits
@@ -869,7 +922,7 @@ fun PickerSheet(
                 if (query.isNotEmpty()) {
                     PenguinIconButton(
                         icon = PenguinIcons.Close,
-                        contentDescription = "Clear search",
+                        contentDescription = stringResource(R.string.pg_picker_clear_search),
                         onClick = onClearSearch,
                         small = true,
                     )
@@ -886,8 +939,15 @@ fun PickerSheet(
         ) {
             if (items.isEmpty()) {
                 EmptyState(
-                    caption = "Hmm...",
-                    text = "No matches for \u201C$query\u201D",
+                    caption = stringResource(R.string.pg_drawer_no_sessions),
+                    text = stringResource(
+                        if (isSubject) {
+                            R.string.pg_picker_no_matches_subject
+                        } else {
+                            R.string.pg_picker_no_matches_chapter
+                        },
+                        query,
+                    ),
                     penguinSize = 56.dp,
                     compact = true,
                 )
@@ -896,7 +956,7 @@ fun PickerSheet(
                 if (!isSubject && tool != com.penguiniq.ai.data.Tool.EXERCISE) {
                     PickerRow(
                         number = null,
-                        name = "•  Whole subject (all chapters)",
+                        name = stringResource(R.string.pg_picker_whole_subject),
                         selected = chapter == null,
                         onClick = { onPickChapter(null) },
                     )
@@ -993,24 +1053,6 @@ private fun PickerRow(
     }
 }
 
-/** §3.9 InfoSheet — About/Tutorial/Help, exact copy from data.js INFO. */
-@Composable
-fun InfoSheet(
-    kind: com.penguiniq.ai.ui.state.InfoSheetKind,
-    onDismiss: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val info = com.penguiniq.ai.data.MockAi.INFO[kind.name.lowercase()]
-        ?: com.penguiniq.ai.data.MockAi.INFO.getValue("about")
-    SheetScaffold(title = info.title, onDismiss = onDismiss, modifier = modifier) {
-        Text(
-            text = info.body,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
-}
-
 /**
  * Phase 10 — Delete confirmation dialog (History swipe-to-delete).
  * Exact copy: title "Delete this session?", body "This action cannot be
@@ -1029,14 +1071,14 @@ fun DeleteSessionDialog(
         onDismissRequest = onCancel,
         title = {
             Text(
-                text = "Delete this session?",
+                text = stringResource(R.string.pg_delete_title),
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurface,
             )
         },
         text = {
             Text(
-                text = "This action cannot be undone.",
+                text = stringResource(R.string.pg_delete_body),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -1047,7 +1089,7 @@ fun DeleteSessionDialog(
                 modifier = Modifier.testTag("delete_confirm"),
             ) {
                 Text(
-                    text = "Delete",
+                    text = stringResource(R.string.pg_delete_confirm),
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.error,
                 )
@@ -1059,7 +1101,7 @@ fun DeleteSessionDialog(
                 modifier = Modifier.testTag("delete_cancel"),
             ) {
                 Text(
-                    text = "Cancel",
+                    text = stringResource(R.string.pg_delete_cancel),
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.primary,
                 )

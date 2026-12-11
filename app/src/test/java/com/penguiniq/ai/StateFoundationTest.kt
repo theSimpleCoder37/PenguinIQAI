@@ -31,7 +31,8 @@ class StateFoundationTest {
         assertNull(s.tool)
         assertNull(s.subject)
         assertNull(s.chapter)
-        assertEquals(BuddyMode.SIMPLE, s.buddyMode)
+        // Hinglish is the product default (owner decision, 2026-12-09).
+        assertEquals(BuddyMode.HINGLISH, s.buddyMode)
         assertFalse(s.showKey)      // transient, forced false on load
         assertTrue(s.sessions.isEmpty())
         assertTrue(s.activeId.isEmpty())
@@ -153,7 +154,6 @@ class StateFoundationTest {
         val withOverlays = AppUiState(
             drawerOpen = true,
             settingsOpen = true,
-            infoSheet = com.penguiniq.ai.ui.state.InfoSheetKind.ABOUT,
             picker = com.penguiniq.ai.ui.state.PickerKind.SUBJECT,
             dropdown = com.penguiniq.ai.ui.state.DropdownKind.TOOL,
         )
@@ -161,13 +161,11 @@ class StateFoundationTest {
         val resumed = withOverlays.copy(
             drawerOpen = false,
             settingsOpen = false,
-            infoSheet = null,
             picker = null,
             dropdown = null,
         )
         assertFalse(resumed.drawerOpen)
         assertFalse(resumed.settingsOpen)
-        assertNull(resumed.infoSheet)
         assertNull(resumed.picker)
         assertNull(resumed.dropdown)
     }
@@ -209,7 +207,6 @@ class StateFoundationTest {
             draft = "hello",
             drawerOpen = true,
             settingsOpen = true,
-            infoSheet = com.penguiniq.ai.ui.state.InfoSheetKind.HELP,
             picker = com.penguiniq.ai.ui.state.PickerKind.CHAPTER,
             dropdown = com.penguiniq.ai.ui.state.DropdownKind.TOOL,
         )
@@ -222,7 +219,6 @@ class StateFoundationTest {
             waitWords = null,
             drawerOpen = false,
             settingsOpen = false,
-            infoSheet = null,
             picker = null,
             dropdown = null,
         )
@@ -234,7 +230,6 @@ class StateFoundationTest {
         assertNull(after.attached)
         assertFalse(after.drawerOpen)
         assertFalse(after.settingsOpen)
-        assertNull(after.infoSheet)
         assertNull(after.picker)
         assertNull(after.dropdown)
     }

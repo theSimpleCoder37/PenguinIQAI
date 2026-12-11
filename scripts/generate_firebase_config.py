@@ -118,6 +118,10 @@ def build_payload(
     config_version: str,
     prompt_version: str,
     min_app_version_code: int,
+    update_latest_version_code: int = 1,
+    update_title: str = "",
+    update_body: str = "",
+    update_url: str = "https://github.com/theSimpleCoder37/PenguinIQAI/releases",
 ) -> dict:
     answer_text = read_asset(root, ASSET_ANSWER)
     buddy_text = read_asset(root, ASSET_BUDDY)
@@ -134,6 +138,11 @@ def build_payload(
         },
         "providers": DEFAULT_PROVIDERS,
         "flags": DEFAULT_FLAGS,
+        # Update announcement: bump updateLatestVersionCode + copy per release.
+        "updateLatestVersionCode": update_latest_version_code,
+        "updateTitle": update_title,
+        "updateBody": update_body,
+        "updateUrl": update_url,
         # The app stamps fetchedAtMs on activation; 0 means "bundled/first".
         "fetchedAtMs": 0,
     }
@@ -165,6 +174,15 @@ def main() -> int:
         default=DEFAULT_MIN_APP_VERSION_CODE,
         help=f"Minimum app version code (default: {DEFAULT_MIN_APP_VERSION_CODE}).",
     )
+    parser.add_argument("--update-latest-version-code", type=int, default=1)
+    parser.add_argument("--update-title", default="")
+    parser.add_argument("--update-body", default="")
+    parser.add_argument(
+        "--update-url",
+        default="",
+        help="HTTPS download page. Empty = the app falls back to "
+        "OFFICIAL_WEBSITE_URL (net/RemoteConfig.kt, the official website).",
+    )
     parser.add_argument(
         "--out",
         default=None,
@@ -183,6 +201,10 @@ def main() -> int:
         config_version=args.config_version,
         prompt_version=args.prompt_version,
         min_app_version_code=args.min_app_version_code,
+        update_latest_version_code=args.update_latest_version_code,
+        update_title=args.update_title,
+        update_body=args.update_body,
+        update_url=args.update_url,
     )
 
     if args.compact:

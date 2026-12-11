@@ -331,7 +331,7 @@ class Phase9ImageTest {
         val failed = events.filterIsInstance<GenerationEvent.Failed>().single()
         assertTrue(failed.failure is NetworkFailure.UnsupportedImage)
         assertEquals(
-            "That image couldn't be used. Try a clearer photo or a different image.",
+            "That image couldn't be used. Try a clearer photo.",
             friendlyMessage(failed.failure),
         )
     }

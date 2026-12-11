@@ -13,3 +13,7 @@ app/*.py
 
 # Brud Code workspace history
 .brud/
+# Release signing material (never commit; see docs/RELEASE_WORKFLOW.md).
+*.keystore
+*.jks
+key.properties

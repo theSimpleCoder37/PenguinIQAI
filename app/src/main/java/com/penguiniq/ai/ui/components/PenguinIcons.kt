@@ -5,6 +5,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AddComment
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Assignment
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.AttachFile
@@ -53,7 +54,8 @@ object PenguinIcons {
     val NewChat: ImageVector = Icons.Default.AddComment                 // topbar action
     val History: ImageVector = Icons.Default.AccessTime                 // chat topbar action (accessed icon)
     val Delete: ImageVector = Icons.Default.Delete                      // history swipe-to-delete (post-audit)
-    val Copy: ImageVector = Icons.Default.ContentCopy                   // Phase 11R: per-response copy (extended set, existing dep)
+    val Copy: ImageVector = Icons.Default.ContentCopy
+    val Sparkle: ImageVector = Icons.Default.AutoAwesome          // coach bubbles (guidance)
 
     // Batch 5A: usage section glyphs (Settings sheet)
     val Bolt: ImageVector = Icons.Default.Bolt                    // generation (flash-lite)

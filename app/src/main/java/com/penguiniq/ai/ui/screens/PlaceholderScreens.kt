@@ -8,6 +8,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -60,6 +61,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
@@ -79,7 +81,9 @@ import com.penguiniq.ai.ui.components.AiMessageMetaRow
 import com.penguiniq.ai.ui.components.AiText
 import com.penguiniq.ai.ui.components.ChatEmptyState
 import com.penguiniq.ai.ui.components.EmptyState
+import com.penguiniq.ai.ui.components.FirstAnswerCard
 import com.penguiniq.ai.ui.components.ExerciseEmptyState
+import com.penguiniq.ai.ui.components.CoachBubble
 import com.penguiniq.ai.ui.components.FilterRow
 import com.penguiniq.ai.ui.components.FullscreenImageViewer
 import com.penguiniq.ai.ui.components.InputBar
@@ -190,7 +194,7 @@ fun SplashScreen(full: Boolean, onSplashDone: () -> Unit) {
             }
             Spacer(Modifier.height(8.dp))
             Text(
-                text = "curious minds, clear answers",
+                text = stringResource(com.penguiniq.ai.R.string.pg_splash_tagline),
                 style = CaveatTitle,
                 color = MistGrey,
                 textAlign = TextAlign.Center,
@@ -286,10 +290,15 @@ private const val SPLASH_ART_HEIGHT_FRACTION = 0.72f
 
 @Composable
 fun HomeScreen(
-    isSetup: Boolean,
+    /**
+     * E: the first-run welcome shows until the student sets up or picks
+     * "Skip for now". After either, the normal ready Home shows.
+     */
+    showWelcome: Boolean,
     onOpenDrawer: () -> Unit,
     onOpenSettings: () -> Unit,
     onPickTool: (Tool) -> Unit,
+    onSkip: () -> Unit,
 ) {
     Column(
         Modifier
@@ -319,8 +328,11 @@ fun HomeScreen(
                     .padding(horizontal = 24.dp, vertical = 24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                if (!isSetup) {
-                    WelcomeHome(onOpenSettings = onOpenSettings)
+                if (showWelcome) {
+                    WelcomeHome(
+                        onOpenSettings = onOpenSettings,
+                        onSkip = onSkip,
+                    )
                 } else {
                     ReadyHome(onPickTool = onPickTool)
                 }
@@ -330,7 +342,7 @@ fun HomeScreen(
 }
 
 @Composable
-private fun WelcomeHome(onOpenSettings: () -> Unit) {
+private fun WelcomeHome(onOpenSettings: () -> Unit, onSkip: () -> Unit) {
     BoxWithConstraints(
         modifier = Modifier.fillMaxWidth(),
         contentAlignment = Alignment.Center,
@@ -343,14 +355,14 @@ private fun WelcomeHome(onOpenSettings: () -> Unit) {
     }
     Spacer(Modifier.height(24.dp))
     Text(
-        text = "Clear answers. Real practice.",
+        text = stringResource(com.penguiniq.ai.R.string.pg_home_welcome_heading),
         style = MaterialTheme.typography.headlineSmall,
         color = MaterialTheme.colorScheme.onSurface,
         textAlign = TextAlign.Center,
     )
     Spacer(Modifier.height(8.dp))
     Text(
-        text = "Class 11 Science help, step by step and grounded in your HSC textbook.",
+        text = stringResource(com.penguiniq.ai.R.string.pg_home_welcome_body),
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         textAlign = TextAlign.Center,
@@ -358,31 +370,35 @@ private fun WelcomeHome(onOpenSettings: () -> Unit) {
     )
     Spacer(Modifier.height(24.dp))
     PenguinPrimaryButton(
-        text = "Set up PenguinIQ",
+        text = stringResource(com.penguiniq.ai.R.string.pg_home_setup_cta),
         onClick = onOpenSettings,
         modifier = Modifier.fillMaxWidth(),
     )
     Spacer(Modifier.height(12.dp))
     Text(
-        text = "You'll need a free Gemini API key. It is encrypted on this device.",
+        text = stringResource(com.penguiniq.ai.R.string.pg_home_setup_hint),
         style = MaterialTheme.typography.labelSmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         textAlign = TextAlign.Center,
         modifier = Modifier.widthIn(max = GateTextMaxWidth),
     )
     Spacer(Modifier.height(8.dp))
+    // E: skip path — browse without a key; the key is asked for only when the
+    // student first tries to generate (see AppViewModel's send gate).
     Text(
-        text = "Class 12 is coming soon.",
-        style = MaterialTheme.typography.labelSmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        textAlign = TextAlign.Center,
+        text = stringResource(com.penguiniq.ai.R.string.pg_home_skip),
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier
+            .heightIn(min = 48.dp)
+            .clickable(onClick = onSkip),
     )
 }
 
 @Composable
 private fun ReadyHome(onPickTool: (Tool) -> Unit) {
     Text(
-        text = "What are you studying?",
+        text = stringResource(com.penguiniq.ai.R.string.pg_home_ready_heading),
         style = MaterialTheme.typography.headlineSmall,
         color = MaterialTheme.colorScheme.onSurface,
         textAlign = TextAlign.Center,
@@ -393,7 +409,7 @@ private fun ReadyHome(onPickTool: (Tool) -> Unit) {
         color = MaterialTheme.colorScheme.primaryContainer,
     ) {
         Text(
-            text = "Class 11 · HSC Science",
+            text = stringResource(com.penguiniq.ai.R.string.pg_home_klass_pill),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onPrimaryContainer,
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
@@ -410,7 +426,7 @@ private fun ReadyHome(onPickTool: (Tool) -> Unit) {
     }
     Spacer(Modifier.height(16.dp))
     Text(
-        text = "Answers can point back to the textbook section they came from.",
+        text = stringResource(com.penguiniq.ai.R.string.pg_home_ready_footnote),
         style = MaterialTheme.typography.labelSmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         textAlign = TextAlign.Center,
@@ -431,6 +447,15 @@ fun ChatScreen(
     // Batch 5A B3: contextual generation status. Null = no phase (generic
     // waiting words). Default keeps previews and any other caller compiling.
     activePhase: com.penguiniq.ai.net.PhaseContext? = null,
+    // F: one-time first-answer card state + close event.
+    firstAnswerCardSeen: Boolean = true,
+    onDismissFirstAnswerCard: () -> Unit = {},
+    // H: one-time Buddy reply-language coach mark.
+    coachBuddySeen: Boolean = true,
+    onDismissCoachBuddy: () -> Unit = {},
+    // H: one-time subject-filter coach mark (both chat tools).
+    coachFilterSeen: Boolean = true,
+    onDismissCoachFilter: () -> Unit = {},
     onOpenHistory: () -> Unit,
     onBack: () -> Unit,
     onOpenPicker: (com.penguiniq.ai.ui.state.PickerKind) -> Unit,
@@ -495,7 +520,7 @@ fun ChatScreen(
         PenguinTopBar(
             onMenuClick = onBack,
             leftIcon = PenguinIcons.Back,
-            leftContentDescription = "Back",
+            leftContentDescription = stringResource(com.penguiniq.ai.R.string.pg_msg_back),
             center = TopBarCenter.TOOL_PILL,
             tool = tool,
             onToolPillClick = onToggleDropdown,
@@ -526,6 +551,13 @@ fun ChatScreen(
             chapter = chapter,
             onOpenSubjectPicker = { onOpenPicker(com.penguiniq.ai.ui.state.PickerKind.SUBJECT) },
             onOpenChapterPicker = { onOpenPicker(com.penguiniq.ai.ui.state.PickerKind.CHAPTER) },
+            // H: one-time coach mark under the filter pills.
+            coachText = if (!coachFilterSeen) {
+                stringResource(com.penguiniq.ai.R.string.pg_coach_filter)
+            } else {
+                null
+            },
+            onCoachDismiss = onDismissCoachFilter,
         )
 
         // Keep a screen's worth of messages composed on both sides of the
@@ -631,23 +663,20 @@ fun ChatScreen(
         if (messages.isEmpty()) {
             ChatEmptyState(
                 subjectSelected = subject != null,
-                caption = if (subject == null) {
-                    "Let's begin!"
-                } else if (!isBuddy) {
-                    "I'm ready"
-                } else {
-                    "I'm listening"
+                caption = when {
+                    subject == null -> stringResource(com.penguiniq.ai.R.string.pg_chat_caption_no_subject)
+                    !isBuddy -> stringResource(com.penguiniq.ai.R.string.pg_chat_caption_ready_answer)
+                    else -> stringResource(com.penguiniq.ai.R.string.pg_chat_caption_ready_buddy)
                 },
-                text = if (subject == null) {
-                    if (!isBuddy) {
-                        "Pick a subject above, then ask your question."
-                    } else {
-                        "Pick a subject above — then ask me anything!"
-                    }
-                } else if (!isBuddy) {
-                    "Ask a question from your syllabus to begin."
-                } else {
-                    "I'm your Learner Buddy — ask me anything!"
+                text = when {
+                    subject == null && !isBuddy ->
+                        stringResource(com.penguiniq.ai.R.string.pg_chat_empty_subject)
+                    subject == null ->
+                        stringResource(com.penguiniq.ai.R.string.pg_chat_empty_buddy_subject)
+                    !isBuddy ->
+                        stringResource(com.penguiniq.ai.R.string.pg_chat_empty_answer)
+                    else ->
+                        stringResource(com.penguiniq.ai.R.string.pg_chat_empty_buddy)
                 },
                 modifier = Modifier
                     .weight(1f)
@@ -730,6 +759,16 @@ fun ChatScreen(
                                         citations = m.citations,
                                         onCitationClick = onCitationClick,
                                     )
+                                    // F: one-time first-answer card, directly
+                                    // below the first settled answer in the
+                                    // session. Closing it (or the student's
+                                    // first citation tap) persists the flag.
+                                    if (!firstAnswerCardSeen) {
+                                        FirstAnswerCard(
+                                            onClose = onDismissFirstAnswerCard,
+                                            modifier = Modifier.padding(top = 8.dp),
+                                        )
+                                    }
                                 }
                             }
                     }
@@ -759,12 +798,15 @@ fun ChatScreen(
             streaming = streaming,
             onStop = onStop,
             placeholder = when {
-                subject == null -> "Choose a subject to start…"
-                isBuddy -> "Ask Buddy anything…"
-                else -> "Ask a question…"
+                subject == null -> stringResource(com.penguiniq.ai.R.string.pg_send_placeholder_no_subject)
+                isBuddy -> stringResource(com.penguiniq.ai.R.string.pg_send_placeholder_buddy)
+                else -> stringResource(com.penguiniq.ai.R.string.pg_send_placeholder_answer)
             },
-            sendBlockedReason = if (subject == null && !streaming) {
-                "Choose a subject above to send your question."
+            sendBlockedReason = if (subject == null && !streaming && messages.isNotEmpty()) {
+                // Owner QA (2026-12-09): with an empty chat the empty state,
+                // the placeholder and this caption all said the same thing.
+                // The caption now appears only when history is on screen.
+                stringResource(com.penguiniq.ai.R.string.pg_send_blocked_reason)
             } else {
                 null
             },
@@ -782,6 +824,12 @@ fun ChatScreen(
                     },
                 )
             },
+            coachText = if (isBuddy && !coachBuddySeen) {
+                stringResource(com.penguiniq.ai.R.string.pg_coach_buddy)
+            } else {
+                null
+            },
+            onCoachDismiss = onDismissCoachBuddy,
             modifier = Modifier
                 .widthIn(max = ReaderMaxWidthDp)
                 .fillMaxWidth(),
@@ -849,6 +897,9 @@ fun ExerciseScreen(
     onGenerate: () -> Unit,
     onCopied: () -> Unit,
     onOpenSettings: () -> Unit,
+    // H: one-time coach mark above the generate button.
+    coachExerciseSeen: Boolean = true,
+    onDismissCoachExercise: () -> Unit = {},
     dropdown: com.penguiniq.ai.ui.state.DropdownKind?,
     onToggleDropdown: () -> Unit,
     onDismissDropdown: () -> Unit,
@@ -873,7 +924,7 @@ fun ExerciseScreen(
         PenguinTopBar(
             onMenuClick = onBack,
             leftIcon = PenguinIcons.Back,
-            leftContentDescription = "Back",
+            leftContentDescription = stringResource(com.penguiniq.ai.R.string.pg_msg_back),
             center = TopBarCenter.TOOL_PILL,
             tool = Tool.EXERCISE,
             onToolPillClick = onToggleDropdown,
@@ -909,7 +960,7 @@ fun ExerciseScreen(
             chapterOptional = false,
         )
         Text(
-            text = "Build one practice set at a time from the chapter you choose.",
+            text = stringResource(com.penguiniq.ai.R.string.pg_exercise_headline),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier
@@ -978,16 +1029,16 @@ fun ExerciseScreen(
                     else -> ExerciseEmptyState(
                         subjectSelected = subject != null,
                         caption = if (subject == null || chapter != null) {
-                            "Ready when you are"
+                            stringResource(com.penguiniq.ai.R.string.pg_exercise_caption_no_subject)
                         } else {
-                            "One more step"
+                            stringResource(com.penguiniq.ai.R.string.pg_exercise_caption_need_chapter)
                         },
                         text = when {
                             subject == null ->
-                                "Choose a subject and chapter, then generate a practice set."
+                                stringResource(com.penguiniq.ai.R.string.pg_exercise_empty_no_subject)
                             chapter == null ->
-                                "Choose a chapter above, then generate your practice set."
-                            else -> "Generate a practice set for this chapter."
+                                stringResource(com.penguiniq.ai.R.string.pg_exercise_empty_need_chapter)
+                            else -> stringResource(com.penguiniq.ai.R.string.pg_exercise_empty_ready)
                         },
                         availableHeightDp = bodyHeightDp,
                     )
@@ -995,8 +1046,26 @@ fun ExerciseScreen(
             }
         }
 
+        // H: one-time coach mark — pick class, subject and chapter in the
+        // pills above, then generate. Shows once, tap anywhere to dismiss.
+        if (!coachExerciseSeen) {
+            CoachBubble(
+                text = stringResource(com.penguiniq.ai.R.string.pg_coach_exercise),
+                onDismiss = onDismissCoachExercise,
+                modifier = Modifier
+                    .widthIn(max = ReaderMaxWidthDp)
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, top = 0.dp, end = 16.dp, bottom = 8.dp),
+            )
+        }
         PenguinTertiaryButton(
-            text = if (hasExercise) "Replace exercise" else "Generate exercise",
+            text = stringResource(
+                if (hasExercise) {
+                    com.penguiniq.ai.R.string.pg_exercise_replace
+                } else {
+                    com.penguiniq.ai.R.string.pg_exercise_generate
+                },
+            ),
             onClick = requestGenerate,
             enabled = subject != null && chapter != null && !streaming,
             busy = streaming,
@@ -1009,21 +1078,21 @@ fun ExerciseScreen(
     if (confirmReplace) {
         AlertDialog(
             onDismissRequest = { confirmReplace = false },
-            title = { Text("Replace this practice set?") },
+            title = { Text(stringResource(com.penguiniq.ai.R.string.pg_exercise_replace_title)) },
             text = {
-                Text("The current questions will be replaced by a new set. This can't be undone.")
+                Text(stringResource(com.penguiniq.ai.R.string.pg_exercise_replace_body))
             },
             confirmButton = {
                 TextButton(onClick = {
                     confirmReplace = false
                     onGenerate()
                 }) {
-                    Text("Replace")
+                    Text(stringResource(com.penguiniq.ai.R.string.pg_exercise_replace_confirm))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { confirmReplace = false }) {
-                    Text("Cancel")
+                    Text(stringResource(com.penguiniq.ai.R.string.pg_delete_cancel))
                 }
             },
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -1049,9 +1118,9 @@ fun HistoryScreen(
         PenguinTopBar(
             onMenuClick = onBack,
             leftIcon = PenguinIcons.Back,
-            leftContentDescription = "Back",
+            leftContentDescription = stringResource(com.penguiniq.ai.R.string.pg_msg_back),
             center = TopBarCenter.TITLE,
-            title = toolLabel(tool.id) + " history",
+            title = stringResource(com.penguiniq.ai.R.string.pg_history_title),
         )
         if (ordered.isEmpty()) {
             Column(
@@ -1062,13 +1131,27 @@ fun HistoryScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
+                // Owner decision: the title is "History"; the tool shows as its
+                // own small label right below the top bar so both stay honest.
+                Surface(
+                    shape = PillShape,
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    modifier = Modifier.padding(bottom = 8.dp),
+                ) {
+                    Text(
+                        text = toolLabel(tool.id),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    )
+                }
                 EmptyState(
-                    caption = "No sessions yet",
-                    text = "Your saved " + toolLabel(tool.id).lowercase() + " sessions will appear here.",
+                    caption = stringResource(com.penguiniq.ai.R.string.pg_drawer_no_sessions),
+                    text = stringResource(com.penguiniq.ai.R.string.pg_history_empty),
                 )
                 Spacer(Modifier.height(16.dp))
                 PenguinOutlineButton(
-                    text = "Go back",
+                    text = stringResource(com.penguiniq.ai.R.string.pg_history_go_back),
                     onClick = onBack,
                     modifier = Modifier.widthIn(max = 240.dp),
                 )
@@ -1139,10 +1222,11 @@ private fun PreviewHome(
 ) {
     PenguinIQTheme(themePref = themePref) {
         HomeScreen(
-            isSetup = isSetup,
+            showWelcome = !isSetup,
             onOpenDrawer = {},
             onOpenSettings = {},
             onPickTool = {},
+            onSkip = {},
         )
     }
 }

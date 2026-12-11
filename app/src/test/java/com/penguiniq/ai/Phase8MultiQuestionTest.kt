@@ -422,7 +422,7 @@ class Phase8MultiQuestionTest {
         val failed = events.filterIsInstance<AnswerMaker.CombinedEvent.Failed>().single()
         assertTrue(failed.failure is NetworkFailure.Unknown)
         assertEquals(
-            "Google's servers are temporarily busy. Please try again in a moment.",
+            "PenguinIQ AI's server didn't respond. Try again in a moment.",
             friendlyMessage(failed.failure),
         )
     }
@@ -846,7 +846,7 @@ class Phase8MultiQuestionTest {
             failed.failure is NetworkFailure.Unknown,
         )
         assertEquals(
-            "Google's servers are temporarily busy. Please try again in a moment.",
+            "PenguinIQ AI's server didn't respond. Try again in a moment.",
             friendlyMessage(failed.failure),
         )
     }

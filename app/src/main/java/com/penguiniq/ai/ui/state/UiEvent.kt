@@ -16,7 +16,6 @@ sealed class UiEvent {
     data object CloseDrawer : UiEvent()
     data object ScrimTap : UiEvent()          // closes drawer AND all sheets
     data object OpenSettings : UiEvent()      // blocked during splash
-    data class OpenInfo(val kind: InfoSheetKind) : UiEvent()
     data class OpenDropdown(val kind: DropdownKind) : UiEvent()   // toggles
     data object CloseDropdown : UiEvent()   // explicit close — selection/dismiss par toggle
                                             // re-open kar deta tha (PickTool null karta, phir
@@ -37,6 +36,15 @@ sealed class UiEvent {
 
     // --- composer (§7 actions 15–16, 20) ---
     data class SetDraft(val text: String) : UiEvent()
+    // Production pass F: one-time first-answer card.
+    data object DismissFirstAnswerCard : UiEvent()
+    data object DismissCoachFilter : UiEvent()
+    data object DismissCoachExercise : UiEvent()
+    data object DismissCoachBuddy : UiEvent()
+    /** Update announcement: student tapped "Later" (or dismissed). */
+    data object DismissUpdateAnnouncement : UiEvent()
+    /** Update announcement: student tapped "Download update". Shell opens the URL. */
+    data object OpenUpdateAnnouncement : UiEvent()
     data class Attach(val image: AttachImage) : UiEvent()
     data object AttachFailed : UiEvent()      // 16.1: defensive copy fail — toast feedback (§13 addition)
     data object RemoveAttach : UiEvent()
@@ -67,4 +75,12 @@ sealed class UiEvent {
 
     // --- phase 7: Test Connection (SettingsSheet; transient, never persisted) ---
     data class TestConnection(val fieldValue: String) : UiEvent()
+
+    // --- production pass E: skip + key gate ---------------------------------
+    /** Home "Skip for now": browse without a key; the gate appears on first generate. */
+    data object SkipSetup : UiEvent()
+    /** "Send it" in the continue dialog: run the gated generation the student asked for. */
+    data object ContinueAfterSetup : UiEvent()
+    /** "Not now": keep the draft, do nothing. */
+    data object DeclineAfterSetup : UiEvent()
 }

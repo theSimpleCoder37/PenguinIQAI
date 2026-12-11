@@ -3,6 +3,7 @@ package com.penguiniq.ai
 import com.penguiniq.ai.data.Tool
 import com.penguiniq.ai.net.AssetTextReader
 import com.penguiniq.ai.net.RemoteConfigSnapshot
+import com.penguiniq.ai.net.updateAnnouncementFor
 import com.penguiniq.ai.net.CONFIG_SCHEMA_VERSION
 import com.penguiniq.ai.net.ConfigDisk
 import com.penguiniq.ai.net.ConfigSource
@@ -481,5 +482,92 @@ class Phase3RemoteConfigTest {
         assertFalse(encoded.contains("embedding", ignoreCase = true))
         // Buddy threshold constant preserved from Phase 1.
         assertEquals(0.60, RemoteConfigSnapshot.BUDDY_FALLBACK_THRESHOLD, 0.0)
+    }
+
+    // ---- update announcement decision (release workflow) ----
+
+    private fun payloadWithUpdate(
+        latest: Int = 2,
+        title: String = "Version 1.1 is ready",
+        body: String = "Faster answers and bug fixes.",
+        url: String = "https://penguiniq.example/download",
+    ): WirePayload = payload().copy(
+        updateLatestVersionCode = latest,
+        updateTitle = title,
+        updateBody = body,
+        updateUrl = url,
+    )
+
+    @Test
+    fun update_shows_for_newer_unsnoozed_version() {
+        val announcement = updateAnnouncementFor(payloadWithUpdate(), installedVersionCode = 1)
+        assertNotNull(announcement)
+        assertEquals(2, announcement?.versionCode)
+        assertEquals("Version 1.1 is ready", announcement?.title)
+    }
+
+    @Test
+    fun update_hidden_when_not_newer() {
+        assertNull(updateAnnouncementFor(payloadWithUpdate(latest = 1), installedVersionCode = 1))
+        assertNull(updateAnnouncementFor(payloadWithUpdate(latest = 0), installedVersionCode = 1))
+    }
+
+    @Test
+    fun update_snoozed_version_hidden_until_expiry_then_reminds() {
+        val now = 1_000_000L
+        // Snoozed and not yet expired: hidden.
+        assertNull(
+            updateAnnouncementFor(
+                payloadWithUpdate(), installedVersionCode = 1,
+                snoozedVersionCode = 2, snoozeUntilMs = now + 60_000, nowMs = now,
+            ),
+        )
+        // Snooze expired (the 7-day reminder): shows again.
+        assertNotNull(
+            updateAnnouncementFor(
+                payloadWithUpdate(), installedVersionCode = 1,
+                snoozedVersionCode = 2, snoozeUntilMs = now, nowMs = now,
+            ),
+        )
+        // A newer version than the snoozed one always shows.
+        assertNotNull(
+            updateAnnouncementFor(
+                payloadWithUpdate(latest = 3), installedVersionCode = 1,
+                snoozedVersionCode = 2, snoozeUntilMs = now + 60_000, nowMs = now,
+            ),
+        )
+    }
+
+    @Test
+    fun update_falls_back_to_website_url_when_payload_url_blank() {
+        val announcement = updateAnnouncementFor(
+            payloadWithUpdate(url = ""),
+            installedVersionCode = 1,
+            fallbackUrl = "https://penguiniq.example/download",
+        )
+        assertEquals("https://penguiniq.example/download", announcement?.url)
+        // Both blank: silent, never a broken dialog. (Explicit empty fallback:
+        // the production default is the live website URL since v1.0.)
+        assertNull(
+            updateAnnouncementFor(
+                payloadWithUpdate(url = ""),
+                installedVersionCode = 1,
+                fallbackUrl = "",
+            )
+        )
+    }
+
+    @Test
+    fun update_hidden_when_copy_or_url_incomplete() {
+        assertNull(updateAnnouncementFor(payloadWithUpdate(title = " "), installedVersionCode = 1))
+        assertNull(updateAnnouncementFor(payloadWithUpdate(body = ""), installedVersionCode = 1))
+        assertNull(updateAnnouncementFor(payloadWithUpdate(url = "http://insecure.example/x"), installedVersionCode = 1))
+        assertNull(updateAnnouncementFor(payloadWithUpdate(url = "https://exam ple.com/x"), installedVersionCode = 1))
+    }
+
+    @Test
+    fun update_bundled_defaults_announce_nothing() {
+        val bundled = bundledPayload(FakeAssets(bodies()))
+        assertNull(updateAnnouncementFor(bundled, installedVersionCode = 1))
     }
 }

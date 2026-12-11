@@ -119,9 +119,70 @@ data class WirePayload(
     val flags: WireFlags,
     /** Batch 5A: per-model daily limits. Defaults reflect Google's free tier. */
     val quota: WireQuota = WireQuota(),
+    /**
+     * Update announcement (release workflow): the newest published build and
+     * its What's-New copy. All fields default off, so payloads written before
+     * this feature keep decoding and simply never announce. Tapping "Later"
+     * snoozes the reminder for 7 days (prefs marker); a newer version always
+     * shows. An empty [updateUrl] falls back to [OFFICIAL_WEBSITE_URL].
+     */
+    val updateLatestVersionCode: Int = 0,
+    val updateTitle: String = "",
+    val updateBody: String = "",
+    val updateUrl: String = "",
     /** Set by the manager when a payload activates; 0 = bundled at build. */
     val fetchedAtMs: Long = 0L,
 )
+
+/**
+ * Official PenguinIQ AI website — the ONE place to set it. Empty until the
+ * site is live. Used as the fallback destination for update announcements
+ * and for the About screen website row, so going live is a one-line change
+ * (plus an app update for already-installed builds), never a redesign.
+ */
+const val OFFICIAL_WEBSITE_URL: String = "https://penguiniq.pages.dev"
+
+/** How long "Later" hides an update reminder before it shows again. */
+const val UPDATE_SNOOZE_DURATION_MS: Long = 7L * 24 * 60 * 60 * 1000L
+
+/** A ready-to-show "what's new" announcement for the installed build. */
+data class UpdateAnnouncement(
+    val versionCode: Int,
+    val title: String,
+    val body: String,
+    val url: String,
+)
+
+/**
+ * Pure announcement decision, so it is JVM-testable without Android.
+ *
+ * Shows only when the payload names a build NEWER than the installed one,
+ * the reminder for that version is not currently snoozed, and the copy plus
+ * an HTTPS destination are present. The destination is the payload's
+ * [WirePayload.updateUrl] when set, else [fallbackUrl] (the official
+ * website). Anything incomplete stays silent — a half-filled Remote Config
+ * edit must never surface a broken dialog. "Later" snoozes the same version
+ * for [UPDATE_SNOOZE_DURATION_MS]; a newer version always shows.
+ */
+fun updateAnnouncementFor(
+    payload: WirePayload,
+    installedVersionCode: Int,
+    snoozedVersionCode: Int = 0,
+    snoozeUntilMs: Long = 0L,
+    nowMs: Long = System.currentTimeMillis(),
+    fallbackUrl: String = OFFICIAL_WEBSITE_URL,
+): UpdateAnnouncement? {
+    val latest = payload.updateLatestVersionCode
+    if (latest <= installedVersionCode) return null
+    if (latest == snoozedVersionCode && nowMs < snoozeUntilMs) return null
+    val title = payload.updateTitle.trim()
+    val body = payload.updateBody.trim()
+    val url = payload.updateUrl.trim().ifBlank { fallbackUrl.trim() }
+    if (title.isEmpty() || body.isEmpty()) return null
+    if (!url.startsWith("https://") || url.any { it.isWhitespace() }) return null
+    if (title.length > 120 || body.length > 2_000 || url.length > 500) return null
+    return UpdateAnnouncement(versionCode = latest, title = title, body = body, url = url)
+}
 
 /** SHA-256 hex (lowercase) of UTF-8 text. Used for prompt integrity metadata. */
 fun sha256Hex(text: String): String {

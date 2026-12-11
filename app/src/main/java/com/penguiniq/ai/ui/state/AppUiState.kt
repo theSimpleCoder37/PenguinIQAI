@@ -31,7 +31,6 @@ data class AppUiState(
      * under the user's fingers; it closes on dismissal.
      */
     val settingsWelcome: Boolean = false,
-    val infoSheet: InfoSheetKind? = null,
     val dropdown: DropdownKind? = null,
     val picker: PickerKind? = null,
     val pickerQuery: String = "",
@@ -49,7 +48,8 @@ data class AppUiState(
     val tool: Tool? = null,
     val subject: String? = null,
     val chapter: String? = null,
-    val buddyMode: BuddyMode = BuddyMode.SIMPLE,
+    // Hinglish default (owner decision, 2026-12-09); restored from prefs on boot.
+    val buddyMode: BuddyMode = BuddyMode.HINGLISH,
 
     // --- data (persisted via Room) ---
     val sessions: Map<Tool, List<Session>> = emptyMap(),
@@ -109,6 +109,30 @@ data class AppUiState(
      * it; old pending messages fall back to their stored waiting words).
      */
     val activePhase: com.penguiniq.ai.net.PhaseContext? = null,
+
+    // --- production pass E: skip setup / key gate ---------------------------
+    /** True once the student chose "Skip for now" on the welcome Home. */
+    val setupSkipped: Boolean = false,
+    /**
+     * The first generation attempt the student made without a key. EXERCISE
+     * = Exercise Maker's Generate; any other tool = chat Send. Cleared when
+     * the gate is answered (continue dialog) or abandoned.
+     */
+    val pendingAfterSetup: Tool? = null,
+    /** Shows "Add your key to get answers" note at the top of the setup sheet. */
+    val keyGateNote: Boolean = false,
+    /** Shows the "Continue your earlier question?" dialog after setup completes. */
+    val showContinueDialog: Boolean = false,
+
+    // --- production pass F/G/H: one-time flags, feedback, coach marks --------
+    /** True once the first-answer card has been shown and dismissed. */
+    val firstAnswerCardSeen: Boolean = false,
+    /** Update announcement waiting to be shown (null = nothing to announce). */
+    val updateAnnouncement: com.penguiniq.ai.net.UpdateAnnouncement? = null,
+    /** One-time coach marks: subject chips, Exercise generate, Buddy language chip. */
+    val coachFilterSeen: Boolean = false,
+    val coachExerciseSeen: Boolean = false,
+    val coachBuddySeen: Boolean = false,
 ) {
     /**
      * A class is chosen and the key passes the same format gate used before a
@@ -177,8 +201,6 @@ data class UndoPayload(
 )
 
 /** Info bottom sheet kinds (frontend.md §1). */
-enum class InfoSheetKind { ABOUT, TUTORIAL, HELP }
-
 /** Picker sheet kinds. */
 enum class PickerKind { SUBJECT, CHAPTER }
 

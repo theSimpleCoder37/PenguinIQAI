@@ -1052,7 +1052,12 @@ class LearnerBuddy(
                 anchorUsed = true
             }
         }
-        val citations = chosen.units.map { it.toCitation() }
+        // Owner decision (2026-12-09): Learner Buddy source chips read B1, B2,
+        // … — matching the B-labels the Buddy prompt already places on each
+        // unit block. Answer Maker keeps its S-labels.
+        val citations = chosen.units.mapIndexed { index, unit ->
+            unit.toCitation().copy(citationId = "B${index + 1}")
+        }
         val variables = buddyVariables(
             subject = canonicalSubject,
             classNumber = classNumber,

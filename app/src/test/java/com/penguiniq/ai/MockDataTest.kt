@@ -41,24 +41,10 @@ class MockDataTest {
     fun waitingWords_verbatim_lists() {
         val w = MockAi.waitWordsFor(Tool.ANSWER, hasImage = false)
         assertEquals("Thinking…", w.first())
-        assertEquals("Almost there…", w.last())
-        assertEquals(8, w.size)
-        assertEquals(7, MockAi.waitWordsFor(Tool.BUDDY, false).size)
-        assertEquals(7, MockAi.waitWordsFor(Tool.EXERCISE, false).size)
-    }
-
-    @Test
-    fun infoCopy_matchesShippedScopeAndPrivacy() {
-        val about = MockAi.INFO.getValue("about").body
-        val help = MockAi.INFO.getValue("help").body
-
-        assertFalse(about.contains("11/12"))
-        assertTrue(about.contains("Class 11 Science"))
-        assertFalse(help.contains("stay on this device"))
-        assertTrue(help.contains("local database"))
-        assertFalse(
-            MockAi.waitWordsFor(Tool.ANSWER, hasImage = false).any { it.contains("NCERT") },
-        )
+        assertEquals("Noting sources…", w.last())
+        assertEquals(4, w.size)
+        assertEquals(3, MockAi.waitWordsFor(Tool.BUDDY, false).size)
+        assertEquals(3, MockAi.waitWordsFor(Tool.EXERCISE, false).size)
     }
 
     // 3.4 image → Reading the diagram… first
@@ -66,7 +52,7 @@ class MockDataTest {
     fun waitWords_image_first() {
         val w = MockAi.waitWordsFor(Tool.BUDDY, hasImage = true)
         assertEquals("Reading the diagram…", w.first())
-        assertEquals(8, w.size)
+        assertEquals(4, w.size)
     }
 
     // 3.6 verbatim exercise generator

@@ -16,7 +16,214 @@
 
 ---
 
-## Latest task — Option/subpart line-break renderer fix (2026-12-08, uncommitted)
+## Latest task — Update dialog rework + key tutorial + README screenshots (2026-12-10, uncommitted, device install pending)
+
+**Supersedes the release-ready pass below in `changelog.md` (centred pills, update v1,
+cleanup, docs — all still valid; D-054 amended by D-055 below). No release APK built/published.**
+
+1. **Fresh screenshots verified** (owner captures, latest build): pills centred in all three
+   tools; Answer/Buddy/Exercise/Settings/About all correct. One open question for the owner:
+   the Answer body may cite fewer sources (e.g. `S1, S3`) than the chips row shows (all
+   retrieved `S1…S6`) — behavior deliberately unchanged, owner decides.
+2. **Update dialog rework (D-055):** destination = official website — payload `updateUrl`,
+   else the single `OFFICIAL_WEBSITE_URL` constant in `net/RemoteConfig.kt` (empty until the
+   site is live; `AboutLinks.website` derives from it). "Later" snoozes the same version for
+   7 days (`updateSnoozedVersionCode`/`updateSnoozeUntilMs`; legacy seen-marker migrated on
+   read) instead of forever-dismissing. Button label now "Open download page". Bundled +
+   generator `updateUrl` defaults emptied. Decision tests 4 → 6, all green.
+3. **API-key tutorial (D-056):** Settings/welcome sheet shows 3 numbered steps above
+   "Get a free key" + a "Watch the video tutorial" button opening the owner's YouTube Short
+   (`KEY_TUTORIAL_VIDEO_URL` in `PenguinSheets.kt`).
+4. **README:** rewritten in simple language, embeds the 6 fresh screenshots (copied to
+   `docs/screenshots/`); capture guide now says fresh captures only — stale shots earlier the
+   same day suggested a menu-popup bug that current code does not have (menu code untouched).
+   Two stale drawer "Tutorial" comments fixed.
+5. **Logo (same evening):** owner's penguin SVG applied as launcher icon + About badge
+   (D-057, scale corrected to native 1.0× by D-058) — rasterised, no monochrome, old template icon deleted;
+   cutout `penguin_nobg.xml` kept for empty-state/Lottie fallbacks. Source kept clean at
+   `docs/assets/penguin-logo.svg`.
+
+**Verification:** JVM **712 / 0 failures / 0 errors / 12 skipped**; lint **0 errors / 41
+warnings**; debug APK **30,787,007 B**, SHA-256 `578419b63adb33ce34f63b2d265ae6e9f0d515db248351eaf9f7bd37dc12a69d`
+(logo build; icon at 0.8× per D-059). Installed on TB336FU 2026-12-11; owner's home launcher
+is third-party `ginlemon.flowerfree` — force-stopped after install to bust its icon cache,
+HOME shown for owner's verdict.
+
+**Next safe steps:** (1) install + smoke-test the new build (Settings steps/video button,
+update dialog needs RC fields + installed < latest to appear); (2) owner shares website URL →
+set `OFFICIAL_WEBSITE_URL` once; (3) owner decides the S-chips-vs-cited-sources question;
+(4) commit when owner says so. Signed release only on owner all-clear.
+
+**Next:** owner QA (centred pills), screenshots homework, website URL, then commit decision.
+Nothing committed; whole polish pass still uncommitted.
+
+---
+
+## Latest task — Flag/report feature removed end to end (2026-12-09, uncommitted)
+
+**Owner order:** "woh jo flag feature hai na, woh UI me se nikal de, humein nahi chahiye kuch
+flag answer feature. Ensure kuch break na ho." Done properly, verified, built — but the
+install could NOT be completed: TB336FU dropped off wireless ADB (`<lan-ip>`
+refused after `adb reconnect offline`).
+
+**Removed (end to end, grep-verified clean):**
+- Flag icon button in `MetaActionIcons` (was first in the row) + `PenguinIcons.Flag` + its
+  import; every `onReport` parameter threaded through `AiMessageMetaRow` →
+  `MetaActionRow`/`MetaActionIcons` (wide-row and narrow paths both).
+- `ChatScreen.onReportProblem` + its call-site wiring in `AppNavHost`.
+- `UiEvent.OpenFeedback` / `CloseFeedback` / `SubmitFeedback` + ViewModel branches.
+- `AppUiState.feedbackDialogOpen`.
+- `PrefsStore.saveFeedback()` + `FEEDBACK_LAST_REASON`/`FEEDBACK_LAST_NOTE` keys.
+- `ui/components/FeedbackDialog.kt` (file deleted).
+- All ten `pg_feedback_*` strings.
+- Help never referenced the feature (the prose section was already removed in the earlier
+  round), so zero Help changes were needed.
+- Editing caution: one Python edit initially clipped the trailing comment on the `Copy` icon
+  line; it was restored immediately and the file recompiles clean — worth re-reading that
+  region if the file is touched again.
+
+**Verification:** JVM **706 / 0 failures / 0 errors / 12 skipped**; `assembleDebug` green
+(APK **30,215,701 B**, SHA-256 `f92d5d209ba4fdc0…`, prefix recorded — reinstall from disk);
+lint **0 errors / 68 warnings / 3 hints**.
+
+**Next action for the next session:**
+1. `adb reconnect offline`, wait a few seconds, `adb devices` until TB336FU appears
+   (the wireless port rotates every session — 44523 → 41377 → 38519).
+2. `adb -s <device> install -r -t app/build/outputs/apk/debug/app-debug.apk`.
+3. Launch with monkey, ask the owner to confirm: answer row shows only regenerate + copy, and
+   no flag anywhere.
+4. Nothing is committed; the whole production-polish pass awaits owner sign-off.
+
+---
+
+## Latest task — Owner device-QA round 1 fixes (2026-12-09 evening, uncommitted)
+
+**Owner reported 8 UI/UX issues with screenshots; all fixed, tested and installed on
+TB336FU (19:55, APK `8856b344…e8292`, 30,219,809 B):**
+1. Instruction cards — the filter coach bubble was a Box sibling ABOVE the pills (covering
+   them). `FilterRow` is now a Column with the coach below; coach bubbles and the first-answer
+   card are compact tappable one-liners (leading icon, tap anywhere = dismiss, polite live
+   region, no close icon).
+2. Source chips reverted to the original design — visible text is the citation id (S1…).
+   Learner Buddy chips read B1… now: engine relabels Buddy citations to "B{index+1}" and the
+   Buddy prompt's final Sources line says B1, B2. Do not touch chip design again.
+3. Learn screen removed entirely (route, drawer link, `LearnModules.kt`,
+   `LearnModulesTest.kt`, strings).
+4. Help no longer mentions "Found a wrong answer?" prose. The flag icon in the answer action
+   row (`PenguinIcons.Flag`) opens the local-only `FeedbackDialog`; dialog strings unchanged.
+5. Help community CTA: filled primary Surface with the WhatsApp glyph + trailing arrow.
+6. First-time guidance polished (see 1).
+7. Learner Buddy default reply language is Hinglish (prefs + uiState defaults; tests updated).
+8. Plus: the "Choose a subject above to send your question." caption appears only when
+   messages are on screen (no more triple nudge on the empty chat).
+
+**Verification:** JVM **706 / 0 failures / 0 errors / 12 skipped**; `assembleDebug` green;
+lint **0 errors / 68 warnings / 3 hints**; memory validator 37 PASS / 2 warnings.
+
+**Next:** owner QA on device. Nothing committed — the whole polish pass is still uncommitted.
+
+---
+
+## Latest task — Production-polish pass: all planned items implemented (2026-12-09, uncommitted)
+
+**Status:** the remaining production-polish plan items are now implemented on top of the About
+screen and committed-in-place (still uncommitted): the Help route, the Learn route, the
+first-answer card, the local-only feedback dialog and exactly three coach marks.
+
+**What changed (all verified by JVM/build/lint):**
+- `Routes.HELP` → `ui/screens/HelpScreen.kt`: why answers look different, five FAQs, the
+  wrong-answer path, and the WhatsApp community button guarded by the existing public-group
+  pre-flight dialog (owner rule: WhatsApp confirm, other socials open directly).
+- `Routes.LEARN` → `ui/screens/LearnScreen.kt` + `ui/screens/LearnModules.kt` (pure data):
+  six module cards use existing hero Lottie assets as still posters (progress 0.45, no new
+  artwork). CTAs deep-link with sample-state rules: a sample question fills the draft only when
+  the composer is empty; Exercise opens the subject picker when no subject is set.
+- The InfoSheet system is fully retired: `InfoSheet` composable, `MockAi.INFO`,
+  `InfoSheetKind`, `UiEvent.OpenInfo` and the `infoSheet` state field are all removed; the
+  drawer now navigates `ABOUT` / `HELP` / `LEARN` routes directly.
+- `ui/components/FirstAnswerCard.kt`: shows once under the first settled answer
+  (`firstAnswerCardSeen` in prefs); dismissal on close OR the student's first citation tap
+  (`UiEvent.OpenCitation` marks it seen).
+- `ui/components/FeedbackDialog.kt` (pass G): five one-tap reasons + optional note (500-char
+  cap); `PrefsStore.saveFeedback` writes `feedbackLastReason`/`feedbackLastNote` locally only —
+  no backend, no analytics.
+- `ui/components/CoachMark.kt` (`CoachBubble`, inline, never overlays) with exactly three marks:
+  `pg_coach_filter` (FilterRow), `pg_coach_exercise` (above Exercise generate),
+  `pg_coach_buddy` (above the Buddy reply-language chip). Each persists its seen flag once.
+- New/updated tests: `LearnModulesTest` (3 tests). JVM **709 / 0 / 0, 12 skipped**;
+  `assembleDebug` green (APK **30,230,161 B**, SHA-256 `3656f05764bbc0052eae27b70040e97b8655bdcb42e18083faf156d5baad7096`);
+  lint **0 errors / 68 warnings / 3 hints**.
+
+**Blockers / pending:**
+- TB336FU was briefly unreachable, then re-appeared as `<old-ip>:41377` (the ADB port
+  rotates). The final debug APK was **installed (18:50) and launched**. **Next action:** owner QA
+  on device — About screen (pending from earlier), Help page, Learn cards and their CTAs,
+  first-answer card (once; close or citation tap dismisses), feedback dialog (flag icon, local
+  only), and the three one-time coach marks. Nothing is committed yet.
+- Nothing committed; the whole polish pass (About + Help + Learn + UX components + memory/docs)
+  awaits owner sign-off before any commit.
+
+---
+
+## Latest task — Production-polish pass: About screen + Font Awesome brand icons (2026-12-09, uncommitted)
+
+**Delta 2 (owner device QA, same day):** captions under the social badges were removed
+entirely at the owner's request (icon-only badges, centred, semantics keep the platform name for
+TalkBack). Developer line convention fixed to "Developer · Computer Science Student" with the
+name "Rehan Sayyed" bold + italic. Installed on TB336FU (15:42), APK `1a1e68b0…888b249`;
+JVM 707/0/0/12.
+
+**Delta (same day, owner device QA):** labels on the social badge row were ellipsised
+("WhatsA…"/"Instagram" cut) because each badge had a fixed 60 dp slot. Badges now take intrinsic
+width in a FlowRow (wraps on 320 dp screens, never clips). Owner also asked to drop the visible
+license clutter: the separate icon-credit block and "License details" link are removed; the CC BY
+4.0 attribution moved into the quiet footer line (legally required, kept). `pg_about_who_role` is
+now "Developer · Computer Science student". Installed on TB336FU (15:34), APK
+`b0b31898…b47cc096`; JVM 707/0/0/12, lint 0 errors.
+
+
+**Request:** integrate the official WhatsApp / Instagram / GitHub / LinkedIn brand SVGs into the
+About screen at a consistent 24 dp, unaltered geometry, real content descriptions, no new
+dependencies, no manual redrawing, and verify with a real build.
+
+**What changed:**
+- `res/drawable/ic_{whatsapp,instagram,github,linkedin}.xml` — new. Generated from the official
+  `@fortawesome/fontawesome-free@6` brand SVGs: the single `<path d>` is copied verbatim, wrapped
+  in a square 512 viewport with `translateX` 32 (448-wide art) / 8 (496-wide GitHub) so the mark
+  keeps its true proportions inside a 24 dp square. No node was redrawn or scaled by hand.
+- `ui/screens/AboutScreen.kt` — new `about` route: identity + version, what it is / is not, why,
+  author, `Find me on` row, open-source row, footer with the CC BY 4.0 attribution and a
+  `License details` link. Badges are 24 dp glyphs inside 48 dp targets with
+  `semantics(mergeDescendants = true)` so TalkBack reads each platform once.
+- `ui/navigation/AppNavHost.kt` — `Routes.ABOUT = "about"` + composable.
+- `ui/shell/RootShell.kt` — `DrawerLink.ABOUT` closes the drawer and navigates to the route;
+  HELP → `InfoSheetKind.HELP`, LEARN → `InfoSheetKind.TUTORIAL` (still sheets until their screens land).
+- `res/values/strings.xml` — `pg_about_whatsapp`, `pg_about_icon_credit`, `pg_about_license_details`,
+  plus `pg_link_open_failed` for the external-open fallback.
+- `docs/project-context.md` — §4 rows for `AboutScreen.kt` and the four drawables; review stamp bumped.
+
+**Social URLs (owner-supplied 2026-12-09, all live):** WhatsApp group
+`https://chat.whatsapp.com/D6hEVt2S6wOF2p5bdUp7Q3`, Instagram
+`https://www.instagram.com/walkwithrehan`, LinkedIn
+`https://www.linkedin.com/in/rehan-sayyed1102`, GitHub `https://github.com/theSimpleCoder37`; the
+repository row stays `https://github.com/theSimpleCoder37/PenguinIQAI` (private today, owner will
+make it public after release). External opens show `pg_link_open_failed` via a system toast if no
+browser/intent handler exists, instead of failing silently.
+
+**Verification:** `:app:compileDebugKotlin` clean; JVM **707 / 0 failures / 0 errors / 12 skipped**;
+`:app:assembleDebug` BUILD SUCCESSFUL; `:app:lintDebug` BUILD SUCCESSFUL with **0 errors / 118
+warnings / 3 hints** (no hit in `AboutScreen.kt` or the four new drawables). All four drawables are
+packaged in the APK. Link syntax checked; Instagram 200, GitHub profile 200, Font Awesome license
+200, repository 404 while private (expected), LinkedIn 999 is its bot wall (owner-supplied URL).
+**On-device verification:** TB336FU connected wirelessly; APK installed (`Success`) and launched
+(`MainActivity` focused, `lastUpdateTime 2026-12-09 15:17:54`). Owner visual/TalkBack/link check is
+**UNVERIFIED** — they are checking now.
+
+**Next:** Help screen, Learn screen, first-answer card, feedback dialog, coach marks, design polish.
+Do not commit/push without being asked.
+
+---
+## Previous task — Option/subpart line-break renderer fix (2026-12-08, uncommitted)
 
 **Request:** owner QA of the refreshed build: MCQ options and D3 `(i)/(ii)` subparts rendered on
 ONE line although the raw markdown printed them on separate lines. Analyze, plan, get approval,
@@ -324,7 +531,7 @@ exposed rim at ~4/255. The circle was drawn but effectively invisible; nothing w
 
 **Verification:** JVM **648 / 0 failures / 0 errors / 12 skipped** (55 files);
 `:app:assembleDebug` BUILD SUCCESSFUL; `:app:lintDebug` **0 errors / 43 warnings / 3 hints**.
-APK **34,184,146 bytes**, SHA-256 `e437494f…63263c26`; `adb -s 192.168.0.103:45785 install -r`
+APK **34,184,146 bytes**, SHA-256 `e437494f…63263c26`; `adb -s <old-ip>:45785 install -r`
 → **Success** at **2026-12-01 19:07 IST**, old process force-stopped. Owner light-theme QA remains
 **UNVERIFIED**; no screenshots were taken.
 
@@ -357,7 +564,7 @@ dependency, asset, route, Room/prompt/streaming or chat-state change.
 
 **Verification:** JVM **647 / 0 failures / 0 errors / 12 skipped** (55 files);
 `:app:assembleDebug` BUILD SUCCESSFUL; `:app:lintDebug` **0 errors / 43 warnings / 3 hints**. Final APK **34,184,146 bytes**, SHA-256
-`fffb832f…1d4d24b`; `adb -s 192.168.0.103:45785 install -r` → **Success** at
+`fffb832f…1d4d24b`; `adb -s <old-ip>:45785 install -r` → **Success** at
 **2026-12-01 18:53 IST**, then old process force-stopped. Owner light/dark QA remains
 **UNVERIFIED**; no screenshots were taken (owner request).
 

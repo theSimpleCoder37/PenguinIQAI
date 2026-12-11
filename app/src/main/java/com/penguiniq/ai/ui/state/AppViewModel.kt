@@ -17,6 +17,8 @@ import com.penguiniq.ai.net.AndroidAssetReader
 import com.penguiniq.ai.net.BridgedFailure
 import com.penguiniq.ai.net.BuddyState
 import com.penguiniq.ai.net.FirebaseRemoteFetcher
+import com.penguiniq.ai.net.RefreshOutcome
+import com.penguiniq.ai.net.updateAnnouncementFor
 import com.penguiniq.ai.net.GeminiClient
 import com.penguiniq.ai.net.GenerationEvent
 import com.penguiniq.ai.net.GenerationParams
@@ -60,6 +62,9 @@ import kotlinx.coroutines.launch
  * session lifecycle already exist, with mock replies resolved synchronously.
  */
 class AppViewModel(app: Application) : AndroidViewModel(app) {
+
+    /** Constructor param is not a property; member functions use this. */
+    private val applicationRef: Application = app
 
     private val prefsStore = PrefsStore(app)
     private val repository = SessionRepository(AppDatabase.get(app))
@@ -144,6 +149,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 _uiState.update { it.copy(dailyUsage = du) }
             }
         }
+    }
+
+    /** Recomputes the update announcement from the active payload + prefs. */
+    private suspend fun refreshUpdateAnnouncement() {
+        val prefs = prefsStore.snapshot()
+        val announcement = updateAnnouncementFor(
+            remoteConfig.current.payload,
+            appVersionCodeOf(applicationRef),
+            snoozedVersionCode = prefs.updateSnoozedVersionCode,
+            snoozeUntilMs = prefs.updateSnoozeUntilMs,
+            nowMs = System.currentTimeMillis(),
+        )
+        _uiState.update { it.copy(updateAnnouncement = announcement) }
     }
 
     /** §7 action 1 — Boot: restore persisted; migrate invalid values. */
@@ -258,13 +276,32 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 splashVisible = it.splashVisible,   // C1: re-assert mat karo — RootShell restored route se reconcile karta hai; AppUiState default (true) cold start cover karta hai
                 splashFull = !prefs.splashSeen,    // warm-start skip: false if already seen
                 draft = prefs.draft,               // Batch 1 / P0-fix (#3): restore draft on boot
+                setupSkipped = prefs.setupSkipped, // E: welcome was skipped earlier
+                // F/G/H: one-time flags restored from prefs.
+                firstAnswerCardSeen = prefs.firstAnswerCardSeen,
+                coachFilterSeen = prefs.coachFilterSeen,
+                coachExerciseSeen = prefs.coachExerciseSeen,
+                coachBuddySeen = prefs.coachBuddySeen,
+                // Update announcement from the already-active payload.
+                updateAnnouncement = updateAnnouncementFor(
+                    remoteConfig.current.payload,
+                    appVersionCodeOf(applicationRef),
+                    snoozedVersionCode = prefs.updateSnoozedVersionCode,
+                    snoozeUntilMs = prefs.updateSnoozeUntilMs,
+                    nowMs = System.currentTimeMillis(),
+                ),
             )
         }
         // Phase 3: background Remote Config refresh. Non-blocking by
         // construction: boot state was already emitted above, so first render
         // and the splash timer never wait for this job. Phase 7: fetches the
         // approved console parameter; any failure keeps bundled/cached.
-        viewModelScope.launch { remoteConfig.refresh(FirebaseRemoteFetcher("penguiniq_config_v1")) }
+        viewModelScope.launch {
+            val outcome = remoteConfig.refresh(FirebaseRemoteFetcher("penguiniq_config_v1"))
+            // A fresh payload can carry a newer announcement than the one
+            // bundled/cached at boot; recheck once after activation.
+            if (outcome is RefreshOutcome.Activated) refreshUpdateAnnouncement()
+        }
     }
 
     private suspend fun currentSessions(): Map<Tool, List<Session>> =
@@ -272,6 +309,26 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private val MockAiSyllabus: Set<String>
         get() = com.penguiniq.ai.data.Syllabus.SUBJECTS.keys
+
+    /**
+     * E key gate: a skipped student browses pickers, Learn, About and Help
+     * freely, but the first generation attempt opens the setup sheet with a
+     * one-line note instead of failing with an error bubble. The draft is
+     * preserved and the generation is NOT auto-run; after setup the student
+     * chooses to continue or not.
+     */
+    private fun gateOnSetup(tool: Tool) {
+        val s = _uiState.value
+        if (s.isSetup) return
+        _uiState.update {
+            it.copy(
+                settingsOpen = true,
+                settingsWelcome = true,
+                keyGateNote = true,
+                pendingAfterSetup = tool,
+            )
+        }
+    }
 
     /** Task 5.1 helpers — the spec nav model; Android maps onto NavController. */
     fun push() { /* NavController.navigate in RootShell — kept for reducer parity */ }
@@ -287,15 +344,77 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
             UiEvent.CloseDrawer -> _uiState.update { it.copy(drawerOpen = false) }
             UiEvent.ScrimTap -> _uiState.update {
-                it.copy(
-                    drawerOpen = false,
-                    settingsOpen = false,
-                    settingsWelcome = false,
-                    infoSheet = null,
-                    picker = null,
-                    dropdown = null,
-                    pendingDelete = null,
-                )
+                // E key gate: the setup sheet was opened by the gate. When the
+                // student finishes setup and closes the sheet, offer to run the
+                // generation they originally asked for (never automatic). When
+                // they close without finishing, drop the pending intent; the
+                // next attempt re-opens the gate. The draft is untouched.
+                val gateClosing = it.keyGateNote
+                if (gateClosing && it.pendingAfterSetup != null && it.isSetup) {
+                    it.copy(
+                        drawerOpen = false,
+                        settingsOpen = false,
+                        settingsWelcome = false,
+                                                picker = null,
+                        dropdown = null,
+                        pendingDelete = null,
+                        keyGateNote = false,
+                        showContinueDialog = true,
+                    )
+                } else {
+                    it.copy(
+                        drawerOpen = false,
+                        settingsOpen = false,
+                        settingsWelcome = false,
+                                                picker = null,
+                        dropdown = null,
+                        pendingDelete = null,
+                        keyGateNote = false,
+                        pendingAfterSetup = if (gateClosing) null else it.pendingAfterSetup,
+                    )
+                }
+            }
+            UiEvent.SkipSetup -> _uiState.update {
+                // E: browse without a key. Persisted so the welcome Home does
+                // not return on every cold start; Settings remains reachable.
+                it.copy(setupSkipped = true, settingsOpen = false, settingsWelcome = false)
+            }
+            // --- production pass F/G: first-answer card + feedback ----------
+            UiEvent.DismissFirstAnswerCard -> {
+                _uiState.update { it.copy(firstAnswerCardSeen = true) }
+                viewModelScope.launch { prefsStore.markFirstAnswerCardSeen() }
+            }
+            UiEvent.DismissCoachFilter -> {
+                _uiState.update { it.copy(coachFilterSeen = true) }
+                viewModelScope.launch { prefsStore.markCoachFilterSeen() }
+            }
+            UiEvent.DismissCoachExercise -> {
+                _uiState.update { it.copy(coachExerciseSeen = true) }
+                viewModelScope.launch { prefsStore.markCoachExerciseSeen() }
+            }
+            UiEvent.DismissCoachBuddy -> {
+                _uiState.update { it.copy(coachBuddySeen = true) }
+                viewModelScope.launch { prefsStore.markCoachBuddySeen() }
+            }
+            UiEvent.DismissUpdateAnnouncement, UiEvent.OpenUpdateAnnouncement -> {
+                val version = _uiState.value.updateAnnouncement?.versionCode ?: 0
+                _uiState.update { it.copy(updateAnnouncement = null) }
+                if (version > 0) {
+                    // Either button snoozes this version for 7 days; a newer
+                    // versionCode in Remote Config always shows again sooner.
+                    viewModelScope.launch { prefsStore.markUpdateSnoozed(version) }
+                }
+            }
+            UiEvent.ContinueAfterSetup -> {
+                val tool = _uiState.value.pendingAfterSetup
+                _uiState.update { it.copy(showContinueDialog = false, pendingAfterSetup = null) }
+                when (tool) {
+                    Tool.EXERCISE -> generate()
+                    else -> send()
+                }
+            }
+            UiEvent.DeclineAfterSetup -> _uiState.update {
+                it.copy(showContinueDialog = false, pendingAfterSetup = null)
             }
             UiEvent.OpenSettings -> _uiState.update {
                 if (it.splashVisible) it // blocked during splash (§7 action 3)
@@ -305,9 +424,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     settingsWelcome = !it.isSetup,
                     dropdown = null,
                 )
-            }
-            is UiEvent.OpenInfo -> _uiState.update {
-                if (it.splashVisible) it else it.copy(drawerOpen = false, infoSheet = event.kind)
             }
             is UiEvent.OpenDropdown -> _uiState.update {
                 if (it.splashVisible) it
@@ -442,7 +558,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 // 16.1: §13 ka defensive failure handling — image copy fail hua to
                 // existing toast pattern se feedback (undoPayload null = sirf message).
                 // Web source mein bhi ye silent tha; toast surfacing ek flagged ADDITION hai.
-                it.copy(toast = ToastData(text = "Couldn't attach that image", undoPayload = null))
+                it.copy(toast = ToastData(text = "That image didn't load. Try a different photo.", undoPayload = null))
             }
 
             // --- send / generate (guards + session lifecycle; streaming in Phase 11/12) ---
@@ -460,8 +576,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             UiEvent.Copied -> _uiState.update {
                 it.copy(toast = ToastData(text = "Copied", undoPayload = null))
             }
-            is UiEvent.OpenCitation -> _uiState.update {
-                it.copy(openCitation = event.citation)
+            is UiEvent.OpenCitation -> {
+                _uiState.update {
+                    // F: the student's first citation tap also retires the
+                    // first-answer card — they have now seen where sources live.
+                    it.copy(
+                        openCitation = event.citation,
+                        firstAnswerCardSeen = true,
+                    )
+                }
+                viewModelScope.launch { prefsStore.markFirstAnswerCardSeen() }
             }
             UiEvent.CloseCitation -> _uiState.update { it.copy(openCitation = null) }
 
@@ -593,6 +717,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (tool == Tool.EXERCISE) return             // send is chat-only
         if (s.subject == null) return                 // guard: no subject
         if (s.draft.isBlank() && s.attached == null) return  // guard: empty
+        gateOnSetup(tool)                             // E: first generate without a key goes to setup
 
         // Batch 2 (#8): 1 s cooldown prevents accidental double-tap from
         // triggering two API calls. Silent guards above already filtered
@@ -601,7 +726,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             _uiState.update {
                 it.copy(
                     toast = ToastData(
-                        text = "Slow down — try again in a moment.",
+                        text = "One request at a time. Try again in a few seconds.",
                         undoPayload = null,
                     ),
                 )
@@ -935,7 +1060,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
         // Phase 7 double-guard: Class 12 (or unset klass) never hits network.
         if (classNumberOf(s.klass) == null) {
-            markError(tool, friendlyMessage(NetworkFailure.Validation(null, "class not available")) ?: "Something went wrong. Please try again.")
+            markError(tool, friendlyMessage(NetworkFailure.Validation(null, "class not available")) ?: "PenguinIQ AI didn't send an answer. Check your internet and try again.")
             return
         }
         // Phase 7: swap this session's BuddyState into the facade's working
@@ -1098,7 +1223,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                         _uiState.update {
                             it.copy(
                                 toast = ToastData(
-                                    text = "Only the first ${limited.cap} questions were sent.",
+                                    text = "Only the first ${limited.cap} questions were sent. Send the rest one by one.",
                                     undoPayload = null,
                                 ),
                             )
@@ -1129,7 +1254,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         } catch (e: Exception) {
             // Phase 27b: Restore draft on generic exceptions too (safety net)
             _uiState.update { it.copy(draft = rawText, attached = image) }
-            markError(tool, friendlyMessage(NetworkFailure.Unknown(null)) ?: "Something went wrong. Please try again.")
+            markError(tool, friendlyMessage(NetworkFailure.Unknown(null)) ?: "PenguinIQ AI didn't send an answer. Check your internet and try again.")
         }
     }
 
@@ -1218,6 +1343,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** §7 action 16 — generate: reuse-or-create exercise session keyed by subject+chapter. */
     private fun generate() {
         val s = _uiState.value
+        gateOnSetup(Tool.EXERCISE)                    // E: same key gate for Exercise Maker
         // 12.3: reducer guard CTA guard ke identical (Golden Rule 5). Exercise ke liye
         // chapter MANDATORY hai (§1: no whole-subject pseudo-item), chat se alag.
         if (s.streaming || s.subject == null || s.chapter == null) return
@@ -1228,7 +1354,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 it.copy(
                     toast = ToastData(
                         text = friendlyMessage(NetworkFailure.Validation(null, "class not available"))
-                            ?: "Something went wrong. Please try again.",
+                            ?: "PenguinIQ AI didn't send an answer. Check your internet and try again.",
                         undoPayload = null,
                     ),
                 )
@@ -1390,7 +1516,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     it.copy(
                         streaming = false,
                         exerciseError = friendlyMessage(NetworkFailure.Unknown(null))
-                            ?: "Something went wrong. Please try again.",
+                            ?: "PenguinIQ AI didn't send an answer. Check your internet and try again.",
                         activePhase = null,
                     )
                 }
@@ -1416,8 +1542,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 // 13.4: "closes overlays" — Resume sheet/picker/dropdown khule hon tab bhi aa sakta hai.
                 drawerOpen = false,
                 settingsOpen = false,
-                infoSheet = null,
-                picker = null,
+                                picker = null,
                 dropdown = null,
                 pendingDelete = null, // Phase 10: history dialog never follows into chat
                 exerciseError = null, // Batch 1 (#4): resuming a session starts a fresh exercise context
@@ -1563,13 +1688,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 activePhase = null, // B2: cleared chat shows no leftover status
                 drawerOpen = false,
                 settingsOpen = false,
-                infoSheet = null,
-                picker = null,
+                                picker = null,
                 dropdown = null,
                 exerciseError = null, // Batch 1 (#4): NewChat clears any prior exercise error
                 toast = ToastData(
                     text = if (tool == com.penguiniq.ai.data.Tool.EXERCISE)
-                        "Session cleared" else "Chat cleared",
+                        "Paper cleared" else "Chat cleared",
                     undoPayload = UndoPayload(
                         tool = tool,
                         sessionId = cleanedActive.id,
@@ -1686,6 +1810,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     // state. Called after every state-clearing action (send,
                     // newChat, pickTool, undo) so the persisted draft matches.
                     draft = s.draft,
+                    // E: the skip choice is part of the persisted prefs snapshot.
+                    setupSkipped = s.setupSkipped,
                 )
             }
         }

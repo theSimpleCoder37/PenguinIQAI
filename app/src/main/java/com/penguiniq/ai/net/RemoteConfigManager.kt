@@ -181,6 +181,13 @@ fun bundledPayload(assets: AssetTextReader): WirePayload {
         ),
         providers = defaultProviders(),
         flags = defaultFlags(),
+        // Bundled: announce nothing (latest == current build). The owner
+        // raises these in Remote Config when a release ships. Empty URL
+        // falls back to OFFICIAL_WEBSITE_URL in the announcement decision.
+        updateLatestVersionCode = 1,
+        updateTitle = "",
+        updateBody = "",
+        updateUrl = "",
         fetchedAtMs = 0L,
     )
 }

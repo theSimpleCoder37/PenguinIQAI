@@ -6,6 +6,190 @@
 
 ---
 
+## 2026-12-11 — Launcher icon at 0.8× after second owner QA round
+
+**WHAT:** owner still found the 1.0× icon over-zoomed on the home screen. Foreground + legacy
+mipmaps regenerated at 0.8× centred on `#D6E2EC`; installed and the third-party launcher
+(`ginlemon.flowerfree`) force-stopped to bust its icon cache, then HOME shown.
+**RESULT:** debug APK **30,787,007 B** (`578419b6…`), icon bytes verified in APK; owner
+verdict pending. No release APK built or published.
+
+## 2026-12-11 — Launcher icon back to native scale (1.0×)
+
+**WHAT:** owner device QA: the D-057 1.12× plate scale read as over-zoomed on the home screen
+(face felt cropped; About badge at native scale looked correct). Adaptive foreground + legacy
+mipmaps + round crops regenerated at 1.0× — artwork exactly as designed, plate inset on the
+`#D6E2EC` backdrop; full face verified inside even a circle mask. Installed on TB336FU and
+launched for owner re-check.
+**RESULT:** build + lint green (asset-only change; JVM suite unchanged), debug APK
+**30,787,007 B** (`c6c2c20e…`), icon bytes inside the APK verified against source PNGs.
+No release APK built or published.
+
+## 2026-12-10 — Official logo applied (launcher icon + About badge)
+
+**WHAT:** owner's `penguin-logo-new.svg` analysed (2048², 135 paths, 11 gradients, plate-style
+icon artwork) and applied: new adaptive launcher foreground (432px PNG, artwork scaled 1.12× so
+the plate is near full-bleed, backdrop `#D6E2EC`, no monochrome layer), legacy PNG mipmaps +
+circle-cropped rounds, old Android-template icon (green grid) deleted. About header now shows
+the new badge (`penguin_logo_badge.png`); the transparent `penguin_nobg.xml` cutout remains for
+empty-state and Lottie/splash fallbacks. Clean source SVG kept at `docs/assets/penguin-logo.svg`.
+**RESULT:** build + lint green, JVM 712 tests unchanged/green, debug APK **30,787,007 B**
+(`c85de865…`). Circle-mask simulation verified (eye/beak/tuft stay in safe zone). Tablet
+install pending (device disconnected); no release APK built or published.
+
+## 2026-12-10 — Update dialog rework (website + 7-day snooze), key tutorial, README + screenshots
+
+**WHAT:** (1) Update announcement destination is now the official website: payload `updateUrl`
+falls back to the single `OFFICIAL_WEBSITE_URL` constant in `net/RemoteConfig.kt` (empty until
+the site is live); `AboutLinks.website` derives from the same constant. (2) "Later" snoozes the
+same version for 7 days (`updateSnoozedVersionCode`/`updateSnoozeUntilMs` prefs, legacy
+seen-marker migrated on read) instead of dismissing forever; newer versionCodes always show.
+Dialog button now reads "Open download page". Bundled + generator `updateUrl` defaults emptied.
+(3) Settings/welcome sheet: three numbered API-key steps above "Get a free key" plus a
+"Watch the video tutorial" button (YouTube Short, `KEY_TUTORIAL_VIDEO_URL` in PenguinSheets).
+(4) Root README rewritten in simpler language with the six fresh owner screenshots embedded
+(copied into `docs/screenshots/`); capture guide updated — fresh captures only, because stale
+screenshots earlier the same day proved a menu-popup "bug" that does not exist in current
+code (menu code was NOT touched). (5) Two stale "Tutorial/InfoSheet" drawer comments fixed.
+Also verified from the fresh screenshots: pills centred in all three tools.
+
+**RESULT:** JVM **712 tests** (0 failures, 0 errors, 12 skipped; update-decision tests 4 → 6),
+lint **0 errors / 41 warnings**, debug APK **30,209,103 B** (`be5579c3…761b19f`). Tablet
+install pending: wireless ADB stopped advertising on 2026-12-10 evening (owner to re-enable
+Wireless debugging on TB336FU). No release APK built or published.
+
+**WHY:** owner review of fresh screenshots: website as the single update destination (URL
+configurable in one place), reminders must not disappear forever after one tap, and first-run
+students need guided API-key help. README must be beginner-readable with real screenshots.
+
+## 2026-12-10 — Release-ready pass: centred pills, update announcements, cleanup, docs
+
+**WHAT:** (1) Subject/Chapter pills are now centred as a group in `FilterRow` (Box centred
+around the horizontally-scrollable Row; still capped/scrollable when they do not fit).
+(2) Update announcement system: `WirePayload` gains optional
+`updateLatestVersionCode`/`updateTitle`/`updateBody`/`updateUrl` (defaults off, old payloads
+still decode), pure decision `updateAnnouncementFor(...)` in `net/RemoteConfig.kt`, shown once
+per version from `RootShell` after splash with Download/Later; seen-marker
+`updateSeenVersionCode` in prefs survives restarts; rechecked after every Remote Config
+activation. `scripts/generate_firebase_config.py` gained matching CLI flags.
+(3) Cleanup: 20 dead strings, 2 dead colors, old `penguin*` drawable/animator removed
+(grep-verified zero references), 2 unused imports, stale Learn-screen string section header;
+lint warnings 68 → 41, still 0 errors. (4) `AboutLinks.website` placeholder (null) with a
+conditional About row — one-line change when the owner shares the site URL.
+(5) Repo docs: root `README.md`, `LICENSE` (MIT), `docs/RELEASE_WORKFLOW.md`,
+`docs/screenshots/README.md` capture list. NO release APK was built or published, per owner
+instruction; debug build only, installed on TB336FU for QA.
+
+**WHY:** owner asked for centred pills, a real What's-New mechanism coordinated with the
+GitHub-Releases download flow, code cleanup, and open-source documentation before finalizing.
+
+**RESULT:** JVM **710/710** (0 failures, 12 skipped; +4 announcement-decision tests),
+`assembleDebug` green (APK **30,207,719 B**, SHA-256 `cf6f48d98ade4cc724c2024191f687fc…`),
+lint **0 errors / 41 warnings / 3 hints**. Installed on TB336FU 15:40 and launched; owner QA
+of the centred pills pending. Nothing committed.
+
+## 2026-12-09 — Flag/report UI removed entirely (owner request, uncommitted)
+
+**WHAT:** at the owner's explicit request, the flag-a-answer feature was removed end to end:
+the flag icon in the answer action row (`PenguinIcons.Flag`), every `onReport` plumbing line
+through `AiMessageMetaRow`/`MetaActionRow`/`MetaActionIcons`, `ChatScreen.onReportProblem`,
+the `OpenFeedback`/`CloseFeedback`/`SubmitFeedback` events and their ViewModel branches, the
+`feedbackDialogOpen` UI-state field, `PrefsStore.saveFeedback` and its two keys (last-reason /
+last-note), the `FeedbackDialog.kt` component, and all ten `pg_feedback_*` strings. The Help
+screen does not reference the feature, so no Help text depended on it.
+
+**WHY:** owner instruction — "woh jo flag feature hai na, woh UI me se nikal de, humein nahi
+chahiye kuch flag answer feature. Ensure kuch break na ho." The discussion about backend
+delivery (Supabase RPC options) produced no code change before this removal.
+
+**RESULT:** JVM **706/706** (0 failures, 12 skipped), `assembleDebug` green (APK **30,215,701 B**,
+SHA-256 `f92d5d209ba4fdc0…`). Lint **0 errors / 68 warnings / 3 hints** (re-verified after
+the removal). Install at 2026-12-09 evening
+FAILED — TB336FU unreachable (wireless ADB `<lan-ip>` refused); APK is ready to
+install when the device re-appears. Nothing committed.
+
+## 2026-12-09 — Owner device-QA UI/UX fixes (uncommitted)
+
+**WHAT:** after the owner's device session, eight UI/UX issues were fixed: (1) the filter-coach
+bubble was a Box sibling of the selector pills and COVERED them — FilterRow is a Column now and
+the pills stay visible; (2) source chips reverted to the original design (visible text = the
+citation id, S1…Sn in Answer Maker; Learner Buddy citations now labelled B1…Bn to match the
+B-labels its prompt already used, and the Buddy prompt's Sources line updated accordingly);
+(3) the Learn screen was removed entirely (route, drawer link, data, tests, strings) at the
+owner's request; (4) Help no longer claims a "Found a wrong answer?" flow — the flag icon now
+genuinely exists in the answer action row and opens the local-only FeedbackDialog; (5) the
+Help community CTA is a filled button with the WhatsApp glyph and a trailing arrow;
+(6) coach marks and the first-answer card were made compact, tappable guidance bubbles
+(one leading icon, one sentence, tap anywhere to dismiss, no separate close icon); (7) Learner
+Buddy defaults to Hinglish (`BuddyMode.HINGLISH` in prefs + UI state defaults); (8) audit fix:
+the duplicate "choose a subject" caption above the composer now only appears when history is
+on screen (empty state + placeholder no longer triple-say the same thing).
+
+**WHY:** owner device QA found oversized guidance banners hiding controls, chip design drift
+(page labels instead of ids), a misleading Help section, and unclear first-time guidance.
+
+**HOW:** compact `CoachBubble` (secondaryContainer, pointer icon, `onClickLabel = "Dismiss"`,
+polite live region); `FirstAnswerCard` is one compact row; `FilterRow` fixed to Column;
+Buddy citation ids relabelled in `ToolsEngine.LearnerBuddy` via `copy(citationId = "B${i+1}")`;
+defaults changed in `PrefsStore`/`PersistedPrefs`/`AppUiState`.
+
+**RESULT:** JVM **706/706** (0 failures, 12 skipped; −3 removed LearnModulesTest, +1 updated
+default-mode assertion), `assembleDebug` green (APK **30,219,809 B**, SHA-256
+`8856b34442b829b256daeb471683dc124ade1a4d62bb17effac018d83c0e8292`), lint **0 errors / 68
+warnings / 3 hints**. Installed on TB336FU (`lastUpdateTime 2026-12-09 19:55:11`) and launched;
+owner visual QA pending. Nothing committed.
+
+## 2026-12-09 — Production-polish pass: Help + Learn + UX flags complete (uncommitted)
+
+**WHAT:** implemented the remaining owner-approved production-polish items. New routes
+`Routes.HELP` (`HelpScreen.kt`) and `Routes.LEARN` (`LearnScreen.kt` + pure-data
+`LearnModules.kt`); the InfoSheet system retired end to end (composable, `MockAi.INFO`,
+`InfoSheetKind`, `OpenInfo`, the `infoSheet` field and its test); the one-time first-answer card
+under the first settled answer; the local-only feedback dialog with `PrefsStore.saveFeedback`;
+and three inline one-time coach marks (`CoachBubble`) on the filter row, Exercise generate and
+the Buddy reply-language chip. Learn CTAs follow the approved sample-state rule (empty draft
+only; Exercise opens the subject picker when unset).
+
+**WHY:** completing the production-polish plan the owner approved; Help/Learn as full-screen
+routes per D-047-class decision (sheets cap at 78% and read cramped).
+
+**HOW:** routes fade in via the existing 200 ms pattern in `AppNavHost`; drawer links navigate
+directly; one-time flags live in `penguiniq` DataStore (`firstAnswerCardSeen`,
+`coachFilterSeen`, `coachExerciseSeen`, `coachBuddySeen`) and restore on boot; feedback is
+written only to `feedbackLastReason`/`feedbackLastNote` (local, capped, no logging).
+
+**RESULT:** JVM **709/709** (0 failures, 12 skipped; +3 `LearnModulesTest`,
+−1 retired `infoCopy` test); `assembleDebug` green — APK **30,230,161 B**, SHA-256
+`3656f05764bbc0052eae27b70040e97b8655bdcb42e18083faf156d5baad7096`; lint **0 errors / 68
+warnings / 3 hints**. TB336FU unreachable at session end — install pending.
+
+**Verification:** commands `:app:testDebugUnitTest`, `:app:assembleDebug`, `:app:lintDebug` all run; results above.
+
+## 2026-12-09 — Production-polish pass: About route + Font Awesome brand icons (uncommitted)
+
+**Request:** ship the four official brand icons (WhatsApp, Instagram, GitHub, LinkedIn) inside a
+real About screen, at a consistent 24 dp, with untouched geometry, content descriptions and no new
+dependencies.
+
+**Changes:**
+- Four new VectorDrawables `res/drawable/ic_{whatsapp,instagram,github,linkedin}.xml`, produced by
+  copying the `<path d>` from the official `@fortawesome/fontawesome-free@6` SVGs verbatim into a
+  square 512 viewport (`translateX` 32 / 8) so each 448- or 496-wide mark keeps its proportions.
+- New `ui/screens/AboutScreen.kt` and `Routes.ABOUT`; `DrawerLink.ABOUT` now navigates instead of
+  opening the generic `InfoSheet` (HELP/LEARN keep the sheet for now).
+- Social destinations collected in the private `AboutLinks` object. WhatsApp group, Instagram,
+  LinkedIn and GitHub are all wired to the owner's supplied links.
+- External opens go through a guarded `openUri`; if no browser/intent handler exists, one short
+  toast (`pg_link_open_failed`) appears instead of a silent failure.
+- CC BY 4.0 attribution line plus an accessible `License details` link (Font Awesome Free 6.7.2).
+- Three new strings; `docs/project-context.md` §4 rows and review stamp.
+
+**Verification:** JVM **707 / 0 / 0 / 12 skipped**; `:app:assembleDebug` and `:app:lintDebug` BUILD
+SUCCESSFUL (lint 0 errors / 118 warnings / 3 hints, none in the new files). Debug APK installed
+on TB336FU and launched; owner visual/TalkBack/link check **UNVERIFIED**.
+
+---
+
 ## 2026-12-04 — Prompt v3 redesign for all three tools (uncommitted)
 
 **Request:** deep redesign of Answer Maker, Learner Buddy and Exercise Maker; simple exam English,
