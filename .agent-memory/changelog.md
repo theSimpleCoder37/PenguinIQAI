@@ -6,6 +6,22 @@
 
 ---
 
+## 2026-12-11 — v1.0 official release published (signed APK, public repo)
+
+**WHAT:** website integrated (`OFFICIAL_WEBSITE_URL` = `https://penguiniq.pages.dev`) and the
+full production-polish pass committed on `test-branch` (`9c69b7e`, pushed). Production
+signing configured: keystore generated outside the repo at `~/PenguinIQAI-signing/` (backup
+with `RECOVERY.txt`), repo-root `key.properties` gitignored and pointing at it (D-060).
+Verified: JVM **712 / 0 / 0 / 12 skipped**, lintDebug pass, signed release APK **5,875,870 B**
+(SHA-256 `73aa7096…`), apksigner v2 + certificate fingerprint matches backup; installed on
+TB336FU (debug uninstalled first — signature change resets app data), launched clean, About
+website row verified opening the site in the browser. `main` rebuilt as a single orphan
+commit `f3fb86b` (227 files, allowlist only — no `docs/`, `.agent-memory/`, `AGENTS.md`,
+`ROADMAP.md`, `instructions.md`, migration guide, `fonts/`, hooks or validator scripts) and
+force-pushed; GitHub Release **v1.0** created with `PenguinIQAI-v1.0.apk`; repo made PUBLIC
+so students can download (D-061). Release page and APK URL verified HTTP 200 unauthenticated.
+**RESULT:** first official publication complete; owner release-build QA pending on device.
+
 ## 2026-12-11 — Launcher icon at 0.8× after second owner QA round
 
 **WHAT:** owner still found the 1.0× icon over-zoomed on the home screen. Foreground + legacy

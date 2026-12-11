@@ -5,8 +5,9 @@
 > to be careful about* by reading only this document. It is the stable-technical source of
 > truth; changing status lives in `.agent-memory/`.
 >
-> **Last verified against source:** 2026-12-11 (branch `test-branch`; working tree at the production-polish
-> pass — new `about` and `help` routes (`AboutScreen.kt`, `HelpScreen.kt`) with four Font Awesome
+> **Last verified against source:** 2026-12-11 (branch `test-branch`; v1.0 published —
+> production-polish pass committed (`9c69b7e`), public `main` is a single clean commit,
+> signed release APK on GitHub Releases. New `about` and `help` routes (`AboutScreen.kt`, `HelpScreen.kt`) with four Font Awesome
 > brand VectorDrawables, the InfoSheet system retired (`InfoSheet`, `MockAi.INFO`,
 > `InfoSheetKind`, `UiEvent.OpenInfo` all removed; the Learn screen was requested and removed the
 > same day), plus the compact first-answer card and three
@@ -106,7 +107,7 @@ the same day at the owner's request) — on top of the v3 prompt refinement
 - It supplies: prompt texts + SHA-256, provider catalog (base URL, model id, protocol, capabilities), feature flags, quota numbers, `configVersion`, `minAppVersionCode`, and optional update-announcement fields (`updateLatestVersionCode`, `updateTitle`, `updateBody`, `updateUrl`; all default off).
 - Sources are layered: **bundled exact defaults → last-known-good disk snapshot (≤24 h) → fetched**. Activation is atomic: validate everything, then swap once (`net/RemoteConfigManager.kt`).
 - The same JSON is generated for the console by `scripts/generate_firebase_config.py`.
-- Update announcements: pure `updateAnnouncementFor(...)` decision in `net/RemoteConfig.kt`, shown from `ui/shell/RootShell.kt` after splash. Destination = payload `updateUrl` when set, else the `OFFICIAL_WEBSITE_URL` constant (the single configurable website URL, empty until the site is live; the same constant drives the About website row). "Later" snoozes the same versionCode for 7 days (`UPDATE_SNOOZE_DURATION_MS`); a higher payload version always shows. See D-055.
+- Update announcements: pure `updateAnnouncementFor(...)` decision in `net/RemoteConfig.kt`, shown from `ui/shell/RootShell.kt` after splash. Destination = payload `updateUrl` when set, else the `OFFICIAL_WEBSITE_URL` constant (the single configurable website URL, set to `https://penguiniq.pages.dev` in v1.0; the same constant drives the About website row). "Later" snoozes the same versionCode for 7 days (`UPDATE_SNOOZE_DURATION_MS`); a higher payload version always shows. See D-055.
 
 ### 2.9 Usage tracking
 - Counts real HTTP calls per PT day in a separate DataStore (`penguiniq_usage`): generation (500 RPD free tier) and embeddings (1000 RPD), resetting at **America/Los_Angeles** midnight.
@@ -618,7 +619,7 @@ python3 scripts/validate-memory.py            # validate memory docs
 | Key required | Generation cannot run without a valid user key |
 | Room | Version 6; destructive migration forbidden; schemas 1 and 3 are legitimately absent |
 | Config | Remote Config is a *single* JSON parameter; schema is versioned and validated |
-| Release build | `optimization { enable = true }` in `app/build.gradle.kts` — R8/resource shrinking run; the output is `app-release-unsigned.apk` until signing is configured |
+| Release build | `optimization { enable = true }` in `app/build.gradle.kts` — R8/resource shrinking run; signed via the gitignored root `key.properties`, which points at the production keystore kept outside the repo (`~/PenguinIQAI-signing/` with backup copies and `RECOVERY.txt`; alias `penguiniq-release`); without that file the output is unsigned `app-release-unsigned.apk` (D-060) |
 | Version gate | Enforced in `RemoteConfigManager`: cached and fetched payloads whose `minAppVersionCode` exceeds the installed app never activate; the previous state is kept |
 | Unemitted phases | `PhaseKey.RECALLING` and `FINALIZING` are declared but never emitted |
 | SVG renderer | `hu.oandras.ksvg:ksvg:1.0.0-beta03` requires Kotlin 2.4 metadata and minSdk 26; a renderer swap must go through the `DiagramRenderer` interface |

@@ -43,19 +43,20 @@ cleanup, docs — all still valid; D-054 amended by D-055 below). No release APK
    cutout `penguin_nobg.xml` kept for empty-state/Lottie fallbacks. Source kept clean at
    `docs/assets/penguin-logo.svg`.
 
-**Verification:** JVM **712 / 0 failures / 0 errors / 12 skipped**; lint **0 errors / 41
-warnings**; debug APK **30,787,007 B**, SHA-256 `578419b63adb33ce34f63b2d265ae6e9f0d515db248351eaf9f7bd37dc12a69d`
-(logo build; icon at 0.8× per D-059). Installed on TB336FU 2026-12-11; owner's home launcher
-is third-party `ginlemon.flowerfree` — force-stopped after install to bust its icon cache,
-HOME shown for owner's verdict.
+**Verification (v1.0 release):** JVM **712 / 0 failures / 0 errors / 12 skipped**; lintDebug
+pass (0 errors); signed release APK **5,875,870 B**, SHA-256
+`73aa70967d4fe12501f85fd0d64352d1095cfc873e7ece99e011e3e12c330047`; apksigner v2 verified and
+cert SHA-256 matches the backup `RECOVERY.txt`. Release installed on TB336FU after
+uninstalling debug (signature change resets app data — API key must be re-entered); launched
+clean, About → Visit our website opened penguiniq.pages.dev in the browser. GitHub Release
+v1.0 published with `PenguinIQAI-v1.0.apk`; repo now PUBLIC; `main` = single commit `f3fb86b`,
+`test-branch` checkpoint `9c69b7e` (D-060/D-061).
 
-**Next safe steps:** (1) install + smoke-test the new build (Settings steps/video button,
-update dialog needs RC fields + installed < latest to appear); (2) owner shares website URL →
-set `OFFICIAL_WEBSITE_URL` once; (3) owner decides the S-chips-vs-cited-sources question;
-(4) commit when owner says so. Signed release only on owner all-clear.
-
-**Next:** owner QA (centred pills), screenshots homework, website URL, then commit decision.
-Nothing committed; whole polish pass still uncommitted.
+**Next:** (1) owner release-build QA on TB336FU (re-enter API key first, one question per
+tool, check diagrams); (2) 0.8× icon verdict; (3) S-chips decision; (4) next-version RC
+announcement fields + dialog device test per `docs/RELEASE_WORKFLOW.md` §5. Development
+continues on `test-branch`; `main` receives releases via the D-061 allowlist transfer —
+never commit internal/agent files to `main`.
 
 ---
 

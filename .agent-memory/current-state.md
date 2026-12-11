@@ -1,7 +1,7 @@
 # Current State — PenguinIQ AI
 
-> **Last updated:** 2026-12-10 (release-ready pass) · **Branch:** `test-branch` · **Code HEAD:** `28366a9`
-> **Latest work (production-polish pass, uncommitted):** Help (`Routes.HELP` →
+> **Last updated:** 2026-12-11 (v1.0 published) · **Branch:** `test-branch` · **Code HEAD:** `9c69b7e`
+> **Latest work — v1.0 published 2026-12-11:** Help (`Routes.HELP` →
 > `ui/screens/HelpScreen.kt`, five FAQs + why-answers-look-different + wrong-answer path + WhatsApp
 > community with its pre-flight dialog) and Learn (`Routes.LEARN` → `ui/screens/LearnScreen.kt`,
 > six Lottie-poster module cards with sample-state CTAs) are now real routes. The `InfoSheet`
@@ -58,7 +58,7 @@
 | Overall | SVG diagrams render in all three tools; streaming/scroll path hardened; first-run Home keykeeper animation plus Chat/Exercise empty-state heroes; UI-12 keeps the last composition and crossfades asset changes so selecting subject/chapter does not flash or restart the animation; the Exercise heroes are measured inside the scrolling body and horizontally centred with their copy below; Phase 18.12 compact Subject/Chapter chips, Buddy reply-language footer and a 16/12/full shape system are implemented |
 | Class support | Class 11 only; Class 12 visible but **disabled** with "Coming soon" (`VERIFIED`) |
 | Release readiness | Source-level audit fixed: F-01…F-07; release is R8-optimized, version gate enforced, disabled providers/retrieval fail closed; no CI remains (`VERIFIED` for source/build, runtime QA pending) |
-| Working tree | `test-branch`: UI-7…UI-14 committed at `f904598`, prompt v3 + F-01…F-07 committed at `28366a9`; the production-polish pass (copy rewrite, onboarding skip + key gate, About route, brand icons) is uncommitted. JVM **707/707**, debug build green. Owner prompt/visual/release-install QA pending |
+| Working tree | `test-branch`: UI-7…UI-14 committed at `f904598`, prompt v3 + F-01…F-07 committed at `28366a9`; production-polish pass committed at `9c69b7e`; **v1.0 published** — signed release APK on GitHub Releases (`PenguinIQAI-v1.0.apk`), repo public, `main` rebuilt as one clean commit `f3fb86b` (D-060/D-061). JVM **712**, release install + launch verified on TB336FU. Owner release QA pending (API key must be re-entered — debug uninstall reset device data) |
 | About screen | Route + `AboutScreen.kt` + four brand VectorDrawables **VERIFIED** by JVM/build/lint; all four social destinations **VERIFIED** (owner-supplied live URLs); APK installed on TB336FU; on-device visual/TalkBack **UNVERIFIED** (owner checking) |
 
 ---
@@ -779,11 +779,10 @@ covered by JVM tests but not by an interactive pass.
 
 ## NEXT ACTION
 
-**Update-dialog rework + key tutorial + README screenshots implemented (uncommitted;
-device install pending).** Fresh owner screenshots verified (pills centred everywhere;
+**v1.0 release published 2026-12-11.** Fresh owner screenshots verified (pills centred everywhere;
 chips-vs-cited-sources mismatch in Answer is an open owner decision, behavior unchanged).
 Update dialog now destinations to the official website (`OFFICIAL_WEBSITE_URL` const in
-`net/RemoteConfig.kt`, empty until the site is live; payload `updateUrl` overrides;
+`net/RemoteConfig.kt`, set to `https://penguiniq.pages.dev` for v1.0; payload `updateUrl` overrides;
 `AboutLinks.website` derives from the same const) and "Later" snoozes 7 days (D-055).
 Settings/welcome sheet gained 3 API-key steps + YouTube tutorial button (D-056).
 README simplified and embeds the 6 fresh screenshots. Official logo applied same evening:
@@ -792,12 +791,14 @@ kept for fallbacks). JVM **712** tests green, lint 0 errors / 41 warnings, debug
 `578419b6…` (30,787,007 B) built and installed on TB336FU 2026-12-11 (icon at 0.8× per
 D-059 after owner found 1.0× still over-zoomed; launcher cache busted via force-stop;
 owner verdict pending).
-**No release APK built or published.**
+**Signed release APK published:** GitHub Release v1.0 (`PenguinIQAI-v1.0.apk`, 5,875,870 B, SHA-256 `73aa7096…`); installed and launched on TB336FU (debug build uninstalled first — signature change resets app data).
 
-**Owner next:** (1) QA the centred pills on the tablet; (2) capture the six README screenshots
-per `docs/screenshots/README.md`; (3) share the website URL when live; (4) decide the commit
-split for the whole polish pass. Then the signed-release rehearsal in
-`docs/RELEASE_WORKFLOW.md`.
+**Owner next:** (1) release-build QA on TB336FU — re-enter the free API key in Settings,
+run one question per tool, check diagram rendering; (2) verdict on the 0.8× launcher icon;
+(3) decide the S-chips-vs-cited-sources question; (4) optionally move `test-branch` internals
+to a private repo (currently public, scrubbed of device serial/LAN IPs, no secrets);
+(5) for the next release, set the Remote Config announcement fields and device-test the
+dialog per `docs/RELEASE_WORKFLOW.md` §5.
 
 
 ## Blockers

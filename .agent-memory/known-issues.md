@@ -26,6 +26,13 @@ Severity: **HIGH** (data loss / broken core flow) · **MEDIUM** (degraded featur
 ## CONFIRMED — Open
 
 
+### KI-08 · Debug→release signature change forces uninstall (app data reset) — INFO
+
+Debug and release builds use different signing keys, so Android refuses installing the
+release APK over the debug app. Switching a device from debug to signed release requires
+uninstall first, which wipes app data (API key, history, prefs). Expected behaviour, hit
+during the v1.0 install test 2026-12-11; warn the owner before doing it on a daily-use device.
+
 ### KI-03 · `PhaseKey.RECALLING` and `FINALIZING` are never emitted — LOW
 - **Where:** `net/Phase.kt`; documented at `net/RealFacade.kt` (phase emission comment).
 - **Symptom:** six `phaseMessage` branches are unreachable in practice.
