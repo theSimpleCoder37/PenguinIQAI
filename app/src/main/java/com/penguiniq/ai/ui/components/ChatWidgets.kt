@@ -315,6 +315,9 @@ fun AiMessageMetaRow(
     // or empty hides it (no visual change for messages without retrieval).
     citations: List<com.penguiniq.ai.net.Citation>? = null,
     onCitationClick: ((com.penguiniq.ai.net.Citation) -> Unit)? = null,
+    // Waterfall transparency: model that wrote this reply, shown as a tiny
+    // inline footer label (no extra row, no extra height).
+    modelId: String? = null,
 ) {
     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
     val copyText: () -> Unit = {
@@ -349,6 +352,14 @@ fun AiMessageMetaRow(
                             onCitationClick = onCitationClick,
                             modifier = Modifier.weight(1f),
                         )
+                        if (modelId != null) {
+                            Text(
+                                text = com.penguiniq.ai.net.geminiModelDisplayName(modelId),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(end = S2),
+                            )
+                        }
                         MetaActionIcons(
                             showCopy = showCopy,
                             onRegenerate = onRegenerate,
@@ -367,6 +378,7 @@ fun AiMessageMetaRow(
                         showCopy = showCopy,
                         onRegenerate = onRegenerate,
                         onCopy = copyText,
+                        modelId = modelId,
                     )
                 }
             } else {
@@ -375,6 +387,7 @@ fun AiMessageMetaRow(
                     showCopy = showCopy,
                     onRegenerate = onRegenerate,
                     onCopy = copyText,
+                    modelId = modelId,
                 )
             }
         }
@@ -387,6 +400,7 @@ private fun MetaActionRow(
     showCopy: Boolean,
     onRegenerate: (() -> Unit)?,
     onCopy: () -> Unit,
+    modelId: String? = null,
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -396,6 +410,14 @@ private fun MetaActionRow(
             Text(
                 text = stringResource(R.string.pg_msg_stopped_caption),
                 style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
+        } else if (modelId != null) {
+            // Tiny answering-model label: same footer row, no extra height.
+            Text(
+                text = com.penguiniq.ai.net.geminiModelDisplayName(modelId),
+                style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f),
             )

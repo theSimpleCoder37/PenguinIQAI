@@ -9,7 +9,7 @@ update.
 **Read this file before touching `SessionRepository.kt`, `Models.kt`, or
 any Room entity.**
 
-Last updated: 2026-11-13 (Batch 1 — added `messages.error` column, v4→v5).
+Last updated: 2026-12-21 (Gemini waterfall — added `messages.modelId` + `sessions.exerciseModelId`, v6→v7).
 
 ---
 
@@ -205,6 +205,7 @@ when real users update and their data corrupts or their app crashes.
 | 4 | Added `sessions.exerciseStatus` | `MIGRATION_3_4` | `4.json` ✅ | none |
 | 5 | Added `messages.error` (Batch 1, 2026-11-13) | `MIGRATION_4_5` | `5.json` ✅ | `Migration4To5Test` ✅ |
 | 6 | Added `messages.citationsJson` (Batch 4B, 2026-11-14) | `MIGRATION_5_6` | `6.json` (auto-generated) | `Migration5To6Test` |
+| 7 | Added `messages.modelId` + `sessions.exerciseModelId` (waterfall label, 2026-12-21) | `MIGRATION_6_7` | `7.json` (auto-generated) | `Migration6To7Test` |
 
 **Note about `1.json` and `3.json`:** These were not committed to git in
 the early phases of the project (before the schema-export convention was
@@ -223,6 +224,7 @@ user reports an upgrade issue from a pre-v5 build.
 |---|---|---|---|
 | 2026-11-13 | v5 | Added `messages.error` (nullable TEXT) so generation failure survives process death. Migration `MIGRATION_4_5`. Test `Migration4To5Test`. | Batch 1 |
 | 2026-11-14 | v6 | Added `messages.citationsJson` (nullable TEXT, JSON-encoded `List<Citation>`) so clickable citations survive process death. Migration `MIGRATION_5_6`. Test `Migration5To6Test`. | Batch 4B |
+| 2026-12-21 | v7 | Added `messages.modelId` + `sessions.exerciseModelId` (nullable TEXT) so each answer can show a tiny answering-model label after process death. Migration `MIGRATION_6_7`. Test `Migration6To7Test`. | Gemini waterfall |
 
 ---
 

@@ -434,6 +434,7 @@ data class AnsweredQuestion(
     val rawAnswer: String,
     val hasSourcesSection: Boolean,
     val retrievalTopScore: Double,
+    val modelId: String? = null,
 )
 
 /** Marker-free presence check: does the response contain a sources section? */
@@ -507,7 +508,7 @@ class AnswerMaker(
                             send(
                                 QuestionEvent.Completed(
                                     id, question.questionId,
-                                    AnsweredQuestion(question, citations, event.result.text, hasSourcesSection(event.result.text), retrieval.topScore),
+                                    AnsweredQuestion(question, citations, event.result.text, hasSourcesSection(event.result.text), retrieval.topScore, event.result.modelId),
                                 ),
                             )
                         }
@@ -716,6 +717,7 @@ class AnswerMaker(
                                     hasSourcesSection = hasSourcesSection(raw),
                                     failedPositions = failedPositions.toList(),
                                     topScore = retrievals.filterNotNull().maxOfOrNull { it.topScore } ?: 0.0,
+                                    modelId = event.result.modelId,
                                 ),
                             ),
                         )
@@ -776,6 +778,8 @@ class AnswerMaker(
         /** 1-based input positions excluded from generation. */
         val failedPositions: List<Int>,
         val topScore: Double,
+        /** Actual generation model (waterfall winner), if known. */
+        val modelId: String? = null,
     )
 
     sealed interface CombinedEvent {
@@ -897,6 +901,7 @@ data class BuddyTurnResult(
     val anchorUsed: Boolean,
     val queryOnlyTopScore: Double,
     val state: BuddyState,
+    val modelId: String? = null,
 )
 
 class LearnerBuddy(
@@ -927,7 +932,7 @@ class LearnerBuddy(
     ): BuddyTurnResult {
         val resolved = resolveTurn(query, subject, state, classNumber, chapter, language, imageDescription, requestId)
         val generated = generator.generateText(resolved.variables, "${resolved.id}:gen", resolved.system, params)
-        return commitTurn(resolved, generated.text)
+        return commitTurn(resolved, generated.text, generated.modelId)
     }
 
     /**
@@ -970,7 +975,7 @@ class LearnerBuddy(
                     is GenerationEvent.Delta -> send(BuddyStreamEvent.Delta(id, event.delta))
                     is GenerationEvent.Completed -> {
                         sawTerminal = true
-                        send(BuddyStreamEvent.Completed(id, commitTurn(resolved, event.result.text)))
+                        send(BuddyStreamEvent.Completed(id, commitTurn(resolved, event.result.text, event.result.modelId)))
                     }
                     is GenerationEvent.Failed -> {
                         sawTerminal = true
@@ -1108,7 +1113,7 @@ class LearnerBuddy(
     }
 
     /** Commits anchor/history AFTER successful generation (both paths). */
-    private fun commitTurn(resolved: ResolvedBuddyTurn, generatedText: String): BuddyTurnResult {
+    private fun commitTurn(resolved: ResolvedBuddyTurn, generatedText: String, modelId: String? = null): BuddyTurnResult {
         val working = resolved.working
         val anchorAfter = resolved.chosen.units.firstOrNull()?.let { topicFromUnit(it) } ?: resolved.anchorBefore
         val next = working.copy(
@@ -1129,6 +1134,7 @@ class LearnerBuddy(
             anchorUsed = resolved.anchorUsed,
             queryOnlyTopScore = resolved.queryOnlyTopScore,
             state = next,
+            modelId = modelId,
         )
     }
 
@@ -1165,6 +1171,7 @@ data class ExerciseSet(
     val eligibleCount: Int,
     val sectionCount: Int,
     val budget: Int,
+    val modelId: String? = null,
 )
 
 class ExerciseMaker(
@@ -1204,6 +1211,7 @@ class ExerciseMaker(
             eligibleCount = selection.eligibleCount,
             sectionCount = selection.sectionCount,
             budget = selection.budget,
+            modelId = generated.modelId,
         )
     }
 
@@ -1250,6 +1258,7 @@ class ExerciseMaker(
                             eligibleCount = selection.eligibleCount,
                             sectionCount = selection.sectionCount,
                             budget = selection.budget,
+                            modelId = event.result.modelId,
                         )))
                     }
                     is GenerationEvent.Failed -> {

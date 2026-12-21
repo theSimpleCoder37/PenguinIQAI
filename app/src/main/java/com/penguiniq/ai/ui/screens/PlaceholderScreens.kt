@@ -740,6 +740,7 @@ fun ChatScreen(
                                         rawText = m.text,
                                         status = com.penguiniq.ai.data.MessageStatus.ERROR,
                                         onCopied = onCopied,
+                                        modelId = m.modelId,
                                     )
                                 } else if (!m.pending && m.text.isNotEmpty() && !isLive) {
                                     // Phase 11R: settled statuses — COMPLETE
@@ -758,6 +759,7 @@ fun ChatScreen(
                                         onRegenerate = if (isTrailing) onRegenerate else null,
                                         citations = m.citations,
                                         onCitationClick = onCitationClick,
+                                        modelId = m.modelId,
                                     )
                                     // F: one-time first-answer card, directly
                                     // below the first settled answer in the
@@ -888,6 +890,7 @@ fun ExerciseScreen(
     chapter: String?,
     exercise: String,
     exerciseStatus: com.penguiniq.ai.data.MessageStatus,
+    exerciseModelId: String? = null,
     streaming: Boolean,
     exerciseError: String? = null,
     // Batch 5A B3: contextual generation status (null = generic words).
@@ -1018,6 +1021,7 @@ fun ExerciseScreen(
                             rawText = exercise,
                             status = exerciseStatus,
                             onCopied = onCopied,
+                            modelId = exerciseModelId,
                         )
                     }
                     streaming -> PendingWaitingWords(

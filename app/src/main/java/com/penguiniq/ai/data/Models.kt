@@ -61,6 +61,8 @@ data class Message(
      * replies that carried no retrieval (e.g. very old rows).
      */
     val citations: List<Citation>? = null,
+    /** Actual generation model for this AI reply (shown as a tiny footer label). */
+    val modelId: String? = null,
 )
 
 /** Top-level routes (Phase 4 wires these to Navigation-Compose). */
@@ -94,4 +96,6 @@ data class Session(
      * exercise errors surface via toast (no ERROR row UI in this phase).
      */
     val exerciseStatus: MessageStatus = MessageStatus.COMPLETE,
+    /** Actual generation model for the current exercise set, if known. */
+    val exerciseModelId: String? = null,
 )

@@ -427,7 +427,7 @@ SettingsSheet input → UiEvent.SetApiKey
 
 ## 8. Database and Data Architecture
 
-**Room database:** file `penguiniq.db`, `AppDatabase` version **6**, `exportSchema = true`, schemas committed in `app/schemas/com.penguiniq.ai.ui.state.AppDatabase/`.
+**Room database:** file `penguiniq.db`, `AppDatabase` version **7**, `exportSchema = true`, schemas committed in `app/schemas/com.penguiniq.ai.ui.state.AppDatabase/`.
 
 ### Tables
 
@@ -483,7 +483,7 @@ SettingsSheet input → UiEvent.SetApiKey
 | Generate (stream) | `POST {baseUrl}/v1beta/models/{model}:streamGenerateContent?alt=sse` | SSE deltas; usage is counted once per real call at the call site |
 | Vision | `:generateContent` with inline image part | one call per request |
 
-Requests send `x-goog-api-key`. Generation runs through the Gemini waterfall (`net/GeminiClient.kt`): primary `gemini-helium`, then `gemini-4-hydrogen`, `gemini-3.8-flash`, `gemini-3.6-flash`, floor `gemini-3.5-flash-lite` (Remote Config `fallbackModels`, schema v3). Failover is pre-first-token only; embeddings never waterfall. Thinking is forced OFF per model (Helium/3.6/Flash-Lite `thinkingLevel=MINIMAL`; Hydrogen/3.8 `thinkingBudget=0`; Gemma keeps lowercase `minimal` for titles). Errors map to typed failures; `Retry-After` is honoured. Vision (`analyzeImage`) uses the same generation chain.
+Requests send `x-goog-api-key`. Generation runs through the Gemini waterfall (`net/GeminiClient.kt`): primary `gemini-helium`, then `gemini-4-hydrogen`, `gemini-3.8-flash`, `gemini-3.6-flash`, floor `gemini-3.5-flash-lite` (Remote Config `fallbackModels`, schema v3). Failover is pre-first-token only; embeddings never waterfall. Thinking is forced OFF per model (Helium/3.6/Flash-Lite `thinkingLevel=MINIMAL`; Hydrogen/3.8 `thinkingBudget=0`; Gemma keeps lowercase `minimal` for titles). Errors map to typed failures; `Retry-After` is honoured. Vision (`analyzeImage`) uses the same generation chain. Usage counts every real HTTP attempt against the candidate pool that made it (retries/failovers included; health-skipped models make no request and count nothing). Settings waterfall mode shows only per-model RPD rows and sums positive remainders for the combined budget (the legacy aggregate row is single-model only). Each settled AI reply stores its answering model (`messages.modelId`, Room v7) and each exercise stores `sessions.exerciseModelId`; the footer meta row shows it as a tiny inline label in the existing row, never as an extra block.
 - Buddy output language is guarded in code (`buddyResponseLanguageRule` in `net/ToolsEngine.kt`): the selected language is stated as a whole-reply requirement in `buddyVariables` right after the `language:` line and again after the textbook units, forbidding verbatim copying of unit wording (prompt assets unchanged; provider-neutral).
 
 ### 9.2 Supabase (public anon key, read-only)
@@ -618,7 +618,7 @@ python3 scripts/validate-memory.py            # validate memory docs
 | Embedding model | Fixed at `gemini-embedding-2`; changing it invalidates stored vectors |
 | Quotas | Generation waterfall: top models 20 RPD each (dashboard-verified), Flash-Lite floor 500 RPD, embeddings 1000 RPD per PT day; reset shown in IST |
 | Key required | Generation cannot run without a valid user key |
-| Room | Version 6; destructive migration forbidden; schemas 1 and 3 are legitimately absent |
+| Room | Version 7; destructive migration forbidden; schemas 1 and 3 are legitimately absent |
 | Config | Remote Config is a *single* JSON parameter; schema is versioned and validated |
 | Release build | `optimization { enable = true }` in `app/build.gradle.kts` — R8/resource shrinking run; signed via the gitignored root `key.properties`, which points at the production keystore kept outside the repo (`~/PenguinIQAI-signing/` with backup copies and `RECOVERY.txt`; alias `penguiniq-release`); without that file the output is unsigned `app-release-unsigned.apk` (D-060) |
 | Version gate | Enforced in `RemoteConfigManager`: cached and fetched payloads whose `minAppVersionCode` exceeds the installed app never activate; the previous state is kept |

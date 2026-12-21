@@ -415,12 +415,22 @@ private fun UsageSection(
 
     // Waterfall-aware capacity: sum of today's per-model generation pools
     // (each model has its own daily limit; floor model uses generationLimit).
+    // Remaining is the sum of each pool's positive remainder, so a busy
+    // top model never hides capacity still left in the floor model.
     val totalGenLimit = if (chainModels.isEmpty()) {
         generationLimit
     } else {
         chainModels.sumOf { perModelLimits[it] ?: generationLimit }
     }
-    val genLeft = (totalGenLimit - usage.generationCount).coerceAtLeast(0)
+    val genLeft = if (chainModels.isEmpty()) {
+        (totalGenLimit - usage.generationCount).coerceAtLeast(0)
+    } else {
+        chainModels.sumOf { modelId ->
+            val used = usage.perModelCounts[modelId] ?: 0
+            val limit = perModelLimits[modelId] ?: generationLimit
+            (limit - used).coerceAtLeast(0)
+        }
+    }
     val embLeft = (embeddingLimit - usage.embeddingCount).coerceAtLeast(0)
     // Batch 5A fix: the honest "questions remaining today" is whichever quota
     // exhausts FIRST, not embed-only math. Generation = 1 call/question.
@@ -480,14 +490,21 @@ private fun UsageSection(
                         .height(1.dp)
                         .background(MaterialTheme.colorScheme.outlineVariant),
                 )
-                UsageRowEnhanced(
-                    icon = PenguinIcons.Bolt,
-                    label = stringResource(R.string.pg_usage_answers),
-                    subtitle = stringResource(R.string.pg_usage_answers_note),
-                    count = usage.generationCount,
-                    limit = generationLimit,
-                    leftText = "%,d left".format(genLeft),
-                )
+                // Waterfall mode: per-model rows below ARE the quota (each
+                // model has its own RPD pool). The old aggregate "Answers"
+                // row mixed all attempts into the 500 floor limit and
+                // printed impossible pairs like "11 of 500 · 569 left".
+                // Legacy single-model configs keep the aggregate row.
+                if (chainModels.isEmpty()) {
+                    UsageRowEnhanced(
+                        icon = PenguinIcons.Bolt,
+                        label = stringResource(R.string.pg_usage_answers),
+                        subtitle = stringResource(R.string.pg_usage_answers_note),
+                        count = usage.generationCount,
+                        limit = generationLimit,
+                        leftText = "%,d left".format(genLeft),
+                    )
+                }
                 if (activeModelId != null) {
                     Text(
                         text = stringResource(

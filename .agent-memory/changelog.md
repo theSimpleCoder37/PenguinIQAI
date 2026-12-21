@@ -6,6 +6,22 @@
 
 ---
 
+## 2026-12-21 — Honest per-model counting and tiny answering-model label
+
+**WHAT:** owner reported the new Settings quota card showing impossible pairs such as
+"11 of 500 · 569 left". Root cause: the legacy aggregate Answers row still used total attempts
+against the 500 Flash-Lite floor limit while the combined remaining already summed waterfall
+pools. Settings waterfall mode now hides the aggregate row and shows only per-model RPD rows;
+combined remaining is the sum of positive per-pool remainders. Counting itself was already
+per-attempt (every real HTTP call increments its candidate pool; health-skipped models count
+nothing). Each completed AI reply now carries `GenerationResult.modelId` through the tool
+engines/facade/ViewModel into Room v7 (`messages.modelId`, `MIGRATION_6_7`) and exercises into
+`sessions.exerciseModelId`; the existing footer meta row shows the display name inline with no
+extra height (diagram-retry model captured honestly too). Legacy replies read null (no label).
+**VERIFICATION:** JVM suite green (722 tests) after fixes; `Migration6To7Test` compile-gated
+(owner device run pending); signed release APK `56a70bb1...` installed on TB336FU over the
+existing install and launched (history/keys preserved). Committed on `test-branch` only.
+
 ## 2026-12-21 — Gemini waterfall on test-branch (thinking OFF, IST reset)
 
 **WHAT:** `test-branch` generation now tries Helium first, then Hydrogen, 3.8 Flash, 3.6 Flash, with

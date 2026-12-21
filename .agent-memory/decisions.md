@@ -1180,3 +1180,22 @@ times shown in IST. Buddy language guard is provider-neutral code, not a prompt-
 
 **Files:** `net/GeminiClient.kt`, `net/ModelHealth.kt`, `net/RemoteConfig*.kt`, `net/Providers.kt`,
 `net/UsageTracker.kt`, `net/ToolsEngine.kt`, Settings/usage UI, `scripts/generate_firebase_config.py`.
+
+
+## D-063 — Waterfall usage honesty: per-pool counts only, tiny per-answer model label
+
+**Date:** 2026-12-21 · **Status:** ACCEPTED
+
+**Context:** Settings showed a legacy aggregate row (`11 of 500 · 569 left`) beside per-model
+rows, and students could not tell which waterfall model wrote an answer when Helium/Hydrogen
+requests were consumed but Flash-Lite answered.
+
+**Decision:** count every real HTTP attempt against the candidate pool that made it (skipped
+health-window models count nothing). In waterfall mode Settings shows only per-model RPD rows;
+combined remaining sums positive per-pool remainders. Persist the answering model per settled
+reply/exercise (Room v7, non-destructive) and render it as a tiny inline label inside the
+existing footer meta row — never a new block or extra screen space.
+
+**Files:** `net/GeminiClient.kt`, `net/Generation.kt`, `net/ToolsEngine.kt`, `net/RealFacade.kt`,
+`data/Models.kt`, `ui/state/SessionRepository.kt` (v7), `ui/state/AppViewModel.kt`,
+`ui/components/ChatWidgets.kt`, `ui/components/PenguinSheets.kt`.

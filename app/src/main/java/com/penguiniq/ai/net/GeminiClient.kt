@@ -392,7 +392,7 @@ class GeminiClient(
                     usageTracker?.incrementGeneration(candidate)
                     val result = postJsonOnce(calls, generateUrlFor(candidate), key, body, requestId, providerId)
                     val text = parseGenerateText(result.body, requestId)
-                    val finalResult = GenerationResult(requestId ?: newRequestId(), text, emptyList(), providerId, text.length.toLong())
+                    val finalResult = GenerationResult(requestId ?: newRequestId(), text, emptyList(), providerId, text.length.toLong(), modelId = candidate)
                     requireNonEmpty(finalResult)?.let { throw BridgedFailure(it) }
                     scopeId?.let { modelHealthStore?.clear(it, candidate) }
                     onModelSelected?.invoke(candidate)
@@ -576,7 +576,7 @@ class GeminiClient(
                     is StreamOutcome.Completed -> {
                         scopeId?.let { modelHealthStore?.clear(it, candidate) }
                         onModelSelected?.invoke(candidate)
-                        val result = GenerationResult(id, outcome.text, emptyList(), providerId, outcome.text.length.toLong())
+                        val result = GenerationResult(id, outcome.text, emptyList(), providerId, outcome.text.length.toLong(), modelId = candidate)
                         val empty = requireNonEmpty(result)
                         if (empty != null) {
                             DiagnosticLog.log { "[GenFail] streamText empty model=$candidate" }

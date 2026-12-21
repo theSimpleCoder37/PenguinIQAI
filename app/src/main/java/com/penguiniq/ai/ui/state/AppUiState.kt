@@ -156,6 +156,12 @@ data class AppUiState(
         return if (s.subject == subject && s.chapter == chapter) s.exercise else ""
     }
 
+    /** Waterfall model for the same filter-keyed exercise session, if known. */
+    fun activeExerciseModelId(tool: Tool, subject: String?, chapter: String?): String? {
+        val s = activeSession(tool) ?: return null
+        return if (s.subject == subject && s.chapter == chapter) s.exerciseModelId else null
+    }
+
     /** Phase 11R: exercise completion status for the same filter-keyed session. */
     fun activeExerciseStatus(tool: Tool, subject: String?, chapter: String?): MessageStatus {
         val s = activeSession(tool) ?: return MessageStatus.COMPLETE

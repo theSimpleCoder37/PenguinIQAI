@@ -173,6 +173,7 @@ fun AppNavHost(
                 chapter = uiState.chapter,
                 exercise = uiState.activeExercise(Tool.EXERCISE, uiState.subject, uiState.chapter), // M3: filter-keyed
                 exerciseStatus = uiState.activeExerciseStatus(Tool.EXERCISE, uiState.subject, uiState.chapter),
+                exerciseModelId = uiState.activeExerciseModelId(Tool.EXERCISE, uiState.subject, uiState.chapter),
                 streaming = uiState.streaming,
                 exerciseError = uiState.exerciseError, // Batch 1 (#4): inline error + Retry
                 activePhase = uiState.activePhase, // Batch 5A B3

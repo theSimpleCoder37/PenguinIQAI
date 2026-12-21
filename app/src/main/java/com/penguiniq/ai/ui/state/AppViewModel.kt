@@ -1048,6 +1048,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         fun settle(
             aiText: String,
             citations: List<com.penguiniq.ai.net.Citation>? = null,
+            modelId: String? = null,
         ) {
             patchGate.markEmitted(System.nanoTime())
             _uiState.update {
@@ -1062,6 +1063,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                                 words = null,
                                 status = MessageStatus.COMPLETE,
                                 citations = citations,
+                                modelId = modelId,
                             )
                         else m
                     })
@@ -1128,6 +1130,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             // Populated once, read by settle() below. Null when the facade
             // returned none (e.g. no retrieval ran, or provider omitted them).
             var lastCitations: List<com.penguiniq.ai.net.Citation>? = null
+            var lastModelId: String? = null
             realFacade.streamAnswer(snapshot).collect { event ->
                 when (event) {
                     is GenerationEvent.Started -> Unit
@@ -1150,6 +1153,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                         }
                         // Batch 4B (#17): capture the retrieved-unit citations.
                         lastCitations = event.result.citations.takeIf { it.isNotEmpty() }
+                        lastModelId = event.result.modelId
                         // B2: terminal — no phase may survive into the settled reply.
                         endPhaseDisplay()
                     }
@@ -1216,6 +1220,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     val reply = realFacade.diagramOnlyRetry(snapshot)
                     val fence = reply?.let { DiagramRequest.firstDiagramFence(it) }
                     if (fence != null && fence.length <= DiagramRequest.MAX_FENCE_CHARS) {
+                        // The diagram came from this retry model; label honestly.
+                        lastModelId = realFacade.lastDiagramRetryModelId ?: lastModelId
                         val repaired = completedText.trimEnd() + "\n\n" + fence + "\n"
                         full.setLength(0)
                         full.append(repaired)
@@ -1226,7 +1232,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
             // Batch 4B (#17): persist the citation payload alongside the text
             // (via settle → Message.citations → saveSessions → citationsJson).
-            settle(full.toString(), lastCitations)
+            settle(full.toString(), lastCitations, lastModelId)
             persistSessions()
             // Phase 8: question-count cap → one small toast (no new UI).
             if (tool == Tool.ANSWER) {
@@ -1473,6 +1479,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                                     if (sess.id == session.id) sess.copy(
                                         exercise = event.result.text.ifEmpty { exerciseFull.toString() },
                                         exerciseStatus = MessageStatus.COMPLETE,
+                                        exerciseModelId = event.result.modelId,
                                     ) else sess
                                 }
                                 // B2: terminal — clear the phase with the final text.
