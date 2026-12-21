@@ -30,6 +30,10 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import com.penguiniq.ai.R
 import com.penguiniq.ai.data.Tool
 import com.penguiniq.ai.data.toolLabel
 import com.penguiniq.ai.ui.theme.CompactMaxWidthDp
@@ -239,6 +243,7 @@ fun PenguinTopBar(
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.semantics { heading() },
                     )
                     TopBarCenter.NONE -> {}
                 }
@@ -248,7 +253,7 @@ fun PenguinTopBar(
             if (showNewChat) {
                 PenguinIconButton(
                     icon = PenguinIcons.NewChat,
-                    contentDescription = "New chat",
+                    contentDescription = stringResource(R.string.pg_top_new_chat),
                     onClick = onNewChatClick,
                     enabled = newChatEnabled, // N2: pehle enabled param hi nahi tha → hamesha true
                 )
@@ -256,14 +261,14 @@ fun PenguinTopBar(
             if (showHistory) {
                 PenguinIconButton(
                     icon = PenguinIcons.History,
-                    contentDescription = "History",
+                    contentDescription = stringResource(R.string.pg_top_history),
                     onClick = onHistoryClick,
                 )
             }
             if (showSettings) {
                 PenguinIconButton(
                     icon = PenguinIcons.Settings,
-                    contentDescription = "Settings",
+                    contentDescription = stringResource(R.string.pg_top_settings),
                     onClick = onSettingsClick,
                 )
             } else {

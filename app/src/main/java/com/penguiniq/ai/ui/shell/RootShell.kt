@@ -279,6 +279,7 @@ fun RootShell(
                             }
                         },
                         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        shape = com.penguiniq.ai.ui.theme.SurfaceShape,
                     )
                 }
 
@@ -332,6 +333,7 @@ fun RootShell(
                             }
                         },
                         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        shape = com.penguiniq.ai.ui.theme.SurfaceShape,
                     )
                 }
 

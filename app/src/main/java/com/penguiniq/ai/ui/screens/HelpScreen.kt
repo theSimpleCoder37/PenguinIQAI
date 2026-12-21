@@ -44,11 +44,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.penguiniq.ai.R
 import com.penguiniq.ai.ui.components.PenguinIcons
 import com.penguiniq.ai.ui.components.PenguinTopBar
 import com.penguiniq.ai.ui.components.TopBarCenter
+import com.penguiniq.ai.ui.theme.SurfaceShape
 
 /** FAQ entry: question + answer pair (strings from resources). */
 private data class Faq(val questionRes: Int, val answerRes: Int)
@@ -133,6 +136,7 @@ fun HelpScreen(
                 }
             },
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            shape = SurfaceShape,
         )
     }
 }
@@ -144,6 +148,7 @@ private fun HelpDifferent() {
             text = stringResource(R.string.pg_help_heading),
             style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.semantics { heading() },
         )
         Text(
             text = stringResource(R.string.pg_help_line1),
@@ -170,6 +175,7 @@ private fun HelpFaq() {
             text = stringResource(R.string.pg_help_faq_heading),
             style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.semantics { heading() },
         )
         faqEntries().forEach { faq ->
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -196,6 +202,7 @@ private fun HelpCommunity(onJoin: () -> Unit) {
             text = stringResource(R.string.pg_help_community_heading),
             style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.semantics { heading() },
         )
         Text(
             text = stringResource(R.string.pg_help_community_body),

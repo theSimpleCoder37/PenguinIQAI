@@ -3,6 +3,7 @@ package com.penguiniq.ai.ui.state
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.penguiniq.ai.R
 import com.penguiniq.ai.data.MockAi
 import com.penguiniq.ai.data.MessageStatus
 import com.penguiniq.ai.data.Session
@@ -566,7 +567,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 // 16.1: §13 ka defensive failure handling — image copy fail hua to
                 // existing toast pattern se feedback (undoPayload null = sirf message).
                 // Web source mein bhi ye silent tha; toast surfacing ek flagged ADDITION hai.
-                it.copy(toast = ToastData(text = "That image didn't load. Try a different photo.", undoPayload = null))
+                it.copy(toast = ToastData(text = applicationRef.getString(R.string.pg_toast_image_load_failed), undoPayload = null))
             }
 
             // --- send / generate (guards + session lifecycle; streaming in Phase 11/12) ---
@@ -582,7 +583,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             UiEvent.DismissToast -> _uiState.update { it.copy(toast = null) }
             UiEvent.RetryMessage -> retry()
             UiEvent.Copied -> _uiState.update {
-                it.copy(toast = ToastData(text = "Copied", undoPayload = null))
+                it.copy(toast = ToastData(text = applicationRef.getString(R.string.pg_toast_copied), undoPayload = null))
             }
             is UiEvent.OpenCitation -> {
                 _uiState.update {
@@ -734,7 +735,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             _uiState.update {
                 it.copy(
                     toast = ToastData(
-                        text = "One request at a time. Try again in a few seconds.",
+                        text = applicationRef.getString(R.string.pg_toast_one_request_at_a_time),
                         undoPayload = null,
                     ),
                 )
@@ -1242,7 +1243,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                         _uiState.update {
                             it.copy(
                                 toast = ToastData(
-                                    text = "Only the first ${limited.cap} questions were sent. Send the rest one by one.",
+                                    text = applicationRef.getString(R.string.pg_toast_first_questions_sent, limited.cap),
                                     undoPayload = null,
                                 ),
                             )

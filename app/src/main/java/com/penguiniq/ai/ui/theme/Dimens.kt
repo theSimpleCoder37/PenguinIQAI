@@ -119,6 +119,15 @@ fun exerciseHeroSizeDp(availableWidthDp: Float, bodyHeightDp: Float): Float {
 }
 
 val ToolPillHeight = 40.dp
+val BorderWidth = 1.dp
+val ToastBottomOffset = 88.dp
+val SheetHandleWidth = 36.dp
+val SheetHandleHeight = 4.dp
+
+/** Shared motion durations (ms): fast feedback, standard sheet/toast, line swaps. */
+const val MotionFastMs = 200
+const val MotionStandardMs = 250
+const val MotionSwapMs = 220
 
 /**
  * F-07: the visible pill stays 40 dp, but Material's minimum touch target is

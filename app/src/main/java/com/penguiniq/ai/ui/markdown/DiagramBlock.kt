@@ -47,6 +47,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.res.stringResource
+import com.penguiniq.ai.R
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -270,7 +272,7 @@ private fun DrawingNote() {
         SkeletonBars()
         Spacer(Modifier.height(10.dp))
         Text(
-            text = "Drawing diagram…",
+            text = stringResource(R.string.pg_diagram_drawing),
             style = MaterialTheme.typography.bodySmall,
             color = INK_MUTED,
         )
@@ -413,7 +415,7 @@ private fun FullScreenDiagram(label: String, parsed: ParsedDiagram, onDismiss: (
                         modifier = Modifier.padding(horizontal = 12.dp),
                     )
                     Text(
-                        text = "Pinch to zoom · double-tap to fit",
+                        text = stringResource(R.string.pg_diagram_zoom_hint),
                         color = Color.White.copy(alpha = 0.6f),
                         fontSize = 11.sp,
                         modifier = Modifier.padding(top = 4.dp),
@@ -429,7 +431,7 @@ private fun FullScreenDiagram(label: String, parsed: ParsedDiagram, onDismiss: (
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Close,
-                        contentDescription = "Close diagram",
+                        contentDescription = stringResource(R.string.pg_diagram_close),
                         tint = Color.White,
                     )
                 }

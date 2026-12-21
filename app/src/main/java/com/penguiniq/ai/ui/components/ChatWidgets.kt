@@ -82,6 +82,8 @@ import com.penguiniq.ai.ui.theme.CaveatTitle
 import com.penguiniq.ai.ui.theme.CompactMaxWidthDp
 import com.penguiniq.ai.ui.theme.E1
 import com.penguiniq.ai.ui.theme.InputBarMinHeight
+import com.penguiniq.ai.ui.theme.MotionFastMs
+import com.penguiniq.ai.ui.theme.MotionSwapMs
 import com.penguiniq.ai.ui.theme.LocalPenguinColors
 import com.penguiniq.ai.ui.theme.PenguinIQTheme
 import com.penguiniq.ai.ui.theme.PillShape
@@ -132,8 +134,8 @@ fun WaitingWords(
         // on device: "Drafting your answer" over "Searching chapter 3").
         // One line is always fully legible during the swap.
         transitionSpec = {
-            (slideInVertically(tween(220)) { it } + fadeIn(tween(220))) togetherWith
-                (slideOutVertically(tween(220)) { -it } + fadeOut(tween(220)))
+            (slideInVertically(tween(MotionSwapMs)) { it } + fadeIn(tween(MotionSwapMs))) togetherWith
+                (slideOutVertically(tween(MotionSwapMs)) { -it } + fadeOut(tween(MotionSwapMs)))
         },
         label = "waiting-words",
         modifier = modifier,
@@ -197,7 +199,7 @@ fun UserBubble(
                     }
                     AsyncImage(
                         model = image.uri,
-                        contentDescription = "attached image",
+                        contentDescription = stringResource(R.string.pg_attach_image_alt),
                         contentScale = ContentScale.Crop,
                         modifier = clickableModifier,
                     )
@@ -509,8 +511,7 @@ fun AttachChip(
         ) {
             Box(
                 Modifier
-                    .size(AttachThumbSize)
-                    .clip(RoundedCornerShape(R_SM))
+                    .size(48.dp)
                     .then(
                         if (onImageClick != null) {
                             Modifier
@@ -522,7 +523,14 @@ fun AttachChip(
                             Modifier
                         }
                     ),
-            )
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    Modifier
+                        .size(AttachThumbSize)
+                        .clip(RoundedCornerShape(R_SM)),
+                )
+            }
             Spacer(Modifier.width(8.dp))
             Text(
                 text = image.name,
@@ -534,7 +542,7 @@ fun AttachChip(
             )
             PenguinIconButton(
                 icon = PenguinIcons.Close,
-                contentDescription = "Remove attachment",
+                contentDescription = stringResource(R.string.pg_attach_remove),
                 onClick = onRemove,
                 small = true,
             )
@@ -556,7 +564,7 @@ fun FullscreenImageViewer(
     // Single 0→1 progress drives both fade and scale (one 200 ms tween).
     val progress by animateFloatAsState(
         targetValue = if (visible) 1f else 0f,
-        animationSpec = tween(durationMillis = 200),
+        animationSpec = tween(durationMillis = MotionFastMs),
         label = "viewer-entry",
     )
     LaunchedEffect(Unit) { visible = true }

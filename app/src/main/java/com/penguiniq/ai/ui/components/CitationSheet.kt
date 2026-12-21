@@ -42,7 +42,7 @@ fun CitationDetailSheet(
     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
     SheetScaffold(
         title = citation.title?.takeIf { it.isNotBlank() }
-            ?: "Source ${citation.citationId}",
+            ?: stringResource(R.string.pg_citation_source_desc, citation.citationId),
         onDismiss = onDismiss,
         modifier = modifier,
     ) {
@@ -129,8 +129,9 @@ fun CitationDetailSheet(
     }
 }
 
+@Composable
 private fun pageLabel(pageStart: Int?, pageEnd: Int?): String = when {
     pageStart == null -> ""
-    pageEnd == null || pageEnd == pageStart -> "Page $pageStart"
-    else -> "pp. $pageStart-$pageEnd"
+    pageEnd == null || pageEnd == pageStart -> stringResource(R.string.pg_citation_page, pageStart)
+    else -> stringResource(R.string.pg_citation_pages, pageStart, pageEnd)
 }

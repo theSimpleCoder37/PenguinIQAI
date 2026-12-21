@@ -45,6 +45,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.role
@@ -70,6 +71,9 @@ import com.penguiniq.ai.ui.theme.PenguinIQTheme
 import com.penguiniq.ai.ui.theme.PillShape
 import com.penguiniq.ai.ui.theme.SheetTopShape
 import com.penguiniq.ai.ui.theme.SurfaceShape
+import com.penguiniq.ai.ui.theme.SheetHandleWidth
+import com.penguiniq.ai.ui.theme.SheetHandleHeight
+import com.penguiniq.ai.ui.theme.BorderWidth
 import com.penguiniq.ai.ui.theme.ThemePref
 
 /*
@@ -122,8 +126,8 @@ internal fun SheetScaffold(
                 shape = PillShape,
                 modifier = Modifier
                     .padding(top = 12.dp, bottom = 4.dp)
-                    .width(36.dp)
-                    .height(4.dp),
+                    .width(SheetHandleWidth)
+                    .height(SheetHandleHeight),
             ) {}
         },
         modifier = modifier.fillMaxWidth(),
@@ -161,6 +165,7 @@ internal fun SheetScaffold(
                     text = title,
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.semantics { heading() },
                 )
                 content()
             }
@@ -1159,6 +1164,7 @@ fun DeleteSessionDialog(
             }
         },
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = SurfaceShape,
         modifier = modifier.testTag("delete_dialog"),
     )
 }

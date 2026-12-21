@@ -223,4 +223,30 @@
     <string name="pg_whatsapp_confirm_body">This link opens a public WhatsApp group. Anyone in the group can see that you joined. Your messages there are outside PenguinIQ AI.</string>
     <string name="pg_whatsapp_confirm_cta">Open WhatsApp</string>
 
+
+    <!-- Premium polish resources (hardcoded copy moved here). -->
+    <string name="pg_action_generating">Generating…</string>
+    <string name="pg_attach_image_alt">Attached image</string>
+    <string name="pg_attach_remove">Remove attachment</string>
+    <string name="pg_top_new_chat">New chat</string>
+    <string name="pg_top_history">History</string>
+    <string name="pg_top_settings">Settings</string>
+    <string name="pg_drawer_close">Close drawer</string>
+    <string name="pg_filter_change">Change</string>
+    <string name="pg_diagram_drawing">Drawing diagram…</string>
+    <string name="pg_diagram_zoom_hint">Pinch to zoom · double-tap to fit</string>
+    <string name="pg_diagram_close">Close diagram</string>
+    <string name="pg_citation_source">Source</string>
+    <string name="pg_citation_sources">Sources</string>
+    <string name="pg_citation_open">Open source</string>
+    <string name="pg_citation_source_desc">Source %1$s</string>
+    <string name="pg_citation_source_desc_titled">Source %1$s: %2$s</string>
+    <string name="pg_toast_image_load_failed">That image didn\'t load. Try a different photo.</string>
+    <string name="pg_toast_copied">Copied</string>
+    <string name="pg_toast_one_request_at_a_time">One request at a time. Try again in a few seconds.</string>
+    <string name="pg_toast_first_questions_sent">Only the first %1$d questions were sent. Send the rest one by one.</string>
+    <string name="pg_delete_session_desc">Delete %1$s</string>
+    <string name="pg_delete_desc">Delete</string>
+    <string name="pg_citation_page">Page %1$d</string>
+    <string name="pg_citation_pages">pp. %1$d-%2$d</string>
 </resources>

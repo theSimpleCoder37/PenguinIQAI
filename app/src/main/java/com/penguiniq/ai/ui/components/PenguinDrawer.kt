@@ -36,6 +36,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.penguiniq.ai.data.Session
@@ -132,9 +133,10 @@ private fun DrawerHeader(klass: String?, onClose: () -> Unit) {
     ) {
         Column(Modifier.weight(1f)) {
             Text(
-                text = "PenguinIQ AI",
+                text = stringResource(R.string.app_name),
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.semantics { heading() },
             )
             Text(
                 text = if (klass != null) {
@@ -148,7 +150,7 @@ private fun DrawerHeader(klass: String?, onClose: () -> Unit) {
         }
         PenguinIconButton(
             icon = PenguinIcons.ChevronLeft,
-            contentDescription = "Close drawer",
+            contentDescription = stringResource(R.string.pg_drawer_close),
             onClick = onClose,
         )
     }

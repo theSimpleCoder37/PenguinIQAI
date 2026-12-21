@@ -39,6 +39,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.stringResource
+import com.penguiniq.ai.R
 import com.penguiniq.ai.ui.theme.CompactMaxWidthDp
 import com.penguiniq.ai.ui.theme.PenguinIQTheme
 import com.penguiniq.ai.ui.theme.ReaderMaxWidthDp
@@ -178,6 +180,7 @@ private fun SelectorChip(
     else MaterialTheme.colorScheme.onSurfaceVariant
     val textMaxWidth = (maxWidth - 46.dp).coerceAtLeast(0.dp)
 
+    val changeLabel = stringResource(R.string.pg_filter_change)
     Box(
         modifier = Modifier
             .heightIn(min = SelectorChipTouchMinHeight)
@@ -192,7 +195,7 @@ private fun SelectorChip(
                 this.contentDescription = contentDescription
                 role = Role.Button
                 if (enabled) {
-                    onClick(label = "Change") {
+                    onClick(label = changeLabel) {
                         onOpen()
                         true
                     }

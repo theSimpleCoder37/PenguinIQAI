@@ -15,6 +15,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -24,6 +25,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.penguiniq.ai.R
 import com.penguiniq.ai.net.Citation
 import com.penguiniq.ai.ui.theme.IconButtonSize
 import com.penguiniq.ai.ui.theme.PenguinIQTheme
@@ -54,9 +56,9 @@ private fun CitationLink(
 ) {
     val title = citationDisplayTitle(citation)
     val description = if (title.isEmpty()) {
-        "Source ${citation.citationId}"
+        stringResource(R.string.pg_citation_source_desc, citation.citationId)
     } else {
-        "Source ${citation.citationId}: $title"
+        stringResource(R.string.pg_citation_source_desc_titled, citation.citationId, title)
     }
     Box(
         modifier = Modifier
@@ -64,7 +66,7 @@ private fun CitationLink(
             .widthIn(min = SourceIndexLinkMinWidth)
             .clip(RoundedCornerShape(R_SM))
             .clickable(
-                onClickLabel = "Open source",
+                onClickLabel = stringResource(R.string.pg_citation_open),
                 role = Role.Button,
                 onClick = onClick,
             )
@@ -102,7 +104,7 @@ fun CitationChips(
         modifier = modifier.fillMaxWidth(),
     ) {
         Text(
-            text = if (citations.size == 1) "Source" else "Sources",
+            text = stringResource(if (citations.size == 1) R.string.pg_citation_source else R.string.pg_citation_sources),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

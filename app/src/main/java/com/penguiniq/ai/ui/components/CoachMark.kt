@@ -2,6 +2,7 @@ package com.penguiniq.ai.ui.components
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -21,6 +22,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.penguiniq.ai.R
 import com.penguiniq.ai.ui.theme.E1
+import com.penguiniq.ai.ui.theme.IconButtonSize
 import com.penguiniq.ai.ui.theme.S2
 import com.penguiniq.ai.ui.theme.S3
 import com.penguiniq.ai.ui.theme.SurfaceShape
@@ -64,6 +66,7 @@ fun CoachBubble(
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
+                .heightIn(min = IconButtonSize)
                 .clickable(
                     role = Role.Button,
                     onClickLabel = dismissLabel,

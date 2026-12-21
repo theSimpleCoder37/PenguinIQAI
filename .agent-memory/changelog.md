@@ -6,6 +6,22 @@
 
 ---
 
+## 2026-12-21 — Premium polish pass: typography scale, resources, 48dp targets, headings
+
+**WHAT:** application-wide low-risk polish on `test-branch` (no screenshots taken; owner visual
+verification pending). Completed the M3 typography scale (display/headline/title/body/label all
+explicit Manrope), added shared motion/border/handle/toast tokens, fixed sub-48dp interactive
+targets (toast Undo, CoachBubble, AttachChip thumbnail wrapper), moved hardcoded UI copy to
+`strings.xml` (Generating, top-bar/drawer/filter/diagram/citation/delete/toast strings), added
+TalkBack `heading()` semantics to Home/About/Help/sheet/TopBar titles, gave dialogs the shared
+`SurfaceShape`, and resource-ised delete/citation page labels. Business logic, navigation,
+persistence and the Gemini waterfall are unchanged.
+**VERIFICATION:** skills read (official Android edge-to-edge/adaptive/performance/testing,
+Mobile-UI-UX, Android design layout skills, Chris Banes Compose skills, Guillem Android UI/
+accessibility/performance). JVM **722 / 0 failures / 0 errors / 12 skipped** (60 files);
+`lintDebug` BUILD SUCCESSFUL; signed release APK `c15fe7f0...` built. No screenshots or
+emulator visual inspection performed.
+
 ## 2026-12-21 — Error copy: Gemini server wording (not PenguinIQ server)
 
 **WHAT:** replaced misleading student-facing Unknown-error copy

@@ -43,6 +43,41 @@ val CaveatFamily = FontFamily(
  * headlineSmall for Home's welcome and ready-state headings.
  */
 val Typography = Typography(
+    displayLarge = TextStyle(
+        fontFamily = ManropeFamily,
+        fontWeight = FontWeight.Bold,
+        fontSize = 40.sp,
+        lineHeight = 48.sp,
+        letterSpacing = (-0.01).em,
+    ),
+    displayMedium = TextStyle(
+        fontFamily = ManropeFamily,
+        fontWeight = FontWeight.Bold,
+        fontSize = 36.sp,
+        lineHeight = 44.sp,
+        letterSpacing = (-0.01).em,
+    ),
+    displaySmall = TextStyle(
+        fontFamily = ManropeFamily,
+        fontWeight = FontWeight.Bold,
+        fontSize = 32.sp,
+        lineHeight = 40.sp,
+        letterSpacing = (-0.01).em,
+    ),
+    headlineMedium = TextStyle(
+        fontFamily = ManropeFamily,
+        fontWeight = FontWeight.Bold,
+        fontSize = 28.sp,
+        lineHeight = 36.sp,
+        letterSpacing = (-0.01).em,
+    ),
+    headlineLarge = TextStyle(
+        fontFamily = ManropeFamily,
+        fontWeight = FontWeight.Bold,
+        fontSize = 32.sp,
+        lineHeight = 40.sp,
+        letterSpacing = (-0.01).em,
+    ),
     headlineSmall = TextStyle(
         fontFamily = ManropeFamily,
         fontWeight = FontWeight.Bold,
@@ -64,6 +99,12 @@ val Typography = Typography(
         lineHeight = 24.sp,
         letterSpacing = (-0.01).em,
     ),
+    titleSmall = TextStyle(
+        fontFamily = ManropeFamily,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 14.sp,
+        lineHeight = 20.sp,
+    ),
     bodyLarge = TextStyle(
         fontFamily = ManropeFamily,
         fontWeight = FontWeight.Normal,
@@ -75,6 +116,18 @@ val Typography = Typography(
         fontWeight = FontWeight.Normal,
         fontSize = 14.sp,
         lineHeight = 21.sp,
+    ),
+    bodySmall = TextStyle(
+        fontFamily = ManropeFamily,
+        fontWeight = FontWeight.Normal,
+        fontSize = 12.sp,
+        lineHeight = 16.sp,
+    ),
+    labelMedium = TextStyle(
+        fontFamily = ManropeFamily,
+        fontWeight = FontWeight.Medium,
+        fontSize = 12.sp,
+        lineHeight = 16.sp,
     ),
     labelLarge = TextStyle(
         fontFamily = ManropeFamily,

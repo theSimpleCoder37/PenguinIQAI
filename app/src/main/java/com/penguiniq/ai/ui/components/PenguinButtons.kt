@@ -34,6 +34,8 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.rememberSwipeToDismissBoxState
+import androidx.compose.ui.res.stringResource
+import com.penguiniq.ai.R
 import com.penguiniq.ai.data.Session
 import com.penguiniq.ai.data.Tool
 import com.penguiniq.ai.data.fmtDate
@@ -97,7 +99,7 @@ fun PenguinTertiaryButton(
     ) {
         Box(contentAlignment = Alignment.Center) {
             Text(
-                text = if (busy) "Generating…" else text,
+                text = if (busy) stringResource(R.string.pg_action_generating) else text,
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onTertiary,
             )
@@ -296,7 +298,7 @@ private fun SessionRowContent(
                 IconButton(onClick = onDelete, modifier = Modifier.size(48.dp)) {
                     Icon(
                         imageVector = PenguinIcons.Delete,
-                        contentDescription = "Delete " + session.title,
+                        contentDescription = stringResource(R.string.pg_delete_session_desc, session.title),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(20.dp),
                     )
@@ -369,7 +371,7 @@ fun SessionRow(
                 ) {
                     Icon(
                         imageVector = PenguinIcons.Delete,
-                        contentDescription = "Delete",
+                        contentDescription = stringResource(R.string.pg_delete_desc),
                         tint = MaterialTheme.colorScheme.onErrorContainer,
                         modifier = Modifier.size(24.dp),
                     )

@@ -31,7 +31,10 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.penguiniq.ai.ui.state.ToastData
+import com.penguiniq.ai.ui.theme.IconButtonSize
+import com.penguiniq.ai.ui.theme.MotionStandardMs
 import com.penguiniq.ai.ui.theme.SurfaceShape
+import com.penguiniq.ai.ui.theme.ToastBottomOffset
 
 /*
  * Toast / Snackbar (frontend.md §3.11; roadmap 7.6) — inverse surface, inset
@@ -48,7 +51,7 @@ import com.penguiniq.ai.ui.theme.SurfaceShape
  * the instant `toast` flipped to null. Slide offset is a fixed 8 dp (not a
  * fraction of the fillMaxSize container height, which made it ~50 dp).
  */
-private const val TOAST_MS = 250
+private const val TOAST_MS = MotionStandardMs
 
 @Composable
 fun PenguinToastHost(
@@ -82,7 +85,7 @@ fun PenguinToastHost(
                     shadowElevation = com.penguiniq.ai.ui.theme.E2,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 16.dp, end = 16.dp, bottom = 88.dp)
+                        .padding(start = 16.dp, end = 16.dp, bottom = ToastBottomOffset)
                         .semantics { liveRegion = LiveRegionMode.Polite },
                 ) {
                     Row(
@@ -98,7 +101,7 @@ fun PenguinToastHost(
                         if (data.undoPayload != null) {
                             TextButton(
                                 onClick = onUndo,
-                                modifier = Modifier.heightIn(min = 36.dp), // 16.4 touch target
+                                modifier = Modifier.heightIn(min = IconButtonSize), // Material minimum touch target
                             ) {
                                 Text(
                                     text = undoLabel,
