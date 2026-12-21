@@ -6,6 +6,16 @@
 
 ---
 
+## 2026-12-21 — Error copy: Gemini server wording (not PenguinIQ server)
+
+**WHAT:** replaced misleading student-facing Unknown-error copy
+(`PenguinIQ AI's server didn't respond` / `PenguinIQ AI didn't send an answer`) with accurate
+Gemini wording (`Gemini's server is busy right now` / `Gemini didn't send an answer`) in
+`FriendlyErrors` and the ViewModel fallbacks; pinned tests updated. No behaviour change: 5xx
+still maps to `Unknown(httpStatus)`, mid-stream partial text is still preserved.
+**VERIFICATION:** targeted friendly/facade tests pass; full JVM suite **722 / 0 failures /
+0 errors / 12 skipped** (60 files). Committed and pushed on `test-branch` only.
+
 ## 2026-12-21 — Honest per-model counting and tiny answering-model label
 
 **WHAT:** owner reported the new Settings quota card showing impossible pairs such as

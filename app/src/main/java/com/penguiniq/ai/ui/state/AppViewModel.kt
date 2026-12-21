@@ -1075,7 +1075,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
         // Phase 7 double-guard: Class 12 (or unset klass) never hits network.
         if (classNumberOf(s.klass) == null) {
-            markError(tool, friendlyMessage(NetworkFailure.Validation(null, "class not available")) ?: "PenguinIQ AI didn't send an answer. Check your internet and try again.")
+            markError(tool, friendlyMessage(NetworkFailure.Validation(null, "class not available")) ?: "Gemini didn't send an answer. Check your internet and try again.")
             return
         }
         // Phase 7: swap this session's BuddyState into the facade's working
@@ -1273,7 +1273,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         } catch (e: Exception) {
             // Phase 27b: Restore draft on generic exceptions too (safety net)
             _uiState.update { it.copy(draft = rawText, attached = image) }
-            markError(tool, friendlyMessage(NetworkFailure.Unknown(null)) ?: "PenguinIQ AI didn't send an answer. Check your internet and try again.")
+            markError(tool, friendlyMessage(NetworkFailure.Unknown(null)) ?: "Gemini didn't send an answer. Check your internet and try again.")
         }
     }
 
@@ -1373,7 +1373,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 it.copy(
                     toast = ToastData(
                         text = friendlyMessage(NetworkFailure.Validation(null, "class not available"))
-                            ?: "PenguinIQ AI didn't send an answer. Check your internet and try again.",
+                            ?: "Gemini didn't send an answer. Check your internet and try again.",
                         undoPayload = null,
                     ),
                 )
@@ -1536,7 +1536,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     it.copy(
                         streaming = false,
                         exerciseError = friendlyMessage(NetworkFailure.Unknown(null))
-                            ?: "PenguinIQ AI didn't send an answer. Check your internet and try again.",
+                            ?: "Gemini didn't send an answer. Check your internet and try again.",
                         activePhase = null,
                     )
                 }

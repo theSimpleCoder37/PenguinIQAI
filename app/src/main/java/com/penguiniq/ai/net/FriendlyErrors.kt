@@ -52,9 +52,9 @@ fun friendlyMessage(f: NetworkFailure): String? = when (f) {
     is NetworkFailure.Cancelled -> null
     is NetworkFailure.Unknown ->
         if (f.httpStatus != null && f.httpStatus in 500..599) {
-            "PenguinIQ AI's server didn't respond. Try again in a moment."
+            "Gemini's server is busy right now. Try again in a moment."
         } else {
-            "PenguinIQ AI didn't send an answer. Check your internet and try again."
+            "Gemini didn't send an answer. Check your internet and try again."
         }
 }
 
@@ -73,6 +73,6 @@ private fun validationMessage(reason: String): String {
             "This tool is temporarily unavailable."
         "supabase not configured" in r || "supabase url" in r ->
             "Textbook data isn't set up yet."
-        else -> reason.ifBlank { "PenguinIQ AI didn't send an answer. Check your internet and try again." }
+        else -> reason.ifBlank { "Gemini didn't send an answer. Check your internet and try again." }
     }
 }

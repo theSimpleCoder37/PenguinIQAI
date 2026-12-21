@@ -282,10 +282,10 @@ class Phase7WiringTest {
             "This feature isn't available with your current setup.",
             friendlyMessage(NetworkFailure.UnsupportedProviderCapability("r", "vision")),
         )
-        assertEquals("PenguinIQ AI didn't send an answer. Check your internet and try again.", friendlyMessage(NetworkFailure.Unknown("r")))
+        assertEquals("Gemini didn't send an answer. Check your internet and try again.", friendlyMessage(NetworkFailure.Unknown("r")))
         // 5xx keeps its status: transient provider outage gets an accurate message.
         assertEquals(
-            "PenguinIQ AI's server didn't respond. Try again in a moment.",
+            "Gemini's server is busy right now. Try again in a moment.",
             friendlyMessage(NetworkFailure.Unknown("r", httpStatus = 503)),
         )
         assertNull(friendlyMessage(NetworkFailure.Cancelled("r"))) // silent reset
