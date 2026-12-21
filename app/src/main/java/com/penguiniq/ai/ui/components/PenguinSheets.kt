@@ -392,6 +392,9 @@ private fun UsageSection(
     usage: com.penguiniq.ai.net.DailyUsage?,
     generationLimit: Int,
     embeddingLimit: Int,
+    activeModelId: String? = null,
+    chainModels: List<String> = emptyList(),
+    perModelLimits: Map<String, Int> = emptyMap(),
 ) {
     if (usage == null) return
     if (generationLimit <= 0 || embeddingLimit <= 0) return
@@ -400,21 +403,24 @@ private fun UsageSection(
     // empty text on first frame; LaunchedEffect refreshes once per minute.
     var resetLabel by remember {
         mutableStateOf(
-            com.penguiniq.ai.net.UsageCalculator.formatResetLabel(
-                com.penguiniq.ai.net.UsageCalculator().secondsUntilReset(),
-            ),
+            com.penguiniq.ai.net.UsageCalculator.formatResetIstLabel(),
         )
     }
     LaunchedEffect(Unit) {
         while (true) {
             kotlinx.coroutines.delay(60_000L)
-            resetLabel = com.penguiniq.ai.net.UsageCalculator.formatResetLabel(
-                com.penguiniq.ai.net.UsageCalculator().secondsUntilReset(),
-            )
+            resetLabel = com.penguiniq.ai.net.UsageCalculator.formatResetIstLabel()
         }
     }
 
-    val genLeft = (generationLimit - usage.generationCount).coerceAtLeast(0)
+    // Waterfall-aware capacity: sum of today's per-model generation pools
+    // (each model has its own daily limit; floor model uses generationLimit).
+    val totalGenLimit = if (chainModels.isEmpty()) {
+        generationLimit
+    } else {
+        chainModels.sumOf { perModelLimits[it] ?: generationLimit }
+    }
+    val genLeft = (totalGenLimit - usage.generationCount).coerceAtLeast(0)
     val embLeft = (embeddingLimit - usage.embeddingCount).coerceAtLeast(0)
     // Batch 5A fix: the honest "questions remaining today" is whichever quota
     // exhausts FIRST, not embed-only math. Generation = 1 call/question.
@@ -428,7 +434,7 @@ private fun UsageSection(
     val questionsByEmb = embLeft / 2
     val questionsLeft = minOf(questionsByGen, questionsByEmb)
     val limitedByGeneration = questionsByGen <= questionsByEmb
-    val genPct = (usage.generationCount.toFloat() / generationLimit * 100).toInt()
+    val genPct = if (totalGenLimit > 0) (usage.generationCount.toFloat() / totalGenLimit * 100).toInt() else 0
     val embPct = (usage.embeddingCount.toFloat() / embeddingLimit * 100).toInt()
     val genLevel = warnLevelFor(genPct)
     val embLevel = warnLevelFor(embPct)
@@ -482,6 +488,28 @@ private fun UsageSection(
                     limit = generationLimit,
                     leftText = "%,d left".format(genLeft),
                 )
+                if (activeModelId != null) {
+                    Text(
+                        text = stringResource(
+                            R.string.pg_gemini_model_active,
+                            com.penguiniq.ai.net.geminiModelDisplayName(activeModelId),
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                chainModels.forEach { modelId ->
+                    val used = usage.perModelCounts[modelId] ?: 0
+                    val limit = perModelLimits[modelId] ?: generationLimit
+                    UsageRowEnhanced(
+                        icon = PenguinIcons.Bolt,
+                        label = com.penguiniq.ai.net.geminiModelDisplayName(modelId),
+                        subtitle = stringResource(R.string.pg_usage_answers_note),
+                        count = used,
+                        limit = limit,
+                        leftText = "%,d left".format((limit - used).coerceAtLeast(0)),
+                    )
+                }
                 UsageRowEnhanced(
                     icon = PenguinIcons.MenuBook,
                     label = stringResource(R.string.pg_usage_search),
@@ -512,7 +540,7 @@ private fun UsageSection(
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 Text(
-                    text = stringResource(R.string.pg_usage_reset_note),
+                    text = stringResource(R.string.pg_usage_reset_note, resetLabel),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -556,6 +584,9 @@ fun SettingsSheet(
     dailyUsage: com.penguiniq.ai.net.DailyUsage? = null,
     generationLimit: Int = 500,
     embeddingLimit: Int = 1000,
+    activeGeminiModel: String? = null,
+    geminiChain: List<String> = emptyList(),
+    perModelLimits: Map<String, Int> = emptyMap(),
 ) {
     var focused by remember { mutableStateOf(false) }
 
@@ -743,6 +774,9 @@ fun SettingsSheet(
                 usage = dailyUsage,
                 generationLimit = generationLimit,
                 embeddingLimit = embeddingLimit,
+                activeModelId = activeGeminiModel,
+                chainModels = geminiChain,
+                perModelLimits = perModelLimits,
             )
         }
 

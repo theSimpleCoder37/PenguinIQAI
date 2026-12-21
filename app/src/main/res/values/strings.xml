@@ -111,7 +111,8 @@
     <string name="pg_usage_budget">About %1$s more questions today. Limited by %2$s.</string>
     <string name="pg_usage_budget_answers">Answers quota</string>
     <string name="pg_usage_budget_search">Textbook search quota</string>
-    <string name="pg_usage_reset_note">Usage limit resets around 1 PM IST (Indian time).</string>
+    <string name="pg_usage_reset_note">Daily limits reset at %1$s (Indian time).</string>
+    <string name="pg_gemini_model_active">Gemini model: %1$s</string>
     <string name="pg_usage_warn_general">Heads up</string>
     <string name="pg_usage_warn_critical">Almost out</string>
     <string name="pg_usage_warn_full_answers">Answer limit reached</string>

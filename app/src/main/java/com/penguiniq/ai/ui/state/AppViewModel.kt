@@ -72,6 +72,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Batch 5A: per-model daily usage tracker (DataStore-backed, PT rollover). */
     private val usageTracker = com.penguiniq.ai.net.UsageTracker.create(app)
 
+    /** Batch waterfall: persisted per-key Gemini model health. */
+    private val modelHealthStore = com.penguiniq.ai.net.DataStoreModelHealthStore.create(app)
+
     private val _uiState = MutableStateFlow(AppUiState())
     val uiState: StateFlow<AppUiState> = _uiState.asStateFlow()
 
@@ -87,6 +90,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             remoteConfig = remoteConfig,
             supabase = SupabaseClient(config = supabaseConfigFromBuild()),
             usageTracker = usageTracker,
+            modelHealthStore = modelHealthStore,
+            onGeminiModelSelected = { model ->
+                _uiState.update { it.copy(activeGeminiModel = model) }
+            },
         )
     }
 
@@ -264,6 +271,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _uiState.update {
             it.copy(
                 klass = prefs.klass,
+                activeGeminiModel = remoteConfig.current.providerConfigs()[providerId]?.generationModelId,
                 apiKey = memoryKey,
                 keySaveState = if (memoryKey.isNotEmpty()) ApiKeySaveState.Saved else ApiKeySaveState.Idle,
                 themePref = prefs.themePref,
@@ -925,6 +933,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     model = cfg.generationModelId,
                     providerId = providerId,
                     usageTracker = usageTracker,
+                    fallbackModels = cfg.fallbackModels,
+                    modelHealthStore = modelHealthStore,
+                    onModelSelected = { model ->
+                        _uiState.update { it.copy(activeGeminiModel = model) }
+                    },
                 )
                 // (a) embedding must be 768-dim non-zero; (b) one tiny generation.
                 client.embedQuery("ping", newRequestId())

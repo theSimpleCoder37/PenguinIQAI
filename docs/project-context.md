@@ -5,7 +5,7 @@
 > to be careful about* by reading only this document. It is the stable-technical source of
 > truth; changing status lives in `.agent-memory/`.
 >
-> **Last verified against source:** 2026-12-11 (branch `test-branch`; v1.0 published —
+> **Last verified against source:** 2026-12-21 (branch `test-branch`; v1.0 published —
 > production-polish pass committed (`9c69b7e`), public `main` is a single clean commit,
 > signed release APK on GitHub Releases. New `about` and `help` routes (`AboutScreen.kt`, `HelpScreen.kt`) with four Font Awesome
 > brand VectorDrawables, the InfoSheet system retired (`InfoSheet`, `MockAi.INFO`,
@@ -483,7 +483,8 @@ SettingsSheet input → UiEvent.SetApiKey
 | Generate (stream) | `POST {baseUrl}/v1beta/models/{model}:streamGenerateContent?alt=sse` | SSE deltas; usage is counted once per real call at the call site |
 | Vision | `:generateContent` with inline image part | one call per request |
 
-Requests send `x-goog-api-key`. `GenerationParams` supports temperature, max output tokens, and `thinkingConfig` (titles use `minimal`). Errors are mapped by `mapApiError` to typed failures; `Retry-After` is honoured.
+Requests send `x-goog-api-key`. Generation runs through the Gemini waterfall (`net/GeminiClient.kt`): primary `gemini-helium`, then `gemini-4-hydrogen`, `gemini-3.8-flash`, `gemini-3.6-flash`, floor `gemini-3.5-flash-lite` (Remote Config `fallbackModels`, schema v3). Failover is pre-first-token only; embeddings never waterfall. Thinking is forced OFF per model (Helium/3.6/Flash-Lite `thinkingLevel=MINIMAL`; Hydrogen/3.8 `thinkingBudget=0`; Gemma keeps lowercase `minimal` for titles). Errors map to typed failures; `Retry-After` is honoured. Vision (`analyzeImage`) uses the same generation chain.
+- Buddy output language is guarded in code (`buddyResponseLanguageRule` in `net/ToolsEngine.kt`): the selected language is stated as a whole-reply requirement in `buddyVariables` right after the `language:` line and again after the textbook units, forbidding verbatim copying of unit wording (prompt assets unchanged; provider-neutral).
 
 ### 9.2 Supabase (public anon key, read-only)
 | Call | Shape |
@@ -496,11 +497,11 @@ Config comes from `BuildConfig.SUPABASE_URL` / `SUPABASE_ANON_KEY` (generated fr
 
 ### 9.3 Firebase Remote Config
 - Parameter: `penguiniq_config_v1`; fetch timeout 8 s, 3 attempts, LKG cache ≤24 h.
-- Payload schema v2 (`WirePayload`) validated before activation; secret material, private hosts, and unknown protocols are rejected.
+- Payload schema v3 (`WirePayload`, Gemini waterfall `fallbackModels` + per-model quota) validated before activation; secret material, private hosts, and unknown protocols are rejected.
 - Prompt keys are versioned and required: `answer_prompt_v3`, `buddy_prompt_v3`, `exercise_prompt_v3` (bundled `configVersion = "bundled-v3"`). A payload still carrying the v2 keys fails validation, so the app safely falls back to the bundled v3 prompts until the config is regenerated with `scripts/generate_firebase_config.py`.
 
 ### 9.4 Rate limits / quotas (as encoded)
-- Free-tier Gemini: 500 generation RPD, 1000 embedding RPD, reset at America/Los_Angeles midnight.
+- Free-tier display limits: waterfall top models 20 RPD each (owner AI Studio dashboard, 2026-12-21), Flash-Lite floor 500 generation RPD, embeddings 1000 RPD; all reset at Pacific midnight and are shown to students in Indian Standard Time (IST, Asia/Kolkata). Per-model health (`net/ModelHealth.kt`) skips exhausted (429 RPD, until PT midnight), busy (503, 10-min cooldown) and missing (404, 24h) models, scoped by API-key hash. Streaming first-token deadline is 15s per candidate; no model switch ever happens after a delta.
 - App-side: 1 s send cooldown, 10-question cap, 3 MB image cap, 600 s total call timeout (30K-token streams).
 
 ---
@@ -583,7 +584,7 @@ python3 scripts/validate-memory.py            # validate memory docs
 
 ## 15. Testing Architecture
 
-- **JVM unit tests (58 files, 684 tests at last run, 12 skipped)** in `app/src/test/java/com/penguiniq/ai/`, organised by development phase (`Phase3RemoteConfigTest`, `Phase5RetrievalTest`, `Phase11RRoutingTest`, …) plus focused suites for streaming/scroll (`StreamingPatchGateTest`, `StreamingRenderCacheTest`, `RendererPerformanceTest`), rendering (`StreamingRenderPolishTest`, `MarkdownStreamingLexerTest`, `MathMeasureTest`), diagrams (`SvgBlocksTest`, `SvgQualityTest`, `SvgParseTest`, `DiagramSubjectFixturesTest`, `PromptDiagramTest`, `DiagramRequestTest`), state (`StateFoundationTest`, `PhaseQueueTest`), and pure logic (`UsageCalculatorTest`, `PromptContractTest`, `MultiQuestion` cases).
+- **JVM unit tests (60 files, 722 tests at last run, 12 skipped)** in `app/src/test/java/com/penguiniq/ai/`, organised by development phase (`Phase3RemoteConfigTest`, `Phase5RetrievalTest`, `Phase11RRoutingTest`, …) plus focused suites for streaming/scroll (`StreamingPatchGateTest`, `StreamingRenderCacheTest`, `RendererPerformanceTest`), rendering (`StreamingRenderPolishTest`, `MarkdownStreamingLexerTest`, `MathMeasureTest`), diagrams (`SvgBlocksTest`, `SvgQualityTest`, `SvgParseTest`, `DiagramSubjectFixturesTest`, `PromptDiagramTest`, `DiagramRequestTest`), state (`StateFoundationTest`, `PhaseQueueTest`), and pure logic (`UsageCalculatorTest`, `PromptContractTest`, `MultiQuestion` cases).
 - **Contract tests:** `PromptContractTest` verifies the shared prompt contract section is present and byte-identical across the three assets; `PromptDiagramTest` runs every worked SVG example through the real sanitiser + KSVG parser (so the prompts can never teach a format the app cannot draw); prompt integrity is additionally enforced at runtime by SHA-256 comparison in `validateWirePayload`. The prompt directory is declared as a `Test` task input so an asset-only edit re-runs the suite. `Phase1ContractsTest` pins domain contracts; `PenguinTokenTest` pins design tokens.
 - **Live tests are opt-in/skipped** by default (`Phase4LiveTransportTest`, `Phase5LiveRetrievalTest`, `Phase6LiveToolsTest`) — they need real keys and are excluded from the normal green run.
 - **Instrumented tests (8 classes):** `GoldenPathTest` (smoke), `Migration4To5Test`, `Migration5To6Test` (Room `MigrationTestHelper` with committed schema JSONs), `ExampleInstrumentedTest`, `DiagramRenderTest` (8 cases: ink is actually drawn, dense gradient/clipPath/`<use>` document, aspect-ratio letterboxing, ordering, pending/invalid cards, full-screen tap), `ChatLottieParseTest` (repacked dotLottie parses to 21/14 layers and the expected timeline), `ChatLottieRenderTest` (rasterises both Chat assets at frames 0/30/60/120; asserts >20,000 visible pixels and >5,000 in the subject character region), and `ExerciseLottieRenderTest` (rasterises both Exercise assets at the same frames; asserts >20,000 visible pixels and >20,000 in the character region).
@@ -615,7 +616,7 @@ python3 scripts/validate-memory.py            # validate memory docs
 | Language | Product copy is English; prompts support Hinglish for Buddy explanations and Answer Maker memory tricks |
 | Retrieval | Depends on Supabase availability; chapter is a boost, not a filter |
 | Embedding model | Fixed at `gemini-embedding-2`; changing it invalidates stored vectors |
-| Quotas | Free-tier 500 generation / 1000 embedding requests per PT day |
+| Quotas | Generation waterfall: top models 20 RPD each (dashboard-verified), Flash-Lite floor 500 RPD, embeddings 1000 RPD per PT day; reset shown in IST |
 | Key required | Generation cannot run without a valid user key |
 | Room | Version 6; destructive migration forbidden; schemas 1 and 3 are legitimately absent |
 | Config | Remote Config is a *single* JSON parameter; schema is versioned and validated |

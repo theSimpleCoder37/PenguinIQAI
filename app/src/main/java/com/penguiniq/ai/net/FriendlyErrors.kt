@@ -17,12 +17,12 @@ fun friendlyMessage(f: NetworkFailure): String? = when (f) {
     is NetworkFailure.Unauthorized, is NetworkFailure.Forbidden ->
         "Your key isn't working. Open Settings to check it, or get a new free key."
     is NetworkFailure.RateLimited -> {
-        val base = "You have used today's limit for this key. It resets around 1 PM IST."
+        val base = "You have used today's limit for this key. It resets at ${UsageCalculator.formatResetIstLabel()}."
         val mins = f.retryAfterSecs?.let { ((it + 59) / 60).coerceAtLeast(1) }
         if (mins != null) "$base Try again in about $mins minutes." else base
     }
     is NetworkFailure.QuotaExceeded ->
-        "You have used today's limit for this key. It resets around 1 PM IST."
+        "You have used today's limit for this key. It resets at ${UsageCalculator.formatResetIstLabel()}."
     is NetworkFailure.Offline, is NetworkFailure.Dns ->
         "No internet connection. Check your network and try again."
     is NetworkFailure.Timeout ->

@@ -37,6 +37,8 @@ data class DailyUsage(
     val datePt: String,          // ISO "2026-11-14"
     val generationCount: Int,
     val embeddingCount: Int,
+    /** Per-model generation counts for waterfall display (today, PT day). */
+    val perModelCounts: Map<String, Int> = emptyMap(),
 )
 
 /**
@@ -54,6 +56,29 @@ class UsageCalculator(
          * Batch 5A UI: friendly countdown for the Settings sheet. Pure, so
          * tests can pin every boundary. Never reports negative durations.
          */
+        /** Asia/Kolkata zone for user-facing Indian-time reset labels. */
+        val IST_ZONE: ZoneId = ZoneId.of("Asia/Kolkata")
+
+        /**
+         * Absolute reset label in Indian time, e.g. "22 Dec, 12:30 PM IST":
+         * the next Pacific midnight (PT) converted to Asia/Kolkata. Zone
+         * rules handle PT daylight saving automatically, so the IST clock
+         * time shifts correctly between winter and summer.
+         */
+        fun formatResetIstLabel(instant: Instant = Instant.now()): String {
+            val reset = nextPtMidnight(instant)
+            val ist = reset.atZone(IST_ZONE)
+            val time = java.time.format.DateTimeFormatter.ofPattern("h:mm a", java.util.Locale.ENGLISH)
+            val day = java.time.format.DateTimeFormatter.ofPattern("d MMM", java.util.Locale.ENGLISH)
+            return "${ist.format(day)}, ${ist.format(time).uppercase()} IST"
+        }
+
+        /** Next Pacific midnight strictly after [instant]. */
+        fun nextPtMidnight(instant: Instant): Instant {
+            val today = LocalDate.ofInstant(instant, PT_ZONE)
+            return today.plusDays(1).atStartOfDay(PT_ZONE).toInstant()
+        }
+
         fun formatResetLabel(secs: Long): String = when {
             secs <= 0L -> "Resets soon"
             secs < 60L -> "Resets in < 1 min"
@@ -91,9 +116,21 @@ class UsageCalculator(
     /** Seconds until next PT midnight. Always >= 0. */
     fun secondsUntilReset(): Long {
         val now = clock()
-        val today = LocalDate.ofInstant(now, PT_ZONE)
-        val nextMidnight = today.plusDays(1).atStartOfDay(PT_ZONE).toInstant()
-        return maxOf(0L, ChronoUnit.SECONDS.between(now, nextMidnight))
+        return maxOf(0L, ChronoUnit.SECONDS.between(now, nextPtMidnight(now)))
+    }
+
+    /** Next snapshot with one model's generation count incremented. */
+    fun nextPerModel(current: DailyUsage?, model: String): DailyUsage {
+        val today = todayPt()
+        val base = if (current == null || current.datePt != today) {
+            DailyUsage(datePt = today, generationCount = 0, embeddingCount = 0)
+        } else current
+        val counts = base.perModelCounts.toMutableMap()
+        counts[model] = (counts[model] ?: 0) + 1
+        return base.copy(
+            generationCount = base.generationCount + 1,
+            perModelCounts = counts.toMap(),
+        )
     }
 }
 
@@ -110,7 +147,14 @@ class UsageTracker(
         val DATE = stringPreferencesKey("datePt")
         val GEN = intPreferencesKey("generationCount")
         val EMB = intPreferencesKey("embeddingCount")
+        fun forModel(model: String) = intPreferencesKey("gen.$model")
     }
+
+    private fun perModelFrom(prefs: Preferences): Map<String, Int> =
+        prefs.asMap().entries.mapNotNull { (key, value) ->
+            val name = key.name
+            if (name.startsWith("gen.") && value is Int) name.removePrefix("gen.") to value else null
+        }.toMap()
 
     private val mutex = Mutex()
 
@@ -120,6 +164,7 @@ class UsageTracker(
             datePt = prefs[Keys.DATE] ?: "",
             generationCount = prefs[Keys.GEN] ?: 0,
             embeddingCount = prefs[Keys.EMB] ?: 0,
+            perModelCounts = perModelFrom(prefs),
         )
         val today = calculator.todayPt()
         if (stored.datePt != today) {
@@ -127,18 +172,35 @@ class UsageTracker(
         } else stored
     }
 
-    /** Increment generation counter (called once per real generate/vision call). */
-    suspend fun incrementGeneration() = mutex.withLock {
+    /**
+     * Increment generation counter (called once per real generate/vision
+     * call). With [model] also bumps that model's waterfall count.
+     */
+    suspend fun incrementGeneration(model: String? = null) = mutex.withLock {
         dataStore.edit { prefs ->
             val current = DailyUsage(
                 datePt = prefs[Keys.DATE] ?: "",
                 generationCount = prefs[Keys.GEN] ?: 0,
                 embeddingCount = prefs[Keys.EMB] ?: 0,
+                perModelCounts = perModelFrom(prefs),
             )
-            val next = calculator.next(current, isGeneration = true)
+            val next = if (model.isNullOrBlank()) {
+                calculator.next(current, isGeneration = true)
+            } else {
+                calculator.nextPerModel(current, model)
+            }
+            if (current.datePt != next.datePt) {
+                // PT-day rollover: stale per-model keys must not resurrect.
+                prefs.asMap().keys.filter { it.name.startsWith("gen.") }.forEach { prefs.remove(it) }
+            }
             prefs[Keys.DATE] = next.datePt
             prefs[Keys.GEN] = next.generationCount
             prefs[Keys.EMB] = next.embeddingCount
+            if (model.isNullOrBlank()) {
+                next.perModelCounts.forEach { (m, c) -> prefs[Keys.forModel(m)] = c }
+            } else {
+                prefs[Keys.forModel(model)] = next.perModelCounts[model] ?: 0
+            }
         }
     }
 
@@ -151,6 +213,9 @@ class UsageTracker(
                 embeddingCount = prefs[Keys.EMB] ?: 0,
             )
             val next = calculator.next(current, isGeneration = false)
+            if (current.datePt != next.datePt) {
+                prefs.asMap().keys.filter { it.name.startsWith("gen.") }.forEach { prefs.remove(it) }
+            }
             prefs[Keys.DATE] = next.datePt
             prefs[Keys.GEN] = next.generationCount
             prefs[Keys.EMB] = next.embeddingCount

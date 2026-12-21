@@ -6,6 +6,27 @@
 
 ---
 
+## 2026-12-21 — Gemini waterfall on test-branch (thinking OFF, IST reset)
+
+**WHAT:** `test-branch` generation now tries Helium first, then Hydrogen, 3.8 Flash, 3.6 Flash, with
+3.5 Flash-Lite as the proven floor. Thinking is forced OFF on every generation call with the
+per-model live-verified format (Helium/3.6/Flash-Lite `MINIMAL`; Hydrogen/3.8 `thinkingBudget=0`;
+Gemma titles keep lowercase `minimal`). Failover happens only before the first streamed token
+(15s first-token deadline); after a delta the model never changes. Persisted key-scoped health
+(`ModelHealth.kt`, hash-only scope): RPD 429 exhausts to PT midnight, short 429 burst retries
+once then cools down, 503 cools down 10 minutes, 404 skips 24h; auth/network/validation never
+switch. Embeddings stay fixed to `gemini-embedding-2`. Remote Config schema 2 -> 3
+(`fallbackModels`, per-model limits 20 for top models) mirrors the Firebase script. Settings
+shows the active Gemini model, per-model counts and an IST (Asia/Kolkata) reset label instead of
+fixed "1 PM IST" copy. Buddy variables gained the whole-reply language guard (top + after units).
+**VERIFICATION:** Phase 0 live matrix on the owner's key (formats/TTFT above; Helium long-prompt,
+Hinglish-with-units, SVG and vision probes were 503-blocked at test time and remain device-check
+items). JVM **722 / 0 failures / 0 errors / 12 skipped** (60 files, +10 waterfall tests);
+`RendererPerformanceTest` flaked once under parallel load and passed in isolation and in the
+full rerun. Signed release APK rebuilt, installed on TB336FU over the existing install
+(history/keys preserved) and launched. Committed on `test-branch` only; FreeAI branch untouched,
+nothing pushed or merged.
+
 ## 2026-12-11 — Firebase generator fix: gemma provider added to DEFAULT_PROVIDERS
 
 **WHAT:** found while preparing the owner's rc-v5 payload paste: `scripts/generate_firebase_config.py`

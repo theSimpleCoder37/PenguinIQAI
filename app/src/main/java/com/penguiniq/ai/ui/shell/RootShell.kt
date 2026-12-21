@@ -192,6 +192,11 @@ fun RootShell(
                         dailyUsage = uiState.dailyUsage,
                         generationLimit = viewModel.remoteConfig.current.payload.quota.generationRpdLimit,
                         embeddingLimit = viewModel.remoteConfig.current.payload.quota.embeddingRpdLimit,
+                        activeGeminiModel = uiState.activeGeminiModel,
+                        geminiChain = listOfNotNull(
+                            viewModel.remoteConfig.current.providerConfigs()[com.penguiniq.ai.net.DEFAULT_PROVIDER_ID]?.generationModelId,
+                        ) + (viewModel.remoteConfig.current.providerConfigs()[com.penguiniq.ai.net.DEFAULT_PROVIDER_ID]?.fallbackModels ?: emptyList()),
+                        perModelLimits = viewModel.remoteConfig.current.payload.quota.perModelRpdLimits,
                     )
                 }
 

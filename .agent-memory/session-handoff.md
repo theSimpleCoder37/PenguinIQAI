@@ -3,7 +3,7 @@
 > **Purpose:** let a fresh agent continue with zero ambiguity. Keep it short; history belongs in
 > `changelog.md`. Update this file at the end of every meaningful session.
 >
-> **Last session:** 2026-12-08 (device-QA refinement + option/subpart line-break fix, all committed) · **Branch:** `test-branch` ·
+> **Last session:** 2026-12-21 (Gemini waterfall on test-branch; FreeAI branch frozen) · **Branch:** `test-branch` · **NEXT ACTION:** owner device-verifies waterfall answers (Answer/Buddy Hinglish/photo) on the installed signed build; do not merge or push without explicit owner approval. ·
 > **Code HEAD:** `33ea790` — "feat(prompts+render): v3 tool prompts, production hardening, content-render fixes",
 > pushed to origin · **Working tree:** clean.
 > **FIX session:** Remote Config/version/provider/retrieval gates are fail-closed; prefs and

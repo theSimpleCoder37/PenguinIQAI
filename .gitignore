@@ -17,3 +17,5 @@ app/*.py
 *.keystore
 *.jks
 key.properties
+# Local live-test secrets (never commit).
+.env.local

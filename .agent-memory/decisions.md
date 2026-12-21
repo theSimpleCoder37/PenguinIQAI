@@ -1157,3 +1157,26 @@ which requires the repo to be public (it was private).
   (never a blind merge, never internal paths), then tag + release from `main`.
 
 **Files:** branches `main`/`test-branch` on `theSimpleCoder37/PenguinIQAI`, `docs/RELEASE_WORKFLOW.md` (test-branch only).
+
+
+## D-062 — Gemini waterfall on test-branch; FreeAI branch frozen
+
+**Date:** 2026-12-21 · **Status:** ACCEPTED
+
+**Context:** the owner wants Gemini generation to prefer the best available free model, degrade
+through the next-best models as per-model daily limits (20 RPD for top models on the owner's
+AI Studio dashboard) or server capacity run out, and land on proven `gemini-3.5-flash-lite`.
+Live probes found per-model thinking-off formats differ (MINIMAL rejected on Hydrogen/3.8;
+budget0 hangs/reasons on Helium medium), intermittent 503 high-demand on Helium/Hydrogen/3.8/3.6,
+and that any post-delta switch would corrupt answers.
+
+**Decision:** implement the waterfall only on `test-branch` (the FreeAI feature branch stays
+frozen as a feasibility spike; no merge/push without explicit owner approval). Chain:
+Helium -> Hydrogen -> 3.8 -> 3.6 -> Flash-Lite, Remote-Config ordered (`fallbackModels`, schema 3).
+Thinking is forced OFF per model family in `GeminiClient` (never from Remote Config). Failover is
+pre-first-token only with a 15s deadline; health is persisted per API-key hash (429-RPD exhausted
+to PT midnight, 503 10-min cooldown, 404 24h). Embeddings and Gemma titles are excluded. Reset
+times shown in IST. Buddy language guard is provider-neutral code, not a prompt-asset change.
+
+**Files:** `net/GeminiClient.kt`, `net/ModelHealth.kt`, `net/RemoteConfig*.kt`, `net/Providers.kt`,
+`net/UsageTracker.kt`, `net/ToolsEngine.kt`, Settings/usage UI, `scripts/generate_firebase_config.py`.

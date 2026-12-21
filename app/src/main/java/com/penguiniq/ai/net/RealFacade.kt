@@ -34,6 +34,9 @@ class RealStreamingFacade(
     // Batch 5A: shared usage tracker, forwarded to every GeminiClient the
     // facade builds per request. Null in existing tests (unchanged).
     private val usageTracker: UsageTracker? = null,
+    // Gemini waterfall: persisted per-key model health + live model callback.
+    private val modelHealthStore: ModelHealthStore? = null,
+    private val onGeminiModelSelected: ((String) -> Unit)? = null,
 ) : StreamingFacade {
 
     /** Working Buddy state; the ViewModel swaps this per active Buddy session. */
@@ -93,6 +96,9 @@ class RealStreamingFacade(
             model = config.generationModelId,
             providerId = providerId,
             usageTracker = usageTracker,
+            fallbackModels = config.fallbackModels,
+            modelHealthStore = modelHealthStore,
+            onModelSelected = onGeminiModelSelected,
         )
         return gemini to RetrievalEngine(gemini, supabase)
     }

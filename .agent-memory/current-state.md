@@ -1,6 +1,7 @@
 # Current State — PenguinIQ AI
 
-> **Last updated:** 2026-12-11 (v1.0 published) · **Branch:** `test-branch` · **Code HEAD:** `9c69b7e`
+> **Last updated:** 2026-12-21 (Gemini waterfall on test-branch) · **Branch:** `test-branch` · **Code HEAD:** `a99ce13` + waterfall commit (this change)
+> **NEW (2026-12-21):** Gemini waterfall implemented on `test-branch` only (FreeAI branch frozen/untouched, nothing merged or pushed). Generation chain Helium -> Hydrogen -> 3.8 -> 3.6 -> 3.5 Flash-Lite with thinking forced OFF per model (MINIMAL for Helium/3.6/Flash-Lite, budget0 for Hydrogen/3.8, Gemma title `minimal` unchanged), pre-first-token failover only, 15s first-token deadline, persisted key-scoped model health (429-RPD exhausted to PT midnight, 503 10-min cooldown, 404 24h skip), per-model usage counts and IST reset labels. Embeddings (`gemini-embedding-2`) never waterfall. Buddy whole-reply language guard added in `buddyVariables` (same block for every provider). JVM **722 / 0 failures / 0 errors / 12 skipped** (60 files); signed release APK `8f30e726...` installed on TB336FU and launched, history/keys preserved. Owner device re-verification (Helium long prompt + Hinglish Buddy with units were 503-blocked live) pending.
 > **Latest work — v1.0 published 2026-12-11:** Help (`Routes.HELP` →
 > `ui/screens/HelpScreen.kt`, five FAQs + why-answers-look-different + wrong-answer path + WhatsApp
 > community with its pre-flight dialog) and Learn (`Routes.LEARN` → `ui/screens/LearnScreen.kt`,
@@ -792,6 +793,7 @@ kept for fallbacks). JVM **712** tests green, lint 0 errors / 41 warnings, debug
 D-059 after owner found 1.0× still over-zoomed; launcher cache busted via force-stop;
 owner verdict pending).
 **Signed release APK published:** GitHub Release v1.0 (`PenguinIQAI-v1.0.apk`, 5,875,870 B, SHA-256 `73aa7096…`); installed and launched on TB336FU (debug build uninstalled first — signature change resets app data).
+**Waterfall owner next (2026-12-21):** on TB336FU verify one Answer, one Buddy Hinglish turn and one photo question; confirm Settings shows the active Gemini model + IST reset; report any 503-heavy model behaviour before any push/merge decision.
 
 **Owner next:** (1) release-build QA on TB336FU — re-enter the free API key in Settings,
 run one question per tool, check diagram rendering; (2) verdict on the 0.8× launcher icon;

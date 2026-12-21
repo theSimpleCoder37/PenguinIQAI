@@ -113,11 +113,12 @@ fun defaultProviders(): List<WireProvider> = listOf(
         displayName = "Gemini",
         keyGenerationUrl = "https://aistudio.google.com",
         baseUrl = "https://generativelanguage.googleapis.com",
-        generationModelId = "gemini-3.5-flash-lite",
+        generationModelId = "gemini-helium",
         protocol = "GEMINI_GENERATIVE_LANGUAGE",
         authScheme = "API_KEY_HEADER",
         supportsStreaming = true,
         supportsVision = true,
+        fallbackModels = DEFAULT_GEMINI_FALLBACK_MODELS,
         maximumContext = 1_048_576,
         enabled = true,
         configVersion = "v1",
@@ -181,6 +182,16 @@ fun bundledPayload(assets: AssetTextReader): WirePayload {
         ),
         providers = defaultProviders(),
         flags = defaultFlags(),
+        quota = WireQuota(
+            generationRpdLimit = 500,
+            embeddingRpdLimit = 1000,
+            perModelRpdLimits = mapOf(
+                "gemini-helium" to 20,
+                "gemini-4-hydrogen" to 20,
+                "gemini-3.8-flash" to 20,
+                "gemini-3.6-flash" to 20,
+            ),
+        ),
         // Bundled: announce nothing (latest == current build). The owner
         // raises these in Remote Config when a release ships. Empty URL
         // falls back to OFFICIAL_WEBSITE_URL in the announcement decision.

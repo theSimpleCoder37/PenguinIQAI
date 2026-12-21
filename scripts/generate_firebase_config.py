@@ -44,11 +44,9 @@ from pathlib import Path
 
 # --- Constants mirrored from RemoteConfig.kt / RemoteConfigManager.kt ----------
 
-# Must match CONFIG_SCHEMA_VERSION in RemoteConfig.kt. Bumped 1 -> 2 alongside
-# the "gemma" provider addition so regenerated Firebase payloads carry the
-# new provider AND invalidate stale caches on installs that haven't yet
-# refreshed their Remote Config.
-SCHEMA_VERSION = 2
+# Must match CONFIG_SCHEMA_VERSION in RemoteConfig.kt. Bumped 2 -> 3 when the
+# Gemini waterfall (fallbackModels) was added; previously 1 -> 2 for "gemma".
+SCHEMA_VERSION = 3
 
 PROMPT_ANSWER_KEY = "answer_prompt_v3"
 PROMPT_BUDDY_KEY = "buddy_prompt_v3"
@@ -71,7 +69,8 @@ DEFAULT_PROVIDERS = [
         "displayName": "Gemini",
         "keyGenerationUrl": "https://aistudio.google.com",
         "baseUrl": "https://generativelanguage.googleapis.com",
-        "generationModelId": "gemini-3.5-flash-lite",
+        "generationModelId": "gemini-helium",
+        "fallbackModels": ["gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite"],
         "protocol": "GEMINI_GENERATIVE_LANGUAGE",
         "authScheme": "API_KEY_HEADER",
         "supportsStreaming": True,
@@ -152,6 +151,16 @@ def build_payload(
         },
         "providers": DEFAULT_PROVIDERS,
         "flags": DEFAULT_FLAGS,
+        "quota": {
+            "generationRpdLimit": 500,
+            "embeddingRpdLimit": 1000,
+            "perModelRpdLimits": {
+                "gemini-helium": 20,
+                "gemini-4-hydrogen": 20,
+                "gemini-3.8-flash": 20,
+                "gemini-3.6-flash": 20,
+            },
+        },
         # Update announcement: bump updateLatestVersionCode + copy per release.
         "updateLatestVersionCode": update_latest_version_code,
         "updateTitle": update_title,

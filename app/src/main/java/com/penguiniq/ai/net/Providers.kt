@@ -37,6 +37,13 @@ data class ProviderConfig(
     val protocol: ProviderProtocol,
     val baseUrl: String,
     val generationModelId: String,
+    /**
+     * Ordered fallback generation models tried ONLY before the first
+     * streamed token when the primary is quota-exhausted, busy, missing,
+     * or hangs past the first-token deadline. Empty = single-model legacy
+     * behaviour. Embeddings are never part of this chain.
+     */
+    val fallbackModels: List<String> = emptyList(),
     val platformLink: String?,
     val capabilities: Set<ProviderCapability>,
     val configVersion: String,
@@ -76,3 +83,29 @@ fun validateRemoteConfig(
     }
     return null
 }
+
+
+/** Human name for a Gemini generation model (UI status/usage rows). */
+fun geminiModelDisplayName(modelId: String): String = when (modelId) {
+    "gemini-helium" -> "Gemini Helium"
+    "gemini-4-hydrogen" -> "Gemini Hydrogen"
+    "gemini-3.8-flash" -> "Gemini 3.8 Flash"
+    "gemini-3.6-flash" -> "Gemini 3.6 Flash"
+    "gemini-3.5-flash-lite" -> "Gemini 3.5 Flash-Lite"
+    "gemini-3.1-flash-lite" -> "Gemini 3.1 Flash-Lite"
+    else -> modelId
+}
+
+/**
+ * Bundled Gemini waterfall order (live-verified 2026-12-21, thinking OFF):
+ * Helium first (TTFT ~1.9s, thoughts 0 with MINIMAL), then Hydrogen
+ * (MINIMAL rejected by the API; budget0 is its only off-style format),
+ * then the two Flash models (503 high-demand at test time, short cooldown
+ * in the client), with Flash-Lite as the proven-fast floor.
+ */
+val DEFAULT_GEMINI_FALLBACK_MODELS: List<String> = listOf(
+    "gemini-4-hydrogen",
+    "gemini-3.8-flash",
+    "gemini-3.6-flash",
+    "gemini-3.5-flash-lite",
+)

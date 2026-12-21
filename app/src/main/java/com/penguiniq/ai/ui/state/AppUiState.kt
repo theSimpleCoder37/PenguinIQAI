@@ -100,6 +100,9 @@ data class AppUiState(
      */
     val dailyUsage: com.penguiniq.ai.net.DailyUsage? = null,
 
+    /** Last Gemini generation model that answered (waterfall transparency). */
+    val activeGeminiModel: String? = null,
+
     /**
      * Batch 5A Phase B: current contextual status while a generation is in
      * flight, or null when idle / streaming has started producing text.

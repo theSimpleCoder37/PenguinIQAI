@@ -352,6 +352,25 @@ fun retrievalFailureNote(failedPositions: List<Int>): String =
         "⚠ Couldn't load textbook sources for question $position. Tap Retry to try again."
     }
 
+/**
+ * Buddy whole-reply language guard (same rule for every provider).
+ * Stated after the language line and repeated after the textbook units so
+ * English source wording cannot wash out the selected output language.
+ */
+private fun buddyResponseLanguageRule(language: String): String = when (language) {
+    "Simple Hinglish" -> "RESPONSE LANGUAGE: Write the ENTIRE reply in Simple Hinglish " +
+        "(natural Roman Hindi + English). The textbook units are source material only - take facts " +
+        "from them, never copy their English wording. Headings, explanations, examples, recap and " +
+        "follow-up questions must all be in Simple Hinglish; keep scientific terms, formulas and " +
+        "citation labels in English."
+    "Simple English" -> "RESPONSE LANGUAGE: Write the ENTIRE reply in Simple English. " +
+        "The textbook units are source material only - take facts from them, never copy their " +
+        "wording verbatim. Headings, explanations, examples, recap and follow-up questions must " +
+        "all be in Simple English; keep scientific terms, formulas and citation labels accurate."
+    else -> "RESPONSE LANGUAGE: Write the ENTIRE reply in $language. The textbook units are " +
+        "source material only - take facts from them, never copy their wording verbatim."
+}
+
 /** Builds the separate Buddy variable block. */
 fun buddyVariables(
     subject: String,
@@ -367,6 +386,7 @@ fun buddyVariables(
     appendLine("class: $classNumber")
     appendLine("chapter: ${chapter?.toString() ?: "not specified"}")
     appendLine("language: $language")
+    appendLine(buddyResponseLanguageRule(language))
     appendLine("messages:")
     val turns = history.takeLast(BUDDY_MAX_HISTORY_TURNS)
     if (turns.isEmpty()) {
@@ -385,6 +405,8 @@ fun buddyVariables(
     } else {
         append(units.mapIndexed { index, unit -> buddyUnitBlock("B${index + 1}", unit) }.joinToString("\n\n"))
     }
+    appendLine()
+    appendLine(buddyResponseLanguageRule(language))
     append(RENDER_SAFETY)
 }
 
