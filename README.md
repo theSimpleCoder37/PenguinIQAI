@@ -42,9 +42,9 @@ personal API key. It takes about two minutes:
 
 Short video help: [How to get your free API key](https://youtube.com/shorts/evXCdiNwEiQ)
 
-Groq and OpenRouter keys also work — pick your provider in Settings.
-Your key is free to use within a daily limit. The Settings screen shows
-how much of today's limit you have used.
+The app uses a Gemini API key. Your key is free to use within a daily
+limit. The Settings screen shows how much of today's limit you have used,
+model by model.
 
 ## Download
 
@@ -77,8 +77,20 @@ rendered properly inside the app.
 
 ## Current version
 
-**v1.0** — first official release: Answer Maker, Learner Buddy, and
-Exercise Maker for Class 11 Science (Maharashtra board).
+**v1.1.0** — Answer Maker, Learner Buddy, and Exercise Maker for
+Class 11 Science (Maharashtra board), with a fresh new look, smarter
+answers that keep working when one model is busy or finished for the
+day, and clearer daily-limit counts in Settings.
+
+What's new in v1.1.0:
+
+- Fresh design with new colours and cleaner screens.
+- If one AI model is busy or has finished for today, the app tries the
+  next model automatically, so answers keep coming.
+- Settings shows the used and remaining questions for each model
+  separately.
+- Each answer and exercise set shows which model made it.
+- Clearer error messages, and buttons that are easier to tap.
 
 ## For developers
 

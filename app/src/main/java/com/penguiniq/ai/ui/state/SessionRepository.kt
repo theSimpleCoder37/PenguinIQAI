@@ -45,6 +45,8 @@ data class SessionEntity(
     val buddyState: String? = null,
     /** Phase 11R: MessageStatus ordinal for the exercise content (default COMPLETE). */
     val exerciseStatus: Int = 0,
+    /** Waterfall model that produced this exercise set (nullable, v7). */
+    val exerciseModelId: String? = null,
 )
 
 @Entity(tableName = "messages", primaryKeys = ["sessionId", "idx"])
@@ -75,6 +77,8 @@ data class MessageEntity(
      * corrupt-JSON guard.
      */
     val citationsJson: String? = null,
+    /** Waterfall model that produced this AI reply (nullable, v7). */
+    val modelId: String? = null,
 )
 
 /** Batch 4B (#17): round-trip JSON for the citations column. Lenient on read. */
@@ -218,7 +222,20 @@ val MIGRATION_5_6: Migration = object : Migration(5, 6) {
     }
 }
 
-@Database(entities = [SessionEntity::class, MessageEntity::class], version = 6, exportSchema = true)
+/**
+ * Waterfall migration (NON-destructive): persists which generation model
+ * answered each AI reply (`messages.modelId`) and each exercise set
+ * (`sessions.exerciseModelId`). Existing rows read back with null model
+ * (no label shown) - history stays exactly as it was.
+ */
+val MIGRATION_6_7: Migration = object : Migration(6, 7) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE messages ADD COLUMN modelId TEXT")
+        db.execSQL("ALTER TABLE sessions ADD COLUMN exerciseModelId TEXT")
+    }
+}
+
+@Database(entities = [SessionEntity::class, MessageEntity::class], version = 7, exportSchema = true)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun sessionDao(): SessionDao
 
@@ -231,7 +248,7 @@ abstract class AppDatabase : RoomDatabase() {
                     context.applicationContext,
                     AppDatabase::class.java,
                     "penguiniq.db",
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6).build().also { instance = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7).build().also { instance = it }
             }
     }
 }
@@ -252,6 +269,7 @@ internal fun mapSession(row: SessionEntity, msgs: List<MessageEntity>): Session?
             // Batch 4B (#17): restore the citation payload so [S1] chips
             // are tappable even after a restart. Corrupt JSON yields null.
             citations = decodeCitations(m.citationsJson),
+            modelId = m.modelId,
         )
     }
     return Session(
@@ -265,6 +283,7 @@ internal fun mapSession(row: SessionEntity, msgs: List<MessageEntity>): Session?
         exercise = row.exercise,
         buddyStateJson = row.buddyState,
         exerciseStatus = MessageStatus.entries.getOrNull(row.exerciseStatus) ?: MessageStatus.COMPLETE,
+        exerciseModelId = row.exerciseModelId,
     )
 }
 
@@ -279,6 +298,7 @@ internal fun Session.toEntity(): SessionEntity = SessionEntity(
     exercise = exercise,
     buddyState = buddyStateJson,
     exerciseStatus = exerciseStatus.ordinal,
+    exerciseModelId = exerciseModelId,
 )
 
 /** Joins rows into tool-grouped sessions; orphan messages (no session row) drop silently. */
@@ -342,6 +362,7 @@ class SessionRepository(private val db: AppDatabase) {
                     // Batch 4B (#17): persist the citation payload as JSON
                     // so [S1] chips survive restart. Null when no citations.
                     citationsJson = encodeCitations(m.citations),
+                    modelId = m.modelId,
                 )
             }
         })

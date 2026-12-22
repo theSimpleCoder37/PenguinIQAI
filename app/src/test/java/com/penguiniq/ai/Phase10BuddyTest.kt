@@ -485,6 +485,13 @@ class Phase10BuddyTest {
         assertFalse(block.contains("[NO_PREVIOUS_CONVERSATION]"))
         val empty = buddyVariables("Physics", 11, null, "Simple Hinglish", "hi?", null, emptyList(), emptyList())
         assertTrue(empty.contains("[NO_PREVIOUS_CONVERSATION]"))
+        // Language guard: stated at the top and repeated after the units.
+        assertEquals(2, empty.split("RESPONSE LANGUAGE: Write the ENTIRE reply in Simple Hinglish").size - 1)
+        assertTrue(empty.contains("never copy their English wording"))
+        assertTrue(empty.lastIndexOf("RESPONSE LANGUAGE:") > empty.indexOf("[NO_SOURCE_CONTEXT]"))
+        val english = buddyVariables("Physics", 11, null, "Simple English", "hi?", null, emptyList(), emptyList())
+        assertEquals(2, english.split("RESPONSE LANGUAGE: Write the ENTIRE reply in Simple English").size - 1)
+        assertFalse(english.contains("Simple Hinglish"))
     }
 
     @Test

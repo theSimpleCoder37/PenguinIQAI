@@ -16,15 +16,17 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -40,11 +42,13 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.role
@@ -70,6 +74,20 @@ import com.penguiniq.ai.ui.theme.PenguinIQTheme
 import com.penguiniq.ai.ui.theme.PillShape
 import com.penguiniq.ai.ui.theme.SheetTopShape
 import com.penguiniq.ai.ui.theme.SurfaceShape
+import com.penguiniq.ai.ui.theme.SheetHandleWidth
+import com.penguiniq.ai.ui.theme.SheetHandleHeight
+import com.penguiniq.ai.ui.theme.BorderWidth
+import com.penguiniq.ai.ui.theme.ButtonShape
+import com.penguiniq.ai.ui.theme.DialogShape
+import com.penguiniq.ai.ui.theme.FieldMinHeight
+import com.penguiniq.ai.ui.theme.FieldShape
+import com.penguiniq.ai.ui.theme.S1
+import com.penguiniq.ai.ui.theme.S2
+import com.penguiniq.ai.ui.theme.S3
+import com.penguiniq.ai.ui.theme.S4
+import com.penguiniq.ai.ui.theme.S5
+import com.penguiniq.ai.ui.theme.S6
+import com.penguiniq.ai.ui.theme.SmallCardShape
 import com.penguiniq.ai.ui.theme.ThemePref
 
 /*
@@ -114,16 +132,16 @@ internal fun SheetScaffold(
         // hard-coded Color.Black.copy(0.5f) double-scrim in RootShell is gone.
         scrimColor = MaterialTheme.colorScheme.scrim,
         shape = SheetTopShape,
-        containerColor = MaterialTheme.colorScheme.background,
-        tonalElevation = com.penguiniq.ai.ui.theme.E2,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        tonalElevation = 0.dp,
         dragHandle = {
             Surface(
-                color = MaterialTheme.colorScheme.outline,
+                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.65f),
                 shape = PillShape,
                 modifier = Modifier
-                    .padding(top = 12.dp, bottom = 4.dp)
-                    .width(36.dp)
-                    .height(4.dp),
+                    .padding(top = 14.dp, bottom = 8.dp)
+                    .width(40.dp)
+                    .height(SheetHandleHeight),
             ) {}
         },
         modifier = modifier.fillMaxWidth(),
@@ -133,7 +151,7 @@ internal fun SheetScaffold(
         @Composable
         fun SheetBody(bodyModifier: Modifier) {
             Column(
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+                verticalArrangement = Arrangement.spacedBy(20.dp),
                 modifier = bodyModifier
                     // 16.4: sheet content 78% viewport se cap (§12 "sheet max-h 78 %").
                     // Batch 5A fix: scrollable is opt-in. Default true so tall
@@ -155,12 +173,13 @@ internal fun SheetScaffold(
                             Modifier
                         },
                     )
-                    .padding(start = 24.dp, top = 12.dp, end = 24.dp, bottom = 32.dp),
+                    .padding(start = S5, top = S3, end = S5, bottom = S6),
             ) {
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleLarge,
                     color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.semantics { heading() },
                 )
                 content()
             }
@@ -189,8 +208,105 @@ internal fun SheetScaffold(
 private fun FieldLabel(text: String) {
     Text(
         text = text,
-        style = MaterialTheme.typography.labelSmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.onSurface,
+        modifier = Modifier.padding(start = S1),
+    )
+}
+
+/**
+ * Shared Phase 2 confirmation dialog: icon medallion, 24 dp corners, a filled
+ * primary or destructive action and a quiet outlined dismiss action.
+ */
+@Composable
+fun PenguinAlertDialog(
+    title: String,
+    body: String,
+    confirmLabel: String,
+    dismissLabel: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+    destructive: Boolean = false,
+    icon: ImageVector? = null,
+    confirmTag: String? = null,
+    dismissTag: String? = null,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = icon?.let {
+            {
+                Surface(
+                    shape = CircleShape,
+                    color = if (destructive) MaterialTheme.colorScheme.errorContainer
+                    else MaterialTheme.colorScheme.primaryContainer,
+                    modifier = Modifier.size(52.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = it,
+                            contentDescription = null,
+                            tint = if (destructive) MaterialTheme.colorScheme.onErrorContainer
+                            else MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.size(24.dp),
+                        )
+                    }
+                }
+            }
+        },
+        title = {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        },
+        text = {
+            Text(
+                text = body,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        },
+        confirmButton = {
+            Surface(
+                onClick = onConfirm,
+                shape = ButtonShape,
+                color = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .then(if (confirmTag != null) Modifier.testTag(confirmTag) else Modifier),
+            ) {
+                Text(
+                    text = confirmLabel,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (destructive) MaterialTheme.colorScheme.onError else MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
+                )
+            }
+        },
+        dismissButton = {
+            Surface(
+                onClick = onDismiss,
+                shape = ButtonShape,
+                color = Color.Transparent,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .then(if (dismissTag != null) Modifier.testTag(dismissTag) else Modifier),
+            ) {
+                Text(
+                    text = dismissLabel,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
+                )
+            }
+        },
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = DialogShape,
+        tonalElevation = 0.dp,
+        modifier = modifier,
     )
 }
 
@@ -392,6 +508,9 @@ private fun UsageSection(
     usage: com.penguiniq.ai.net.DailyUsage?,
     generationLimit: Int,
     embeddingLimit: Int,
+    activeModelId: String? = null,
+    chainModels: List<String> = emptyList(),
+    perModelLimits: Map<String, Int> = emptyMap(),
 ) {
     if (usage == null) return
     if (generationLimit <= 0 || embeddingLimit <= 0) return
@@ -400,21 +519,34 @@ private fun UsageSection(
     // empty text on first frame; LaunchedEffect refreshes once per minute.
     var resetLabel by remember {
         mutableStateOf(
-            com.penguiniq.ai.net.UsageCalculator.formatResetLabel(
-                com.penguiniq.ai.net.UsageCalculator().secondsUntilReset(),
-            ),
+            com.penguiniq.ai.net.UsageCalculator.formatResetIstLabel(),
         )
     }
     LaunchedEffect(Unit) {
         while (true) {
             kotlinx.coroutines.delay(60_000L)
-            resetLabel = com.penguiniq.ai.net.UsageCalculator.formatResetLabel(
-                com.penguiniq.ai.net.UsageCalculator().secondsUntilReset(),
-            )
+            resetLabel = com.penguiniq.ai.net.UsageCalculator.formatResetIstLabel()
         }
     }
 
-    val genLeft = (generationLimit - usage.generationCount).coerceAtLeast(0)
+    // Waterfall-aware capacity: sum of today's per-model generation pools
+    // (each model has its own daily limit; floor model uses generationLimit).
+    // Remaining is the sum of each pool's positive remainder, so a busy
+    // top model never hides capacity still left in the floor model.
+    val totalGenLimit = if (chainModels.isEmpty()) {
+        generationLimit
+    } else {
+        chainModels.sumOf { perModelLimits[it] ?: generationLimit }
+    }
+    val genLeft = if (chainModels.isEmpty()) {
+        (totalGenLimit - usage.generationCount).coerceAtLeast(0)
+    } else {
+        chainModels.sumOf { modelId ->
+            val used = usage.perModelCounts[modelId] ?: 0
+            val limit = perModelLimits[modelId] ?: generationLimit
+            (limit - used).coerceAtLeast(0)
+        }
+    }
     val embLeft = (embeddingLimit - usage.embeddingCount).coerceAtLeast(0)
     // Batch 5A fix: the honest "questions remaining today" is whichever quota
     // exhausts FIRST, not embed-only math. Generation = 1 call/question.
@@ -428,7 +560,7 @@ private fun UsageSection(
     val questionsByEmb = embLeft / 2
     val questionsLeft = minOf(questionsByGen, questionsByEmb)
     val limitedByGeneration = questionsByGen <= questionsByEmb
-    val genPct = (usage.generationCount.toFloat() / generationLimit * 100).toInt()
+    val genPct = if (totalGenLimit > 0) (usage.generationCount.toFloat() / totalGenLimit * 100).toInt() else 0
     val embPct = (usage.embeddingCount.toFloat() / embeddingLimit * 100).toInt()
     val genLevel = warnLevelFor(genPct)
     val embLevel = warnLevelFor(embPct)
@@ -443,10 +575,11 @@ private fun UsageSection(
             resetLabel = resetLabel,
         )
 
-        // Main usage card — subtle surfaceContainer so it reads as a group
+        // Main usage card — raised surface with a hairline border.
         Surface(
             shape = SurfaceShape,
             color = MaterialTheme.colorScheme.surfaceContainer,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             modifier = Modifier.fillMaxWidth(),
         ) {
             Column(
@@ -457,7 +590,7 @@ private fun UsageSection(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = stringResource(R.string.pg_usage_title),
-                        style = MaterialTheme.typography.labelLarge,
+                        style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.weight(1f),
                     )
@@ -467,21 +600,44 @@ private fun UsageSection(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                // Hairline divider under the header
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(1.dp)
-                        .background(MaterialTheme.colorScheme.outlineVariant),
-                )
-                UsageRowEnhanced(
-                    icon = PenguinIcons.Bolt,
-                    label = stringResource(R.string.pg_usage_answers),
-                    subtitle = stringResource(R.string.pg_usage_answers_note),
-                    count = usage.generationCount,
-                    limit = generationLimit,
-                    leftText = "%,d left".format(genLeft),
-                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                // Waterfall mode: per-model rows below ARE the quota (each
+                // model has its own RPD pool). The old aggregate "Answers"
+                // row mixed all attempts into the 500 floor limit and
+                // printed impossible pairs like "11 of 500 · 569 left".
+                // Legacy single-model configs keep the aggregate row.
+                if (chainModels.isEmpty()) {
+                    UsageRowEnhanced(
+                        icon = PenguinIcons.Bolt,
+                        label = stringResource(R.string.pg_usage_answers),
+                        subtitle = stringResource(R.string.pg_usage_answers_note),
+                        count = usage.generationCount,
+                        limit = generationLimit,
+                        leftText = stringResource(R.string.pg_usage_left, genLeft),
+                    )
+                }
+                if (activeModelId != null) {
+                    Text(
+                        text = stringResource(
+                            R.string.pg_gemini_model_active,
+                            com.penguiniq.ai.net.geminiModelDisplayName(activeModelId),
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                chainModels.forEach { modelId ->
+                    val used = usage.perModelCounts[modelId] ?: 0
+                    val limit = perModelLimits[modelId] ?: generationLimit
+                    UsageRowEnhanced(
+                        icon = PenguinIcons.Bolt,
+                        label = com.penguiniq.ai.net.geminiModelDisplayName(modelId),
+                        subtitle = stringResource(R.string.pg_usage_answers_note),
+                        count = used,
+                        limit = limit,
+                        leftText = stringResource(R.string.pg_usage_left, (limit - used).coerceAtLeast(0)),
+                    )
+                }
                 UsageRowEnhanced(
                     icon = PenguinIcons.MenuBook,
                     label = stringResource(R.string.pg_usage_search),
@@ -490,7 +646,7 @@ private fun UsageSection(
                     limit = embeddingLimit,
                     // Honest raw embed count. The combined "questions today"
                     // figure is reported once below, not double-counted here.
-                    leftText = "%,d left".format(embLeft),
+                    leftText = stringResource(R.string.pg_usage_left, embLeft),
                 )
                 // Batch 5A fix: honest combined budget — whichever limit
                 // binds, named explicitly, so the user sees the real answer
@@ -512,7 +668,7 @@ private fun UsageSection(
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 Text(
-                    text = stringResource(R.string.pg_usage_reset_note),
+                    text = stringResource(R.string.pg_usage_reset_note, resetLabel),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -556,6 +712,9 @@ fun SettingsSheet(
     dailyUsage: com.penguiniq.ai.net.DailyUsage? = null,
     generationLimit: Int = 500,
     embeddingLimit: Int = 1000,
+    activeGeminiModel: String? = null,
+    geminiChain: List<String> = emptyList(),
+    perModelLimits: Map<String, Int> = emptyMap(),
 ) {
     var focused by remember { mutableStateOf(false) }
 
@@ -569,24 +728,42 @@ fun SettingsSheet(
         // E key gate: one honest line above everything — the student came here
         // because a generation asked for the key.
         if (keyGateNote) {
-            Text(
-                text = stringResource(R.string.pg_key_gate_note),
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.primary,
-            )
+            Surface(
+                shape = SmallCardShape,
+                color = MaterialTheme.colorScheme.primaryContainer,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    text = stringResource(R.string.pg_key_gate_note),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.padding(horizontal = S4, vertical = S3),
+                )
+            }
         }
         // First-run welcome: explain the promise before asking for credentials.
         if (welcome) {
-            Text(
-                text = stringResource(R.string.pg_welcome_body_heading),
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            Text(
-                text = stringResource(R.string.pg_welcome_body_tools),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            Surface(
+                shape = SmallCardShape,
+                color = MaterialTheme.colorScheme.primaryContainer,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.padding(S4),
+                ) {
+                    Text(
+                        text = stringResource(R.string.pg_welcome_body_heading),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    )
+                    Text(
+                        text = stringResource(R.string.pg_welcome_body_tools),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.84f),
+                    )
+                }
+            }
         } else if (!isSetup) {
             Text(
                 text = stringResource(R.string.pg_welcome_not_setup),
@@ -595,7 +772,7 @@ fun SettingsSheet(
             )
         }
         // Class field — dd-btn opens the CLASS dropdown anchored inside the sheet
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             FieldLabel(stringResource(R.string.pg_field_class))
             Box {
                 PenguinDropdownButton(
@@ -630,19 +807,19 @@ fun SettingsSheet(
             }
         }
 
-        // API key field — min-h 56, r12, focus border primary, eye toggle
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        // API key field — filled 56 dp field with a focus border and eye toggle.
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             FieldLabel(stringResource(R.string.pg_field_key))
             Surface(
-                shape = SurfaceShape,
-                color = Color.Transparent,
+                shape = FieldShape,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 border = BorderStroke(
-                    1.dp,
-                    if (focused) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                    if (focused) 1.5.dp else 1.dp,
+                    if (focused) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 56.dp),
+                    .heightIn(min = FieldMinHeight),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     BasicTextField(
@@ -684,8 +861,9 @@ fun SettingsSheet(
             }
             Text(
                 text = stringResource(R.string.pg_key_privacy_note),
-                style = MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = S1),
             )
             if (apiKey.isNotBlank() || keySaveState == ApiKeySaveState.Failed) {
                 val statusText = when (keySaveState) {
@@ -735,6 +913,10 @@ fun SettingsSheet(
             }
         }
 
+        if (!welcome) {
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        }
+
         // Batch 5A: daily usage section — only rendered once setup completes
         // (no key = no usage = nothing to show). Sits between the API-key
         // section and Theme, grouped with the key that owns the quota.
@@ -743,12 +925,15 @@ fun SettingsSheet(
                 usage = dailyUsage,
                 generationLimit = generationLimit,
                 embeddingLimit = embeddingLimit,
+                activeModelId = activeGeminiModel,
+                chainModels = geminiChain,
+                perModelLimits = perModelLimits,
             )
         }
 
         if (!welcome) {
             // Theme segment
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 FieldLabel(stringResource(R.string.pg_theme_label))
                 SegmentedPill(
                     options = listOf(
@@ -777,19 +962,30 @@ fun SettingsSheet(
         // Beginner help right at the action: three short steps, the key
         // button, then the video tutorial. First-run students often do not
         // know what an API key is, so help sits here instead of only in Help.
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            FieldLabel(stringResource(R.string.pg_key_howto_heading))
-            Text(
-                text = stringResource(R.string.pg_key_howto_steps),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+        Surface(
+            shape = SmallCardShape,
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.padding(S4),
+            ) {
+                FieldLabel(stringResource(R.string.pg_key_howto_heading))
+                Text(
+                    text = stringResource(R.string.pg_key_howto_steps),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
 
         // External key help stays a full-width 48 dp target, not a tiny link.
-        PenguinOutlineButton(
+        PenguinPrimaryButton(
             text = stringResource(R.string.pg_get_free_key),
             onClick = { uriHandler.openUri("https://aistudio.google.com/app/apikey") },
+            leadingIcon = PenguinIcons.Sparkle,
             modifier = Modifier.fillMaxWidth(),
         )
 
@@ -800,20 +996,23 @@ fun SettingsSheet(
         )
 
         if (welcome) {
-            Text(
-                text = stringResource(R.string.pg_welcome_privacy_note),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(
-                text = stringResource(R.string.pg_welcome_change_note),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = stringResource(R.string.pg_welcome_privacy_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = stringResource(R.string.pg_welcome_change_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             PenguinPrimaryButton(
                 text = stringResource(R.string.pg_start_studying),
                 onClick = onDismiss,
                 enabled = isSetup,
+                leadingIcon = PenguinIcons.ArrowFwd,
                 modifier = Modifier.fillMaxWidth(),
             )
             if (!isSetup) {
@@ -877,16 +1076,16 @@ fun PickerSheet(
         val searchFocus = remember { FocusRequester() }
         LaunchedEffect(Unit) { searchFocus.requestFocus() }
 
-        // search→list tightens to 12 dp; title→search keeps the scaffold's 16 dp.
+        // search→list tightens to 12 dp; title→search keeps the scaffold's 20 dp.
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        // Search box — leading Search icon, trailing Clear when query non-empty
+        // Search field — filled tonal field with a leading search glyph.
         Surface(
-            shape = SurfaceShape,
-            color = Color.Transparent,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+            shape = FieldShape,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 48.dp),
+                .heightIn(min = 52.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 androidx.compose.material3.Icon(
@@ -932,6 +1131,7 @@ fun PickerSheet(
 
         // List
         Column(
+            verticalArrangement = Arrangement.spacedBy(4.dp),
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 120.dp)
@@ -960,9 +1160,8 @@ fun PickerSheet(
                         selected = chapter == null,
                         onClick = { onPickChapter(null) },
                     )
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, thickness = 0.5.dp)
                 }
-                items.forEachIndexed { i, (number, name) ->
+                items.forEachIndexed { _, (number, name) ->
                     val selected = if (isSubject) name == subject else name == chapter
                     PickerRow(
                         number = number,
@@ -972,9 +1171,6 @@ fun PickerSheet(
                             if (isSubject) onPickSubject(name) else onPickChapter(name)
                         },
                     )
-                    if (i < items.lastIndex) {
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, thickness = 0.5.dp)
-                    }
                 }
             }
         }
@@ -995,10 +1191,14 @@ private fun PickerRow(
             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             onClick()
         },
-        // Phase 11-Step 3: selected row reads at a glance — subtle fill +
-        // primary text + check. surfaceVariant resolves per theme (token-pure).
-        color = if (selected) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-                else Color.Transparent,
+        shape = SmallCardShape,
+        color = if (selected) MaterialTheme.colorScheme.primaryContainer
+                else MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(
+            1.dp,
+            if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
+            else MaterialTheme.colorScheme.outlineVariant,
+        ),
         modifier = Modifier
             .fillMaxWidth()
             .semantics {
@@ -1009,45 +1209,58 @@ private fun PickerRow(
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
-                .heightIn(min = 56.dp)
-                .padding(horizontal = 16.dp, vertical = 8.dp),
+                .heightIn(min = 60.dp)
+                .padding(horizontal = 12.dp, vertical = 8.dp),
         ) {
-            // 32 dp number slot (chapters) or dot slot
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier.size(32.dp),
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = if (selected) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.surfaceContainerHigh,
+                modifier = Modifier.size(36.dp),
             ) {
-                if (number != null) {
-                    Text(
-                        text = number.toString(),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                } else {
-                    Box(
-                        modifier = Modifier
-                            .size(6.dp)
-                            .clip(CircleShape)
-                            .background(if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant),
-                    )
+                Box(contentAlignment = Alignment.Center) {
+                    if (number != null) {
+                        Text(
+                            text = number.toString(),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (selected) MaterialTheme.colorScheme.onPrimary
+                                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .size(7.dp)
+                                .clip(CircleShape)
+                                .background(if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant),
+                        )
+                    }
                 }
             }
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(S3))
             Text(
                 text = name,
-                style = if (selected) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyLarge,
-                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                style = if (selected) MaterialTheme.typography.titleSmall else MaterialTheme.typography.bodyLarge,
+                color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
             if (selected) {
-                androidx.compose.material3.Icon(
-                    imageVector = PenguinIcons.Check,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(24.dp),
-                )
+                Spacer(Modifier.width(S2))
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(28.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = PenguinIcons.Check,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                }
             }
         }
     }
@@ -1067,47 +1280,17 @@ fun DeleteSessionDialog(
     onConfirm: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    androidx.compose.material3.AlertDialog(
-        onDismissRequest = onCancel,
-        title = {
-            Text(
-                text = stringResource(R.string.pg_delete_title),
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-        },
-        text = {
-            Text(
-                text = stringResource(R.string.pg_delete_body),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        },
-        confirmButton = {
-            TextButton(
-                onClick = onConfirm,
-                modifier = Modifier.testTag("delete_confirm"),
-            ) {
-                Text(
-                    text = stringResource(R.string.pg_delete_confirm),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.error,
-                )
-            }
-        },
-        dismissButton = {
-            TextButton(
-                onClick = onCancel,
-                modifier = Modifier.testTag("delete_cancel"),
-            ) {
-                Text(
-                    text = stringResource(R.string.pg_delete_cancel),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-            }
-        },
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+    PenguinAlertDialog(
+        title = stringResource(R.string.pg_delete_title),
+        body = stringResource(R.string.pg_delete_body),
+        confirmLabel = stringResource(R.string.pg_delete_confirm),
+        dismissLabel = stringResource(R.string.pg_delete_cancel),
+        onConfirm = onConfirm,
+        onDismiss = onCancel,
+        destructive = true,
+        icon = PenguinIcons.Delete,
+        confirmTag = "delete_confirm",
+        dismissTag = "delete_cancel",
         modifier = modifier.testTag("delete_dialog"),
     )
 }

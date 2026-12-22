@@ -100,6 +100,9 @@ data class AppUiState(
      */
     val dailyUsage: com.penguiniq.ai.net.DailyUsage? = null,
 
+    /** Last Gemini generation model that answered (waterfall transparency). */
+    val activeGeminiModel: String? = null,
+
     /**
      * Batch 5A Phase B: current contextual status while a generation is in
      * flight, or null when idle / streaming has started producing text.
@@ -151,6 +154,12 @@ data class AppUiState(
     fun activeExercise(tool: Tool, subject: String?, chapter: String?): String {
         val s = activeSession(tool) ?: return ""
         return if (s.subject == subject && s.chapter == chapter) s.exercise else ""
+    }
+
+    /** Waterfall model for the same filter-keyed exercise session, if known. */
+    fun activeExerciseModelId(tool: Tool, subject: String?, chapter: String?): String? {
+        val s = activeSession(tool) ?: return null
+        return if (s.subject == subject && s.chapter == chapter) s.exerciseModelId else null
     }
 
     /** Phase 11R: exercise completion status for the same filter-keyed session. */

@@ -8,13 +8,22 @@ import kotlin.math.roundToInt
  * The web prototype is a fixed 360×800 frame where 1 px == 1 dp.
  */
 
-/** Spacing scale (CSS --s1..--s6): 4 / 8 / 12 / 16 / 24 / 32. */
+/** Spacing scale: 4 / 8 / 12 / 16 / 24 / 32. */
 val S1 = 4.dp
 val S2 = 8.dp
 val S3 = 12.dp
 val S4 = 16.dp
 val S5 = 24.dp
 val S6 = 32.dp
+
+/** Phase 2 layout rhythm — one source for page, card and section spacing. */
+val ScreenPadding = 20.dp
+val CardPadding = 20.dp
+val CardGap = 12.dp
+val SectionGap = 28.dp
+val HeroGap = 20.dp
+val ButtonHeight = 52.dp
+val FieldMinHeight = 56.dp
 
 /** Radius tokens (CSS --r-sm..--r-full): 8 / 12 / 16 / 24 / 999. */
 val R_SM = 8.dp
@@ -119,6 +128,15 @@ fun exerciseHeroSizeDp(availableWidthDp: Float, bodyHeightDp: Float): Float {
 }
 
 val ToolPillHeight = 40.dp
+val BorderWidth = 1.dp
+val ToastBottomOffset = 88.dp
+val SheetHandleWidth = 36.dp
+val SheetHandleHeight = 4.dp
+
+/** Shared motion durations (ms): fast feedback, standard sheet/toast, line swaps. */
+const val MotionFastMs = 200
+const val MotionStandardMs = 250
+const val MotionSwapMs = 220
 
 /**
  * F-07: the visible pill stays 40 dp, but Material's minimum touch target is

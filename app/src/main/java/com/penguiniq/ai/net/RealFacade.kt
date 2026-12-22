@@ -34,6 +34,9 @@ class RealStreamingFacade(
     // Batch 5A: shared usage tracker, forwarded to every GeminiClient the
     // facade builds per request. Null in existing tests (unchanged).
     private val usageTracker: UsageTracker? = null,
+    // Gemini waterfall: persisted per-key model health + live model callback.
+    private val modelHealthStore: ModelHealthStore? = null,
+    private val onGeminiModelSelected: ((String) -> Unit)? = null,
 ) : StreamingFacade {
 
     /** Working Buddy state; the ViewModel swaps this per active Buddy session. */
@@ -46,6 +49,10 @@ class RealStreamingFacade(
      * reads it after collect to toast e.g. the 10-question limit.
      */
     var lastAnswerNotes: List<ParseNote> = emptyList()
+        private set
+
+    /** Model that produced the last diagram-retry SVG (label honesty). */
+    var lastDiagramRetryModelId: String? = null
         private set
 
     fun setBuddyState(state: BuddyState) {
@@ -93,6 +100,9 @@ class RealStreamingFacade(
             model = config.generationModelId,
             providerId = providerId,
             usageTracker = usageTracker,
+            fallbackModels = config.fallbackModels,
+            modelHealthStore = modelHealthStore,
+            onModelSelected = onGeminiModelSelected,
         )
         return gemini to RetrievalEngine(gemini, supabase)
     }
@@ -209,12 +219,14 @@ class RealStreamingFacade(
                 append("svg, containing a single complete <svg>...</svg> document that follows the DIAGRAMS (SVG) rules. ")
                 append("No prose, no headings, no citations, no memory trick, no second draft.")
             }
+            lastDiagramRetryModelId = null
             val result = gemini.generateText(
                 userText = instruction,
                 requestId = "${snapshot.requestId}:diagram",
                 systemInstruction = system,
                 params = GenerationParams(temperature = 0.2, maxOutputTokens = 8192),
             )
+            lastDiagramRetryModelId = result.modelId
             result.text.takeIf { it.isNotBlank() }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
@@ -444,6 +456,7 @@ class RealStreamingFacade(
                                         citations = event.answer.citations.map { it.toCitation() },
                                         providerId = providerId,
                                         responseBytes = event.answer.displayText.length.toLong(),
+                                        modelId = event.answer.modelId,
                                     )
                                     val empty = requireNonEmpty(result)
                                     if (empty != null) emit(GenerationEvent.Failed(id, empty))
@@ -576,6 +589,7 @@ class RealStreamingFacade(
                                         citations = event.result.citations.map { it.toCitation() },
                                         providerId = providerId,
                                         responseBytes = event.result.rawAnswer.length.toLong(),
+                                        modelId = event.result.modelId,
                                     )
                                     val empty = requireNonEmpty(genResult)
                                     if (empty != null) emit(GenerationEvent.Failed(id, empty))
@@ -678,6 +692,7 @@ class RealStreamingFacade(
                                 citations = set.citations.map { it.toCitation() },
                                 providerId = providerId,
                                 responseBytes = set.rawQuestions.length.toLong(),
+                                modelId = set.modelId,
                             )
                             val empty = requireNonEmpty(result)
                             if (empty != null) emit(GenerationEvent.Failed(id, empty))

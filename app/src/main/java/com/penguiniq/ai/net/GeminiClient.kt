@@ -2,6 +2,9 @@ package com.penguiniq.ai.net
 
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -56,6 +59,14 @@ const val RATE_LIMIT_MAX_AUTO_RETRY_SECS = 5L
  * to recover without adding a visible stall on a healthy request.
  */
 const val TRANSIENT_5XX_RETRY_DELAY_MS = 1_500L
+
+/**
+ * Waterfall: max wait for the FIRST visible token from one candidate
+ * model (streaming only). On expiry the call is aborted and the next
+ * model is tried, so one hanging model can never stall the student.
+ * Live-measured healthy TTFT is 1-9s; 15s leaves generous headroom.
+ */
+const val FIRST_TOKEN_DEADLINE_MS = 15_000L
 
 /** Resolves the user key for one operation, or null when nothing may be sent. */
 fun interface KeyProvider {
@@ -114,8 +125,10 @@ private data class GenerateRequest(
  */
 @Serializable
 data class ThinkingConfig(
-    /** "minimal" disables thinking; "high" enables it. */
-    val thinkingLevel: String = "minimal",
+    /** "minimal"/"MINIMAL" disables thinking where supported. */
+    val thinkingLevel: String? = "minimal",
+    /** Budget style off-switch used by models that reject MINIMAL. */
+    val thinkingBudget: Int? = null,
 )
 
 @Serializable
@@ -163,10 +176,135 @@ class GeminiClient(
     // retry attempt is a real Google API request that consumes quota).
     // Null by default so existing test fakes construct without changes.
     private val usageTracker: UsageTracker? = null,
+    // Gemini waterfall (owner-approved 2026-12-21): ordered fallback models
+    // tried only before the first streamed token. Empty = legacy behaviour.
+    private val fallbackModels: List<String> = emptyList(),
+    private val modelHealthStore: ModelHealthStore? = null,
+    private val onModelSelected: ((String) -> Unit)? = null,
+    private val firstTokenDeadlineMs: Long = FIRST_TOKEN_DEADLINE_MS,
 ) {
     private fun embedUrl(): String = "$baseUrl/v1beta/models/gemini-embedding-2:embedContent"
-    private fun generateUrl(): String = "$baseUrl/v1beta/models/$model:generateContent"
-    private fun streamUrl(): String = "$baseUrl/v1beta/models/$model:streamGenerateContent?alt=sse"
+    private fun generateUrl(): String = generateUrlFor(model)
+    private fun streamUrl(): String = streamUrlFor(model)
+    private fun generateUrlFor(modelId: String): String = "$baseUrl/v1beta/models/$modelId:generateContent"
+    private fun streamUrlFor(modelId: String): String = "$baseUrl/v1beta/models/$modelId:streamGenerateContent?alt=sse"
+
+    /** Full generation chain: primary first, then configured fallbacks. */
+    private fun generationChain(): List<String> = (listOf(model) + fallbackModels).distinct()
+
+    private fun isWaterfall(): Boolean = fallbackModels.isNotEmpty()
+
+    /**
+     * Thinking OFF for every generation model (owner rule). Live-verified
+     * formats differ per model family: Hydrogen and 3.8 Flash reject
+     * MINIMAL (400), so they use thinkingBudget 0; Helium / 3.6 / Flash-Lite
+     * accept MINIMAL with thoughtsTokenCount 0; Gemma keeps its proven
+     * lowercase "minimal". Embeddings never carry thinking config.
+     */
+    private fun thinkingOffFor(modelId: String): ThinkingConfig = when {
+        modelId.startsWith("gemma") -> ThinkingConfig(thinkingLevel = "minimal")
+        modelId == "gemini-4-hydrogen" || modelId == "gemini-3.8-flash" ->
+            ThinkingConfig(thinkingLevel = null, thinkingBudget = 0)
+        else -> ThinkingConfig(thinkingLevel = "MINIMAL")
+    }
+
+    private fun effectiveParams(params: GenerationParams, modelId: String): GenerationParams =
+        params.copy(thinkingConfig = thinkingOffFor(modelId))
+
+    private fun healthScopeId(key: String): String? =
+        modelHealthStore?.let { apiKeyScopeId(key) }
+
+    /** Failure to surface for a health-skipped model, or null when usable. */
+    private suspend fun unavailableFailure(
+        scopeId: String?,
+        modelId: String,
+        requestId: String?,
+    ): NetworkFailure? {
+        if (scopeId == null || modelHealthStore == null) return null
+        val health = modelHealthStore.healthFor(scopeId, modelId)
+        val now = System.currentTimeMillis()
+        return when {
+            health.exhaustedUntilMs > now ->
+                NetworkFailure.RateLimited(requestId, providerId = providerId)
+            health.cooldownUntilMs > now || health.missingUntilMs > now ->
+                NetworkFailure.Unknown(requestId, providerId = providerId, httpStatus = 503)
+            else -> null
+        }
+    }
+
+    private suspend fun markHealth(scopeId: String?, modelId: String, mark: FailoverMark) {
+        if (scopeId == null || modelHealthStore == null) return
+        val now = System.currentTimeMillis()
+        when (mark) {
+            FailoverMark.EXHAUSTED -> modelHealthStore.markExhausted(scopeId, modelId, now)
+            FailoverMark.COOLDOWN -> modelHealthStore.markCooldown(scopeId, modelId, now)
+            FailoverMark.MISSING -> modelHealthStore.markMissing(scopeId, modelId, now)
+        }
+    }
+
+    private enum class FailoverMark { EXHAUSTED, COOLDOWN, MISSING }
+
+    private sealed interface FailoverDecision {
+        data class Retry(val burst: Boolean) : FailoverDecision
+        data class Next(val mark: FailoverMark) : FailoverDecision
+        data object Throw : FailoverDecision
+    }
+
+    /**
+     * Pre-first-token failover decision. Single-model clients keep the
+     * exact legacy policy (one retry for retryable failures). In waterfall
+     * mode: short 429 bursts retry the same model once, a repeated burst
+     * cools down; long/null 429 exhausts until PT midnight; 5xx and
+     * timeouts cool down 10 minutes; malformed (404-shaped) marks missing;
+     * everything else (auth, validation, network, empty) never switches.
+     */
+    private fun decideFailover(
+        failure: NetworkFailure,
+        isLast: Boolean,
+        burstRetried: Boolean,
+        legacyRetried: Boolean,
+    ): FailoverDecision {
+        if (!isWaterfall()) {
+            return if (failure.isRetryablePreDelta() && !legacyRetried) {
+                FailoverDecision.Retry(burst = false)
+            } else FailoverDecision.Throw
+        }
+        return when (failure) {
+            is NetworkFailure.RateLimited -> {
+                val shortBurst = (failure.retryAfterSecs ?: Long.MAX_VALUE) <= RATE_LIMIT_MAX_AUTO_RETRY_SECS
+                when {
+                    shortBurst && !burstRetried -> FailoverDecision.Retry(burst = true)
+                    !isLast -> FailoverDecision.Next(
+                        if (shortBurst) FailoverMark.COOLDOWN else FailoverMark.EXHAUSTED,
+                    )
+                    else -> FailoverDecision.Throw
+                }
+            }
+            is NetworkFailure.Unknown -> {
+                val busy = failure.httpStatus != null && failure.httpStatus in 500..599
+                when {
+                    busy && !isLast -> FailoverDecision.Next(FailoverMark.COOLDOWN)
+                    busy && !legacyRetried -> FailoverDecision.Retry(burst = false)
+                    !isLast -> FailoverDecision.Throw
+                    failure.isRetryablePreDelta() && !legacyRetried -> FailoverDecision.Retry(burst = false)
+                    else -> FailoverDecision.Throw
+                }
+            }
+            is NetworkFailure.Timeout -> when {
+                !isLast -> FailoverDecision.Next(FailoverMark.COOLDOWN)
+                !legacyRetried -> FailoverDecision.Retry(burst = false)
+                else -> FailoverDecision.Throw
+            }
+            is NetworkFailure.MalformedResponse -> {
+                if (!isLast) FailoverDecision.Next(FailoverMark.MISSING) else FailoverDecision.Throw
+            }
+            else -> {
+                if (isLast && failure.isRetryablePreDelta() && !legacyRetried) {
+                    FailoverDecision.Retry(burst = false)
+                } else FailoverDecision.Throw
+            }
+        }
+    }
 
     private suspend fun requireKey(requestId: String?): String =
         keyProvider.keyOrNull() ?: throw BridgedFailure(NetworkFailure.MissingApiKey(requestId, providerId = providerId))
@@ -231,53 +369,69 @@ class GeminiClient(
         params: GenerationParams = GenerationParams(),
     ): GenerationResult {
         val key = requireKey(requestId)
-        val body = wireRequestJson.encodeToString(
-            GenerateRequest(
-                listOf(Content(listOf(Part(userText)))),
-                params,
-                systemInstruction?.let { Content(listOf(Part(it))) },
-            ),
-        )
-        var attempt = 0
-        while (true) {
-            try {
-                usageTracker?.incrementGeneration()
-                val result = postJsonOnce(calls, generateUrl(), key, body, requestId, providerId)
-                val text = parseGenerateText(result.body, requestId)
-                val finalResult = GenerationResult(requestId ?: newRequestId(), text, emptyList(), providerId, text.length.toLong())
-                requireNonEmpty(finalResult)?.let { throw BridgedFailure(it) }
-                return finalResult
-            } catch (e: BridgedFailure) {
-                // TEMP DIAGNOSTIC: typed failure (HTTP status path) before retry.
-                DiagnosticLog.log { "[GenFail] generateText bridged code=${e.failure.code} stage=${e.failure.stage} attempt=$attempt" }
-                if (e.failure.isRetryablePreDelta() && attempt < 1) {
-                    delay(e.failure.retryDelayMs())
-                    attempt++
-                    continue
+        val chain = generationChain()
+        val scopeId = healthScopeId(key)
+        var lastFailure: NetworkFailure? = null
+        for ((index, candidate) in chain.withIndex()) {
+            val isLast = index == chain.lastIndex
+            unavailableFailure(scopeId, candidate, requestId)?.let { skipped ->
+                lastFailure = skipped
+                continue
+            }
+            val body = wireRequestJson.encodeToString(
+                GenerateRequest(
+                    listOf(Content(listOf(Part(userText)))),
+                    effectiveParams(params, candidate),
+                    systemInstruction?.let { Content(listOf(Part(it))) },
+                ),
+            )
+            var burstRetried = false
+            var legacyRetried = false
+            while (true) {
+                val failure: NetworkFailure = try {
+                    usageTracker?.incrementGeneration(candidate)
+                    val result = postJsonOnce(calls, generateUrlFor(candidate), key, body, requestId, providerId)
+                    val text = parseGenerateText(result.body, requestId)
+                    val finalResult = GenerationResult(requestId ?: newRequestId(), text, emptyList(), providerId, text.length.toLong(), modelId = candidate)
+                    requireNonEmpty(finalResult)?.let { throw BridgedFailure(it) }
+                    scopeId?.let { modelHealthStore?.clear(it, candidate) }
+                    onModelSelected?.invoke(candidate)
+                    return finalResult
+                } catch (ex: BridgedFailure) {
+                    DiagnosticLog.log { "[GenFail] generateText bridged code=${ex.failure.code} stage=${ex.failure.stage} model=$candidate" }
+                    ex.failure
+                } catch (ex: CancellationException) {
+                    throw ex
+                } catch (ex: Exception) {
+                    val mapped = failureForTransport(ex, requestId, providerId)
+                    DiagnosticLog.log { "[GenFail] generateText gave up code=${mapped.code} model=$candidate" }
+                    mapped
                 }
-                throw e
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                val failure = failureForTransport(e, requestId, providerId)
-                if (failure.isRetryablePreDelta() && attempt < 1) {
-                    delay(failure.retryDelayMs())
-                    attempt++
-                    continue
+                lastFailure = failure
+                when (val decision = decideFailover(failure, isLast, burstRetried, legacyRetried)) {
+                    is FailoverDecision.Retry -> {
+                        if (decision.burst) burstRetried = true else legacyRetried = true
+                        delay(failure.retryDelayMs())
+                        continue
+                    }
+                    is FailoverDecision.Next -> {
+                        markHealth(scopeId, candidate, decision.mark)
+                        break
+                    }
+                    is FailoverDecision.Throw -> throw BridgedFailure(failure)
                 }
-                // TEMP DIAGNOSTIC: non-streaming generation (title job) failed.
-                DiagnosticLog.log { "[GenFail] generateText gave up code=${failure.code} attempt=$attempt" }
-                throw BridgedFailure(failure)
             }
         }
+        throw BridgedFailure(lastFailure ?: NetworkFailure.Unknown(requestId, providerId = providerId))
     }
 
     /**
-     * Phase 9 — Vision analysis: one `:generateContent` call on the SAME
-     * generation model carrying `{inline_data, text}` parts. Returns a short
-     * OCR/visual description (capped, trimmed). Raw bytes are never logged
-     * or persisted; only this in-flight request carries them. Blank output
-     * is an image failure (never a silent empty description).
+     * Phase 9 — Vision analysis: one `:generateContent` call carrying
+     * `{inline_data, text}` parts. In waterfall mode the chain may switch
+     * models before a description exists (busy/quota/missing only); the
+     * answer is still produced by the selected provider pipeline. Returns
+     * a short OCR/visual description (capped, trimmed). Blank output is
+     * an image failure (never a silent empty description).
      */
     suspend fun analyzeImage(
         jpegBytes: ByteArray,
@@ -288,51 +442,67 @@ class GeminiClient(
         if (jpegBytes.isEmpty()) throw BridgedFailure(NetworkFailure.Validation(requestId, "empty image"))
         if (jpegBytes.size > MAX_IMAGE_BYTES) throw BridgedFailure(NetworkFailure.Validation(requestId, "image too large"))
         val key = requireKey(requestId)
-        val body = wireRequestJson.encodeToString(
-            GenerateRequest(
-                listOf(
-                    Content(
-                        listOf(
-                            Part(inlineData = InlineData(mimeType, kotlin.io.encoding.Base64.Default.encode(jpegBytes))),
-                            Part(VISION_ANALYSIS_INSTRUCTION),
+        val chain = generationChain()
+        val scopeId = healthScopeId(key)
+        var lastFailure: NetworkFailure? = null
+        for ((index, candidate) in chain.withIndex()) {
+            val isLast = index == chain.lastIndex
+            unavailableFailure(scopeId, candidate, requestId)?.let { skipped ->
+                lastFailure = skipped
+                continue
+            }
+            val body = wireRequestJson.encodeToString(
+                GenerateRequest(
+                    listOf(
+                        Content(
+                            listOf(
+                                Part(inlineData = InlineData(mimeType, kotlin.io.encoding.Base64.Default.encode(jpegBytes))),
+                                Part(VISION_ANALYSIS_INSTRUCTION),
+                            ),
                         ),
                     ),
+                    effectiveParams(params, candidate),
+                    null,
                 ),
-                params,
-                null,
-            ),
-        )
-        var attempt = 0
-        while (true) {
-            try {
-                // Batch 5A: vision also uses the generation model + endpoint,
-                // so it counts against the generation RPD (Google's accounting).
-                usageTracker?.incrementGeneration()
-                val result = postJsonOnce(calls, generateUrl(), key, body, requestId, providerId)
-                val text = parseGenerateText(result.body, requestId).trim()
-                if (text.isEmpty()) {
-                    throw BridgedFailure(
-                        NetworkFailure.UnsupportedImage(requestId, "empty description", providerId = providerId),
-                    )
+            )
+            var burstRetried = false
+            var legacyRetried = false
+            while (true) {
+                val failure: NetworkFailure = try {
+                    usageTracker?.incrementGeneration(candidate)
+                    val result = postJsonOnce(calls, generateUrlFor(candidate), key, body, requestId, providerId)
+                    val text = parseGenerateText(result.body, requestId).trim()
+                    if (text.isEmpty()) {
+                        throw BridgedFailure(
+                            NetworkFailure.UnsupportedImage(requestId, "empty description", providerId = providerId),
+                        )
+                    }
+                    scopeId?.let { modelHealthStore?.clear(it, candidate) }
+                    onModelSelected?.invoke(candidate)
+                    return text.take(MAX_DESCRIPTION_CHARS)
+                } catch (ex: BridgedFailure) {
+                    ex.failure
+                } catch (ex: CancellationException) {
+                    throw ex
+                } catch (ex: Exception) {
+                    failureForTransport(ex, requestId, providerId)
                 }
-                return text.take(MAX_DESCRIPTION_CHARS)
-            } catch (e: BridgedFailure) {
-                if (e.failure.isRetryablePreDelta() && attempt < 1) {
-                    attempt++
-                    continue
+                lastFailure = failure
+                when (val decision = decideFailover(failure, isLast, burstRetried, legacyRetried)) {
+                    is FailoverDecision.Retry -> {
+                        if (decision.burst) burstRetried = true else legacyRetried = true
+                        delay(failure.retryDelayMs())
+                        continue
+                    }
+                    is FailoverDecision.Next -> {
+                        markHealth(scopeId, candidate, decision.mark)
+                        break
+                    }
+                    is FailoverDecision.Throw -> throw BridgedFailure(failure)
                 }
-                throw e
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                val failure = failureForTransport(e, requestId, providerId)
-                if (failure.isRetryablePreDelta() && attempt < 1) {
-                    attempt++
-                    continue
-                }
-                throw BridgedFailure(failure)
             }
         }
+        throw BridgedFailure(lastFailure ?: NetworkFailure.Unknown(requestId, providerId = providerId))
     }
 
     private fun parseGenerateText(bytes: ByteArray, requestId: String?): String {
@@ -353,9 +523,10 @@ class GeminiClient(
 
     /**
      * Streaming generation as [GenerationEvent]s: Started, then NEW deltas
-     * only, then exactly one terminal. Mid-stream transport failure ends the
-     * stream as Failed (the collector already holds the partial text); no
-     * retry is allowed once a delta has been emitted.
+     * only, then exactly one terminal. Waterfall failover happens ONLY
+     * before the first delta of an attempt (plus a first-token deadline);
+     * once any delta was emitted the model never changes and a mid-stream
+     * failure ends the stream as Failed with the partial text kept.
      */
     fun streamText(
         userText: String,
@@ -367,59 +538,94 @@ class GeminiClient(
         send(GenerationEvent.Started(id))
         val key = try {
             requireKey(id)
-        } catch (e: BridgedFailure) {
-            send(GenerationEvent.Failed(id, e.failure))
+        } catch (ex: BridgedFailure) {
+            send(GenerationEvent.Failed(id, ex.failure))
             return@channelFlow
         }
-        val body = wireRequestJson.encodeToString(
-            GenerateRequest(
-                listOf(Content(listOf(Part(userText)))),
-                params,
-                systemInstruction?.let { Content(listOf(Part(it))) },
+        val chain = generationChain()
+        val scopeId = healthScopeId(key)
+        var lastFailure: NetworkFailure? = null
+        candidateLoop@ for ((index, candidate) in chain.withIndex()) {
+            val isLast = index == chain.lastIndex
+            unavailableFailure(scopeId, candidate, id)?.let { skipped ->
+                lastFailure = skipped
+                continue@candidateLoop
+            }
+            val body = wireRequestJson.encodeToString(
+                GenerateRequest(
+                    listOf(Content(listOf(Part(userText)))),
+                    effectiveParams(params, candidate),
+                    systemInstruction?.let { Content(listOf(Part(it))) },
+                ),
+            )
+            var burstRetried = false
+            var legacyRetried = false
+            attemptLoop@ while (true) {
+                var sentAny = false
+                usageTracker?.incrementGeneration(candidate)
+                val emitDelta: suspend (String) -> Unit = { delta ->
+                    sentAny = true
+                    send(GenerationEvent.Delta(id, delta))
+                }
+                val outcome = if (isWaterfall()) {
+                    collectStreamDeadlined(candidate, id, key, body, emitDelta)
+                } else {
+                    collectStream(candidate, id, key, body, emitDelta)
+                }
+                when (outcome) {
+                    is StreamOutcome.Completed -> {
+                        scopeId?.let { modelHealthStore?.clear(it, candidate) }
+                        onModelSelected?.invoke(candidate)
+                        val result = GenerationResult(id, outcome.text, emptyList(), providerId, outcome.text.length.toLong(), modelId = candidate)
+                        val empty = requireNonEmpty(result)
+                        if (empty != null) {
+                            DiagnosticLog.log { "[GenFail] streamText empty model=$candidate" }
+                            send(GenerationEvent.Failed(id, empty))
+                        } else send(GenerationEvent.Completed(id, result))
+                        return@channelFlow
+                    }
+                    is StreamOutcome.Cancelled -> {
+                        trySend(GenerationEvent.Cancelled(id))
+                        throw CancellationException("cancelled: $id")
+                    }
+                    is StreamOutcome.Failed, is StreamOutcome.Retryable, is StreamOutcome.TimedOut -> Unit
+                }
+                val failure = when (outcome) {
+                    is StreamOutcome.Failed -> outcome.failure
+                    is StreamOutcome.Retryable -> outcome.failure
+                    is StreamOutcome.TimedOut -> NetworkFailure.Timeout(id, providerId = providerId)
+                    else -> NetworkFailure.Unknown(id, providerId = providerId)
+                }
+                DiagnosticLog.log { "[GenFail] streamText attempt failed code=${failure.code} model=$candidate sentAny=$sentAny" }
+                if (sentAny) {
+                    // Mid-stream failure: never switch models, partial kept.
+                    send(GenerationEvent.Failed(id, failure))
+                    return@channelFlow
+                }
+                lastFailure = failure
+                when (val decision = decideFailover(failure, isLast, burstRetried, legacyRetried)) {
+                    is FailoverDecision.Retry -> {
+                        if (decision.burst) burstRetried = true else legacyRetried = true
+                        delay(failure.retryDelayMs())
+                        continue@attemptLoop
+                    }
+                    is FailoverDecision.Next -> {
+                        markHealth(scopeId, candidate, decision.mark)
+                        break@attemptLoop
+                    }
+                    is FailoverDecision.Throw -> {
+                        send(GenerationEvent.Failed(id, failure))
+                        return@channelFlow
+                    }
+                }
+            }
+        }
+        send(
+            GenerationEvent.Failed(
+                id,
+                lastFailure ?: NetworkFailure.Unknown(id, providerId = providerId),
             ),
         )
-        var attempt = 0
-        while (true) {
-            // Deltas stream to the collector as they arrive; a retried
-            // attempt only ever happens pre-token, so nothing can duplicate.
-            var sentAny = false
-            usageTracker?.incrementGeneration()
-            val outcome = collectStream(id, key, body) { delta ->
-                sentAny = true
-                send(GenerationEvent.Delta(id, delta))
-            }
-            if (outcome is StreamOutcome.Retryable && attempt < 1 && !sentAny) {
-                // Batch 2 (#8): honor the retry-after hint on short 429s.
-                delay(outcome.failure.retryDelayMs())
-                attempt++
-                continue
-            }
-            when (outcome) {
-                is StreamOutcome.Completed -> {
-                    val result = GenerationResult(id, outcome.text, emptyList(), providerId, outcome.text.length.toLong())
-                    val empty = requireNonEmpty(result)
-                    if (empty != null) {
-                        DiagnosticLog.log { "[GenFail] streamText empty sentAny=$sentAny" }
-                        send(GenerationEvent.Failed(id, empty))
-                    } else send(GenerationEvent.Completed(id, result))
-                }
-                is StreamOutcome.Failed -> {
-                    // TEMP DIAGNOSTIC: every terminal failure, including the
-                    // previously silent HTTP/SSE BridgedFailure path.
-                    DiagnosticLog.log { "[GenFail] streamText failed code=${outcome.failure.code} sentAny=$sentAny attempt=$attempt" }
-                    send(GenerationEvent.Failed(id, outcome.failure))
-                }
-                is StreamOutcome.Retryable -> {
-                    DiagnosticLog.log { "[GenFail] streamText exhausted code=${outcome.failure.code} sentAny=$sentAny attempt=$attempt" }
-                    send(GenerationEvent.Failed(id, outcome.failure))
-                }
-                is StreamOutcome.Cancelled -> {
-                    trySend(GenerationEvent.Cancelled(id))
-                    throw CancellationException("cancelled: $id")
-                }
-            }
-            return@channelFlow
-        }
     }
 
     private sealed interface StreamOutcome {
@@ -427,6 +633,56 @@ class GeminiClient(
         data class Failed(val failure: NetworkFailure) : StreamOutcome
         data class Retryable(val failure: NetworkFailure) : StreamOutcome
         data object Cancelled : StreamOutcome
+        /** First-token deadline expired with no delta emitted. */
+        data object TimedOut : StreamOutcome
+    }
+
+    /**
+     * Runs one streaming attempt with a first-token deadline: if no delta
+     * arrives within [firstTokenDeadlineMs], the underlying call is
+     * aborted (awaited to completion so attempts never overlap) and
+     * [StreamOutcome.TimedOut] is returned for failover handling. Parent
+     * cancellation propagates as CancellationException as before.
+     */
+    private suspend fun collectStreamDeadlined(
+        modelId: String,
+        id: String,
+        key: String,
+        bodyJson: String,
+        emitDelta: suspend (String) -> Unit,
+    ): StreamOutcome {
+        val firstDelta = CompletableDeferred<Unit>()
+        val wrapped: suspend (String) -> Unit = { delta ->
+            if (!firstDelta.isCompleted) firstDelta.complete(Unit)
+            emitDelta(delta)
+        }
+        return coroutineScope {
+            val outcomeAsync = async { collectStream(modelId, id, key, bodyJson, wrapped) }
+            val timerAsync = async {
+                delay(firstTokenDeadlineMs)
+                Unit
+            }
+            // Race all three exits: a fast HTTP failure completes the
+            // outcome long before any delta, so it must resolve at once
+            // (awaiting firstDelta alone would stall it to the deadline).
+            val choice = select<String> {
+                outcomeAsync.onAwait { "done" }
+                firstDelta.onAwait { "first" }
+                timerAsync.onAwait { "timeout" }
+            }
+            timerAsync.cancel()
+            if (choice == "timeout") {
+                outcomeAsync.cancel()
+                try {
+                    outcomeAsync.await()
+                } catch (cancelled: CancellationException) {
+                    // Expected: the aborted attempt unwinds as cancelled.
+                }
+                StreamOutcome.TimedOut
+            } else {
+                outcomeAsync.await()
+            }
+        }
     }
 
     /** Total result of the IO read: values, never thrown failures. */
@@ -436,13 +692,14 @@ class GeminiClient(
     }
 
     private suspend fun collectStream(
+        modelId: String,
         id: String,
         key: String,
         bodyJson: String,
         emitDelta: suspend (String) -> Unit,
     ): StreamOutcome {
         val request = Request.Builder()
-            .url(streamUrl())
+            .url(streamUrlFor(modelId))
             .header(GEMINI_API_HEADER, key)
             .post(bodyJson.toRequestBody(JSON_MEDIA_TYPE))
             .build()

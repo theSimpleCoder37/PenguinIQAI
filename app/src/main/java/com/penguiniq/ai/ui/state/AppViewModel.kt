@@ -3,6 +3,7 @@ package com.penguiniq.ai.ui.state
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.penguiniq.ai.R
 import com.penguiniq.ai.data.MockAi
 import com.penguiniq.ai.data.MessageStatus
 import com.penguiniq.ai.data.Session
@@ -72,6 +73,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Batch 5A: per-model daily usage tracker (DataStore-backed, PT rollover). */
     private val usageTracker = com.penguiniq.ai.net.UsageTracker.create(app)
 
+    /** Batch waterfall: persisted per-key Gemini model health. */
+    private val modelHealthStore = com.penguiniq.ai.net.DataStoreModelHealthStore.create(app)
+
     private val _uiState = MutableStateFlow(AppUiState())
     val uiState: StateFlow<AppUiState> = _uiState.asStateFlow()
 
@@ -87,6 +91,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             remoteConfig = remoteConfig,
             supabase = SupabaseClient(config = supabaseConfigFromBuild()),
             usageTracker = usageTracker,
+            modelHealthStore = modelHealthStore,
+            onGeminiModelSelected = { model ->
+                _uiState.update { it.copy(activeGeminiModel = model) }
+            },
         )
     }
 
@@ -264,6 +272,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _uiState.update {
             it.copy(
                 klass = prefs.klass,
+                activeGeminiModel = remoteConfig.current.providerConfigs()[providerId]?.generationModelId,
                 apiKey = memoryKey,
                 keySaveState = if (memoryKey.isNotEmpty()) ApiKeySaveState.Saved else ApiKeySaveState.Idle,
                 themePref = prefs.themePref,
@@ -558,7 +567,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 // 16.1: §13 ka defensive failure handling — image copy fail hua to
                 // existing toast pattern se feedback (undoPayload null = sirf message).
                 // Web source mein bhi ye silent tha; toast surfacing ek flagged ADDITION hai.
-                it.copy(toast = ToastData(text = "That image didn't load. Try a different photo.", undoPayload = null))
+                it.copy(toast = ToastData(text = applicationRef.getString(R.string.pg_toast_image_load_failed), undoPayload = null))
             }
 
             // --- send / generate (guards + session lifecycle; streaming in Phase 11/12) ---
@@ -574,7 +583,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             UiEvent.DismissToast -> _uiState.update { it.copy(toast = null) }
             UiEvent.RetryMessage -> retry()
             UiEvent.Copied -> _uiState.update {
-                it.copy(toast = ToastData(text = "Copied", undoPayload = null))
+                it.copy(toast = ToastData(text = applicationRef.getString(R.string.pg_toast_copied), undoPayload = null))
             }
             is UiEvent.OpenCitation -> {
                 _uiState.update {
@@ -726,7 +735,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             _uiState.update {
                 it.copy(
                     toast = ToastData(
-                        text = "One request at a time. Try again in a few seconds.",
+                        text = applicationRef.getString(R.string.pg_toast_one_request_at_a_time),
                         undoPayload = null,
                     ),
                 )
@@ -925,6 +934,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     model = cfg.generationModelId,
                     providerId = providerId,
                     usageTracker = usageTracker,
+                    fallbackModels = cfg.fallbackModels,
+                    modelHealthStore = modelHealthStore,
+                    onModelSelected = { model ->
+                        _uiState.update { it.copy(activeGeminiModel = model) }
+                    },
                 )
                 // (a) embedding must be 768-dim non-zero; (b) one tiny generation.
                 client.embedQuery("ping", newRequestId())
@@ -1035,6 +1049,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         fun settle(
             aiText: String,
             citations: List<com.penguiniq.ai.net.Citation>? = null,
+            modelId: String? = null,
         ) {
             patchGate.markEmitted(System.nanoTime())
             _uiState.update {
@@ -1049,6 +1064,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                                 words = null,
                                 status = MessageStatus.COMPLETE,
                                 citations = citations,
+                                modelId = modelId,
                             )
                         else m
                     })
@@ -1060,7 +1076,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
         // Phase 7 double-guard: Class 12 (or unset klass) never hits network.
         if (classNumberOf(s.klass) == null) {
-            markError(tool, friendlyMessage(NetworkFailure.Validation(null, "class not available")) ?: "PenguinIQ AI didn't send an answer. Check your internet and try again.")
+            markError(tool, friendlyMessage(NetworkFailure.Validation(null, "class not available")) ?: "Gemini didn't send an answer. Check your internet and try again.")
             return
         }
         // Phase 7: swap this session's BuddyState into the facade's working
@@ -1115,6 +1131,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             // Populated once, read by settle() below. Null when the facade
             // returned none (e.g. no retrieval ran, or provider omitted them).
             var lastCitations: List<com.penguiniq.ai.net.Citation>? = null
+            var lastModelId: String? = null
             realFacade.streamAnswer(snapshot).collect { event ->
                 when (event) {
                     is GenerationEvent.Started -> Unit
@@ -1137,6 +1154,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                         }
                         // Batch 4B (#17): capture the retrieved-unit citations.
                         lastCitations = event.result.citations.takeIf { it.isNotEmpty() }
+                        lastModelId = event.result.modelId
                         // B2: terminal — no phase may survive into the settled reply.
                         endPhaseDisplay()
                     }
@@ -1203,6 +1221,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     val reply = realFacade.diagramOnlyRetry(snapshot)
                     val fence = reply?.let { DiagramRequest.firstDiagramFence(it) }
                     if (fence != null && fence.length <= DiagramRequest.MAX_FENCE_CHARS) {
+                        // The diagram came from this retry model; label honestly.
+                        lastModelId = realFacade.lastDiagramRetryModelId ?: lastModelId
                         val repaired = completedText.trimEnd() + "\n\n" + fence + "\n"
                         full.setLength(0)
                         full.append(repaired)
@@ -1213,7 +1233,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
             // Batch 4B (#17): persist the citation payload alongside the text
             // (via settle → Message.citations → saveSessions → citationsJson).
-            settle(full.toString(), lastCitations)
+            settle(full.toString(), lastCitations, lastModelId)
             persistSessions()
             // Phase 8: question-count cap → one small toast (no new UI).
             if (tool == Tool.ANSWER) {
@@ -1223,7 +1243,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                         _uiState.update {
                             it.copy(
                                 toast = ToastData(
-                                    text = "Only the first ${limited.cap} questions were sent. Send the rest one by one.",
+                                    text = applicationRef.getString(R.string.pg_toast_first_questions_sent, limited.cap),
                                     undoPayload = null,
                                 ),
                             )
@@ -1254,7 +1274,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         } catch (e: Exception) {
             // Phase 27b: Restore draft on generic exceptions too (safety net)
             _uiState.update { it.copy(draft = rawText, attached = image) }
-            markError(tool, friendlyMessage(NetworkFailure.Unknown(null)) ?: "PenguinIQ AI didn't send an answer. Check your internet and try again.")
+            markError(tool, friendlyMessage(NetworkFailure.Unknown(null)) ?: "Gemini didn't send an answer. Check your internet and try again.")
         }
     }
 
@@ -1354,7 +1374,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 it.copy(
                     toast = ToastData(
                         text = friendlyMessage(NetworkFailure.Validation(null, "class not available"))
-                            ?: "PenguinIQ AI didn't send an answer. Check your internet and try again.",
+                            ?: "Gemini didn't send an answer. Check your internet and try again.",
                         undoPayload = null,
                     ),
                 )
@@ -1460,6 +1480,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                                     if (sess.id == session.id) sess.copy(
                                         exercise = event.result.text.ifEmpty { exerciseFull.toString() },
                                         exerciseStatus = MessageStatus.COMPLETE,
+                                        exerciseModelId = event.result.modelId,
                                     ) else sess
                                 }
                                 // B2: terminal — clear the phase with the final text.
@@ -1516,7 +1537,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     it.copy(
                         streaming = false,
                         exerciseError = friendlyMessage(NetworkFailure.Unknown(null))
-                            ?: "PenguinIQ AI didn't send an answer. Check your internet and try again.",
+                            ?: "Gemini didn't send an answer. Check your internet and try again.",
                         activePhase = null,
                     )
                 }

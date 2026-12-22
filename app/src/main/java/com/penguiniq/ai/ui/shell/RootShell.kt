@@ -20,6 +20,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import com.penguiniq.ai.ui.components.DrawerLink
+import com.penguiniq.ai.ui.components.PenguinAlertDialog
 import com.penguiniq.ai.ui.components.PenguinDrawer
 import com.penguiniq.ai.ui.components.PenguinToastHost
 import com.penguiniq.ai.ui.components.PickerSheet
@@ -192,6 +193,11 @@ fun RootShell(
                         dailyUsage = uiState.dailyUsage,
                         generationLimit = viewModel.remoteConfig.current.payload.quota.generationRpdLimit,
                         embeddingLimit = viewModel.remoteConfig.current.payload.quota.embeddingRpdLimit,
+                        activeGeminiModel = uiState.activeGeminiModel,
+                        geminiChain = listOfNotNull(
+                            viewModel.remoteConfig.current.providerConfigs()[com.penguiniq.ai.net.DEFAULT_PROVIDER_ID]?.generationModelId,
+                        ) + (viewModel.remoteConfig.current.providerConfigs()[com.penguiniq.ai.net.DEFAULT_PROVIDER_ID]?.fallbackModels ?: emptyList()),
+                        perModelLimits = viewModel.remoteConfig.current.payload.quota.perModelRpdLimits,
                     )
                 }
 
@@ -235,45 +241,22 @@ fun RootShell(
                 // E key gate: after setup completes, ask before running the
                 // generation the student originally attempted. Never automatic.
                 if (uiState.showContinueDialog) {
-                    androidx.compose.material3.AlertDialog(
-                        onDismissRequest = { viewModel.onEvent(UiEvent.DeclineAfterSetup) },
-                        title = {
-                            androidx.compose.material3.Text(
-                                text = androidx.compose.ui.res.stringResource(
-                                    com.penguiniq.ai.R.string.pg_welcome_continue_earlier_title,
-                                ),
-                            )
-                        },
-                        text = {
-                            androidx.compose.material3.Text(
-                                text = androidx.compose.ui.res.stringResource(
-                                    com.penguiniq.ai.R.string.pg_welcome_continue_earlier_body,
-                                ),
-                            )
-                        },
-                        confirmButton = {
-                            androidx.compose.material3.TextButton(
-                                onClick = { viewModel.onEvent(UiEvent.ContinueAfterSetup) },
-                            ) {
-                                androidx.compose.material3.Text(
-                                    text = androidx.compose.ui.res.stringResource(
-                                        com.penguiniq.ai.R.string.pg_welcome_continue_send,
-                                    ),
-                                )
-                            }
-                        },
-                        dismissButton = {
-                            androidx.compose.material3.TextButton(
-                                onClick = { viewModel.onEvent(UiEvent.DeclineAfterSetup) },
-                            ) {
-                                androidx.compose.material3.Text(
-                                    text = androidx.compose.ui.res.stringResource(
-                                        com.penguiniq.ai.R.string.pg_welcome_continue_later,
-                                    ),
-                                )
-                            }
-                        },
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    PenguinAlertDialog(
+                        title = androidx.compose.ui.res.stringResource(
+                            com.penguiniq.ai.R.string.pg_welcome_continue_earlier_title,
+                        ),
+                        body = androidx.compose.ui.res.stringResource(
+                            com.penguiniq.ai.R.string.pg_welcome_continue_earlier_body,
+                        ),
+                        confirmLabel = androidx.compose.ui.res.stringResource(
+                            com.penguiniq.ai.R.string.pg_welcome_continue_send,
+                        ),
+                        dismissLabel = androidx.compose.ui.res.stringResource(
+                            com.penguiniq.ai.R.string.pg_welcome_continue_later,
+                        ),
+                        onConfirm = { viewModel.onEvent(UiEvent.ContinueAfterSetup) },
+                        onDismiss = { viewModel.onEvent(UiEvent.DeclineAfterSetup) },
+                        icon = com.penguiniq.ai.ui.components.PenguinIcons.Sparkle,
                     )
                 }
 
@@ -286,47 +269,28 @@ fun RootShell(
                     val linkFailedText = androidx.compose.ui.res.stringResource(
                         com.penguiniq.ai.R.string.pg_link_open_failed,
                     )
-                    androidx.compose.material3.AlertDialog(
-                        onDismissRequest = { viewModel.onEvent(UiEvent.DismissUpdateAnnouncement) },
-                        title = {
-                            androidx.compose.material3.Text(text = announcement.title)
-                        },
-                        text = {
-                            androidx.compose.material3.Text(text = announcement.body)
-                        },
-                        confirmButton = {
-                            androidx.compose.material3.TextButton(
-                                onClick = {
-                                    viewModel.onEvent(UiEvent.OpenUpdateAnnouncement)
-                                    val opened = runCatching { uriHandler.openUri(announcement.url) }.isSuccess
-                                    if (!opened) {
-                                        android.widget.Toast.makeText(
-                                            context,
-                                            linkFailedText,
-                                            android.widget.Toast.LENGTH_SHORT,
-                                        ).show()
-                                    }
-                                },
-                            ) {
-                                androidx.compose.material3.Text(
-                                    text = androidx.compose.ui.res.stringResource(
-                                        com.penguiniq.ai.R.string.pg_update_download,
-                                    ),
-                                )
+                    PenguinAlertDialog(
+                        title = announcement.title,
+                        body = announcement.body,
+                        confirmLabel = androidx.compose.ui.res.stringResource(
+                            com.penguiniq.ai.R.string.pg_update_download,
+                        ),
+                        dismissLabel = androidx.compose.ui.res.stringResource(
+                            com.penguiniq.ai.R.string.pg_update_later,
+                        ),
+                        onConfirm = {
+                            viewModel.onEvent(UiEvent.OpenUpdateAnnouncement)
+                            val opened = runCatching { uriHandler.openUri(announcement.url) }.isSuccess
+                            if (!opened) {
+                                android.widget.Toast.makeText(
+                                    context,
+                                    linkFailedText,
+                                    android.widget.Toast.LENGTH_SHORT,
+                                ).show()
                             }
                         },
-                        dismissButton = {
-                            androidx.compose.material3.TextButton(
-                                onClick = { viewModel.onEvent(UiEvent.DismissUpdateAnnouncement) },
-                            ) {
-                                androidx.compose.material3.Text(
-                                    text = androidx.compose.ui.res.stringResource(
-                                        com.penguiniq.ai.R.string.pg_update_later,
-                                    ),
-                                )
-                            }
-                        },
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        onDismiss = { viewModel.onEvent(UiEvent.DismissUpdateAnnouncement) },
+                        icon = com.penguiniq.ai.ui.components.PenguinIcons.Sparkle,
                     )
                 }
 

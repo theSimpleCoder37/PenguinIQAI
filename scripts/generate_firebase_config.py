@@ -44,11 +44,9 @@ from pathlib import Path
 
 # --- Constants mirrored from RemoteConfig.kt / RemoteConfigManager.kt ----------
 
-# Must match CONFIG_SCHEMA_VERSION in RemoteConfig.kt. Bumped 1 -> 2 alongside
-# the "gemma" provider addition so regenerated Firebase payloads carry the
-# new provider AND invalidate stale caches on installs that haven't yet
-# refreshed their Remote Config.
-SCHEMA_VERSION = 2
+# Must match CONFIG_SCHEMA_VERSION in RemoteConfig.kt. Bumped 2 -> 3 when the
+# Gemini waterfall (fallbackModels) was added; previously 1 -> 2 for "gemma".
+SCHEMA_VERSION = 3
 
 PROMPT_ANSWER_KEY = "answer_prompt_v3"
 PROMPT_BUDDY_KEY = "buddy_prompt_v3"
@@ -71,7 +69,8 @@ DEFAULT_PROVIDERS = [
         "displayName": "Gemini",
         "keyGenerationUrl": "https://aistudio.google.com",
         "baseUrl": "https://generativelanguage.googleapis.com",
-        "generationModelId": "gemini-3.5-flash-lite",
+        "generationModelId": "gemini-helium",
+        "fallbackModels": ["gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite"],
         "protocol": "GEMINI_GENERATIVE_LANGUAGE",
         "authScheme": "API_KEY_HEADER",
         "supportsStreaming": True,
@@ -79,7 +78,21 @@ DEFAULT_PROVIDERS = [
         "maximumContext": 1_048_576,
         "enabled": True,
         "configVersion": "v1",
-    }
+    },
+    {
+        "providerId": "gemma",
+        "displayName": "Gemma",
+        "keyGenerationUrl": "https://aistudio.google.com",
+        "baseUrl": "https://generativelanguage.googleapis.com",
+        "generationModelId": "gemma-4-26b-a4b-it",
+        "protocol": "GEMINI_GENERATIVE_LANGUAGE",
+        "authScheme": "API_KEY_HEADER",
+        "supportsStreaming": False,
+        "supportsVision": False,
+        "maximumContext": 131_072,
+        "enabled": True,
+        "configVersion": "v1",
+    },
 ]
 
 DEFAULT_FLAGS = {
@@ -118,7 +131,7 @@ def build_payload(
     config_version: str,
     prompt_version: str,
     min_app_version_code: int,
-    update_latest_version_code: int = 1,
+    update_latest_version_code: int = 2,
     update_title: str = "",
     update_body: str = "",
     update_url: str = "https://github.com/theSimpleCoder37/PenguinIQAI/releases",
@@ -138,6 +151,16 @@ def build_payload(
         },
         "providers": DEFAULT_PROVIDERS,
         "flags": DEFAULT_FLAGS,
+        "quota": {
+            "generationRpdLimit": 500,
+            "embeddingRpdLimit": 1000,
+            "perModelRpdLimits": {
+                "gemini-helium": 20,
+                "gemini-4-hydrogen": 20,
+                "gemini-3.8-flash": 20,
+                "gemini-3.6-flash": 20,
+            },
+        },
         # Update announcement: bump updateLatestVersionCode + copy per release.
         "updateLatestVersionCode": update_latest_version_code,
         "updateTitle": update_title,
@@ -174,7 +197,7 @@ def main() -> int:
         default=DEFAULT_MIN_APP_VERSION_CODE,
         help=f"Minimum app version code (default: {DEFAULT_MIN_APP_VERSION_CODE}).",
     )
-    parser.add_argument("--update-latest-version-code", type=int, default=1)
+    parser.add_argument("--update-latest-version-code", type=int, default=2)
     parser.add_argument("--update-title", default="")
     parser.add_argument("--update-body", default="")
     parser.add_argument(

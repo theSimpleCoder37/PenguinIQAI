@@ -1,5 +1,6 @@
 package com.penguiniq.ai.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -11,10 +12,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
@@ -23,30 +24,25 @@ import com.penguiniq.ai.R
 import com.penguiniq.ai.net.Citation
 import com.penguiniq.ai.ui.theme.PillShape
 import com.penguiniq.ai.ui.theme.S3
-import com.penguiniq.ai.ui.theme.SurfaceShape
+import com.penguiniq.ai.ui.theme.SmallCardShape
 
 /*
- * Batch 4B (#17): full source detail sheet for one citation. Renders the
- * unit's title, type, page range, source path, and the exact text the model
- * was given. Reuses SheetScaffold (internal, same package) so the geometry —
- * 78% viewport cap, tablet centering, 250 ms slide, themed scrim — matches
- * the existing sheets exactly.
+ * Full source detail sheet — Phase 2. Reuses SheetScaffold, but the header
+ * badge, path and quoted textbook text now read as one deliberate source card.
  */
-
 @Composable
 fun CitationDetailSheet(
     citation: Citation,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+    val clipboard = LocalClipboardManager.current
     SheetScaffold(
         title = citation.title?.takeIf { it.isNotBlank() }
-            ?: "Source ${citation.citationId}",
+            ?: stringResource(R.string.pg_citation_source_desc, citation.citationId),
         onDismiss = onDismiss,
         modifier = modifier,
     ) {
-        // Header: [S1] badge + type + page range
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -59,15 +55,15 @@ fun CitationDetailSheet(
                 Text(
                     text = citation.citationId,
                     style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                 )
             }
             citation.unitType?.takeIf { it.isNotBlank() }?.let { type ->
                 Text(
                     text = type.replaceFirstChar { it.uppercase() },
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = MaterialTheme.colorScheme.primary,
                 )
             }
             val pages = pageLabel(citation.pageStart, citation.pageEnd)
@@ -79,7 +75,6 @@ fun CitationDetailSheet(
                 )
             }
         }
-        // Source path (e.g. "Physics > Ch7 Thermal Properties > 7.5.3 Drift speed")
         citation.section?.takeIf { it.isNotBlank() }?.let { path ->
             Text(
                 text = path,
@@ -89,25 +84,32 @@ fun CitationDetailSheet(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        // Full source text (scrollable, capped height so the sheet fits)
         val sourceText = citation.text
         if (sourceText.isNullOrBlank()) {
-            Text(
-                text = stringResource(R.string.pg_citation_detail_unavailable),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            Surface(
+                shape = SmallCardShape,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    text = stringResource(R.string.pg_citation_detail_unavailable),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(16.dp),
+                )
+            }
         } else {
             Surface(
-                shape = SurfaceShape,
-                color = MaterialTheme.colorScheme.surfaceContainer,
+                shape = SmallCardShape,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
                     modifier = Modifier
                         .heightIn(max = 320.dp)
                         .verticalScroll(rememberScrollState())
-                        .padding(S3),
+                        .padding(16.dp),
                 ) {
                     Text(
                         text = sourceText,
@@ -116,21 +118,19 @@ fun CitationDetailSheet(
                     )
                 }
             }
-            TextButton(
+            PenguinOutlineButton(
+                text = stringResource(R.string.pg_citation_copy_source),
                 onClick = { clipboard.setText(AnnotatedString(sourceText)) },
-            ) {
-                Text(
-                    text = stringResource(R.string.pg_citation_copy_source),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-            }
+                leadingIcon = PenguinIcons.Copy,
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
     }
 }
 
+@Composable
 private fun pageLabel(pageStart: Int?, pageEnd: Int?): String = when {
     pageStart == null -> ""
-    pageEnd == null || pageEnd == pageStart -> "Page $pageStart"
-    else -> "pp. $pageStart-$pageEnd"
+    pageEnd == null || pageEnd == pageStart -> stringResource(R.string.pg_citation_page, pageStart)
+    else -> stringResource(R.string.pg_citation_pages, pageStart, pageEnd)
 }

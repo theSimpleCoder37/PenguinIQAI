@@ -28,9 +28,12 @@ import kotlinx.serialization.Serializable
  * boot: cache/remote payloads with schemaVersion=1 fail validation and
  * fall through to the bundled payload, which now includes Gemma.
  *
+ * Schema 3 (Gemini waterfall): WireProvider gains fallbackModels so the
+ * generation chain can change via Remote Config without an app update.
+ *
  * Future schema-affecting additions must bump this constant again.
  */
-const val CONFIG_SCHEMA_VERSION = 2
+const val CONFIG_SCHEMA_VERSION = 3
 
 /** Versioned prompt parameter keys. */
 const val PROMPT_ANSWER_KEY = "answer_prompt_v3"
@@ -81,6 +84,8 @@ data class WireProvider(
     val authScheme: String,
     val supportsStreaming: Boolean,
     val supportsVision: Boolean,
+    /** Ordered fallback models (empty = single-model legacy behaviour). */
+    val fallbackModels: List<String> = emptyList(),
     val maximumContext: Int,
     val enabled: Boolean,
     val configVersion: String,
@@ -107,6 +112,8 @@ data class WireFlags(
 data class WireQuota(
     val generationRpdLimit: Int = 500,
     val embeddingRpdLimit: Int = 1000,
+    /** Per-model daily request limits for waterfall models (display + docs). */
+    val perModelRpdLimits: Map<String, Int> = emptyMap(),
 )
 
 @Serializable
@@ -226,6 +233,7 @@ fun WirePayload.containsSecretMaterial(): Boolean {
             add(provider.providerId); add(provider.displayName)
             add(provider.keyGenerationUrl); add(provider.baseUrl)
             add(provider.generationModelId); add(provider.protocol)
+            provider.fallbackModels.forEach { add(it) }
             add(provider.authScheme); add(provider.configVersion)
         }
         add(configVersion)
@@ -242,6 +250,12 @@ fun validateProvider(entry: WireProvider): NetworkFailure.RemoteConfigInvalid? {
     if (entry.generationModelId.isBlank()) return invalid("provider without model id")
     if (!INSTALLED_PROTOCOLS.containsKey(entry.protocol)) return invalid("unsupported provider protocol")
     if (entry.authScheme !in SUPPORTED_AUTH_SCHEMES) return invalid("unsupported auth scheme")
+    if (entry.fallbackModels.size > 5) return invalid("fallback chain too long")
+    if (entry.fallbackModels.any { it.isBlank() }) return invalid("fallback model without id")
+    if (entry.fallbackModels.toSet().size != entry.fallbackModels.size) {
+        return invalid("duplicate fallback model")
+    }
+    if (entry.generationModelId in entry.fallbackModels) return invalid("fallback repeats primary model")
     if (entry.maximumContext <= 0) return invalid("provider context must be positive")
     if (entry.configVersion.isBlank()) return invalid("provider without config version")
     return null
@@ -288,6 +302,12 @@ fun validateWirePayload(payload: WirePayload): NetworkFailure? {
     if (payload.quota.embeddingRpdLimit <= 0) {
         return NetworkFailure.RemoteConfigInvalid(null, "invalid embedding quota limit")
     }
+    if (payload.quota.perModelRpdLimits.values.any { it <= 0 }) {
+        return NetworkFailure.RemoteConfigInvalid(null, "invalid per-model quota limit")
+    }
+    if (payload.quota.perModelRpdLimits.keys.any { it.isBlank() }) {
+        return NetworkFailure.RemoteConfigInvalid(null, "invalid per-model quota limit")
+    }
     if (payload.providers.isEmpty()) {
         return NetworkFailure.RemoteConfigInvalid(null, "empty provider catalog")
     }
@@ -315,6 +335,7 @@ fun WireProvider.toProviderConfig(): ProviderConfig {
         protocol = INSTALLED_PROTOCOLS[protocol] ?: ProviderProtocol.GEMINI_GENERATIVE_LANGUAGE,
         baseUrl = baseUrl,
         generationModelId = generationModelId,
+        fallbackModels = fallbackModels,
         platformLink = keyGenerationUrl,
         capabilities = capabilities,
         configVersion = configVersion,

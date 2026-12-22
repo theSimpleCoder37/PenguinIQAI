@@ -51,6 +51,8 @@ data class GenerationResult(
     val providerId: String,
     /** Redacted size metric only (bytes of the response). */
     val responseBytes: Long,
+    /** Actual generation model that produced this answer (waterfall), if known. */
+    val modelId: String? = null,
 ) {
     /** Blank output is never a successful answer (see [requireNonEmpty]). */
     val isNonEmpty: Boolean

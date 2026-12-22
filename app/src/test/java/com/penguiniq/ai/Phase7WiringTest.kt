@@ -27,6 +27,7 @@ import com.penguiniq.ai.net.buddyVariables
 import com.penguiniq.ai.net.chapterNumberOf
 import com.penguiniq.ai.net.classNumberOf
 import com.penguiniq.ai.net.connectionTestMessage
+import com.penguiniq.ai.net.UsageCalculator
 import com.penguiniq.ai.net.friendlyMessage
 import com.penguiniq.ai.net.newRequestId
 import com.penguiniq.ai.net.remoteJson
@@ -233,7 +234,7 @@ class Phase7WiringTest {
             friendlyMessage(NetworkFailure.Forbidden("r")),
         )
         assertEquals(
-            "You have used today's limit for this key. It resets around 1 PM IST.",
+            "You have used today's limit for this key. It resets at ${UsageCalculator.formatResetIstLabel()}.",
             friendlyMessage(NetworkFailure.QuotaExceeded("r")),
         )
         assertEquals(
@@ -281,10 +282,10 @@ class Phase7WiringTest {
             "This feature isn't available with your current setup.",
             friendlyMessage(NetworkFailure.UnsupportedProviderCapability("r", "vision")),
         )
-        assertEquals("PenguinIQ AI didn't send an answer. Check your internet and try again.", friendlyMessage(NetworkFailure.Unknown("r")))
+        assertEquals("Gemini didn't send an answer. Check your internet and try again.", friendlyMessage(NetworkFailure.Unknown("r")))
         // 5xx keeps its status: transient provider outage gets an accurate message.
         assertEquals(
-            "PenguinIQ AI's server didn't respond. Try again in a moment.",
+            "Gemini's server is busy right now. Try again in a moment.",
             friendlyMessage(NetworkFailure.Unknown("r", httpStatus = 503)),
         )
         assertNull(friendlyMessage(NetworkFailure.Cancelled("r"))) // silent reset
@@ -306,7 +307,7 @@ class Phase7WiringTest {
         )
         // retry-after appends rounded-up minutes
         assertEquals(
-            "You have used today's limit for this key. It resets around 1 PM IST. Try again in about 3 minutes.",
+            "You have used today's limit for this key. It resets at ${UsageCalculator.formatResetIstLabel()}. Try again in about 3 minutes.",
             friendlyMessage(NetworkFailure.RateLimited("r", retryAfterSecs = 125)),
         )
     }

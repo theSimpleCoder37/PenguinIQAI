@@ -1,6 +1,7 @@
 package com.penguiniq.ai.ui.screens
 
 import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -36,37 +37,41 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.penguiniq.ai.BuildConfig
 import com.penguiniq.ai.R
 import com.penguiniq.ai.net.OFFICIAL_WEBSITE_URL
 import com.penguiniq.ai.ui.components.PenguinIcons
+import com.penguiniq.ai.ui.components.PenguinOutlineButton
 import com.penguiniq.ai.ui.components.PenguinTopBar
 import com.penguiniq.ai.ui.components.TopBarCenter
+import com.penguiniq.ai.ui.theme.ButtonShape
+import com.penguiniq.ai.ui.theme.PillShape
+import com.penguiniq.ai.ui.theme.PenguinIQTheme
 import com.penguiniq.ai.ui.theme.S2
 import com.penguiniq.ai.ui.theme.S3
+import com.penguiniq.ai.ui.theme.S4
+import com.penguiniq.ai.ui.theme.SectionGap
 import com.penguiniq.ai.ui.theme.S5
 import com.penguiniq.ai.ui.theme.S6
+import com.penguiniq.ai.ui.theme.ScreenPadding
+import com.penguiniq.ai.ui.theme.SmallCardShape
+import com.penguiniq.ai.ui.theme.SurfaceShape
+import com.penguiniq.ai.ui.theme.ThemePref
 
 /*
- * About — identity, the reason the app exists, and the one place a student can
- * reach the developer outside the app. Route, not a sheet: the page scrolls and
- * TalkBack can group its sections.
+ * About — Phase 2 editorial layout.
  *
- * The four social marks are official Font Awesome Free brand icons rendered as
- * VectorDrawables (res/drawable/ic_whatsapp.xml, ic_instagram.xml, ic_github.xml,
- * ic_linkedin.xml). Geometry is copied from the upstream SVGs — nothing redrawn.
- * Each renders at a fixed 24 dp inside a 48 dp touch target; the vector itself
- * is a square 512 viewport so the brand mark keeps its true proportions.
- *
- * Destinations live in [AboutLinks] (shared with the Help community section). All four are owner-supplied and live; a
- * future null entry still renders as a plain brand icon instead of a dead link,
- * so the design degrades safely if a destination is ever removed.
+ * A brand panel introduces the app, then each idea sits in its own quiet card:
+ * what it is, why it exists, who built it, social links and open-source rows.
+ * The author's preferred bold-italic name treatment and the icon-only social
+ * marks are preserved.
  */
 @Composable
 fun AboutScreen(
@@ -75,8 +80,6 @@ fun AboutScreen(
 ) {
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
-    // A phone with no browser/intent handler must not look like a dead tap.
-    // openUri throws only in that (rare) case; show one short system toast.
     val openUrl: (String) -> Unit = { url ->
         runCatching { uriHandler.openUri(url) }
             .onFailure {
@@ -107,8 +110,8 @@ fun AboutScreen(
                 modifier = Modifier
                     .widthIn(max = AboutMaxWidthDp)
                     .fillMaxWidth(),
-                contentPadding = PaddingValues(horizontal = S5, vertical = S5),
-                verticalArrangement = Arrangement.spacedBy(S5),
+                contentPadding = PaddingValues(horizontal = ScreenPadding, vertical = S5),
+                verticalArrangement = Arrangement.spacedBy(SectionGap),
             ) {
                 item { AboutIdentity() }
                 item { AboutIntro() }
@@ -116,6 +119,7 @@ fun AboutScreen(
                     AboutSection(
                         title = stringResource(R.string.pg_about_why_heading),
                         body = stringResource(R.string.pg_about_why_body),
+                        icon = PenguinIcons.Sparkle,
                     )
                 }
                 item { AboutAuthor() }
@@ -127,150 +131,231 @@ fun AboutScreen(
     }
 }
 
-/** Keeps the prose readable on tablets instead of stretching to 1000 dp. */
 private val AboutMaxWidthDp = 640.dp
-
-/** Fixed 24 dp glyph size for every brand mark (owner spec). */
 private val BrandIconSize = 24.dp
+private val BrandTouchTarget = 52.dp
 
-/** 48 dp minimum touch target that wraps the 24 dp glyph. */
-private val BrandTouchTarget = 48.dp
+/**
+ * About identity logo frame radius, concentric with the badge artwork.
+ * `penguin_logo_badge.png` is a 1024px rounded square whose plate corner
+ * measures ~175px (~16.4dp at the 96dp shown size). The 112dp frame sits
+ * ~9.6dp outside the plate on every side (8dp half-size delta + ~1.6dp
+ * artwork inset), so the concentric outer radius is 16.4 + 9.6 = 26dp.
+ * Matching the fraction instead would pinch the gap at the corners.
+ */
+private val AppLogoFrameRadius = 26.dp
 
 @Composable
 private fun AboutIdentity() {
-    Column(
+    Surface(
+        shape = RoundedCornerShape(28.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = Modifier.fillMaxWidth(),
-        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Image(
-            painter = painterResource(R.drawable.penguin_logo_badge),
-            contentDescription = null,
-            modifier = Modifier.size(96.dp),
-        )
-        Spacer(Modifier.height(S2))
-        Text(
-            text = stringResource(R.string.app_name),
-            style = MaterialTheme.typography.headlineSmall,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-        Spacer(Modifier.height(4.dp))
-        Text(
-            text = stringResource(R.string.pg_about_version_line, BuildConfig.VERSION_NAME),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        Column(
+            modifier = Modifier.padding(horizontal = S5, vertical = S6),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Surface(
+                shape = RoundedCornerShape(AppLogoFrameRadius),
+                color = MaterialTheme.colorScheme.primaryContainer,
+                modifier = Modifier.size(112.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Image(
+                        painter = painterResource(R.drawable.penguin_logo_badge),
+                        contentDescription = null,
+                        modifier = Modifier.size(96.dp),
+                    )
+                }
+            }
+            Spacer(Modifier.height(S4))
+            Text(
+                text = stringResource(R.string.app_name),
+                style = MaterialTheme.typography.headlineMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.semantics { heading() },
+            )
+            Spacer(Modifier.height(S2))
+            Surface(
+                shape = PillShape,
+                color = MaterialTheme.colorScheme.primaryContainer,
+            ) {
+                Text(
+                    text = stringResource(R.string.pg_about_version_line, BuildConfig.VERSION_NAME),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                )
+            }
+        }
     }
 }
 
 @Composable
 private fun AboutIntro() {
-    Column(verticalArrangement = Arrangement.spacedBy(S2)) {
-        Text(
-            text = stringResource(R.string.pg_about_what_body),
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-        Text(
-            text = stringResource(R.string.pg_about_not_body),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+    Surface(
+        shape = SurfaceShape,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(S3),
+            modifier = Modifier.padding(20.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.pg_about_what_body),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                text = stringResource(R.string.pg_about_not_body),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }
 
 @Composable
-private fun AboutSection(title: String, body: String) {
-    Column(verticalArrangement = Arrangement.spacedBy(S2)) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-        Text(
-            text = body,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+private fun AboutSection(
+    title: String,
+    body: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
+) {
+    Surface(
+        shape = SurfaceShape,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(S3),
+            modifier = Modifier.padding(20.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (icon != null) {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        modifier = Modifier.size(32.dp),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = icon,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                    }
+                    Spacer(Modifier.width(S2))
+                }
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.semantics { heading() },
+                )
+            }
+            Text(
+                text = body,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }
 
 @Composable
 private fun AboutAuthor() {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(
-            text = stringResource(R.string.pg_about_who_heading),
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-        // Owner device QA: the name carries emphasis (bold + italic) so the
-        // identity line reads deliberate, and the role follows the owner's
-        // exact convention "Developer · Computer Science Student".
-        Text(
-            text = stringResource(R.string.pg_about_who_name),
-            style = MaterialTheme.typography.bodyLarge.copy(
-                fontWeight = FontWeight.Bold,
-                fontStyle = FontStyle.Italic,
-            ),
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-        Text(
-            text = stringResource(R.string.pg_about_who_role),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+    Surface(
+        shape = SurfaceShape,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.padding(20.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.pg_about_who_heading),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.semantics { heading() },
+            )
+            Text(
+                text = stringResource(R.string.pg_about_who_name),
+                style = MaterialTheme.typography.titleLarge.copy(
+                    fontWeight = FontWeight.Bold,
+                    fontStyle = FontStyle.Italic,
+                ),
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                text = stringResource(R.string.pg_about_who_role),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AboutConnect(onOpenUrl: (String) -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(S3)) {
-        Text(
-            text = stringResource(R.string.pg_about_connect_heading),
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-        // Owner device QA: captioned badges read cluttered. Icon-only badges,
-        // centred; FlowRow stays as the narrow-screen wrap guard.
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(S5, Alignment.CenterHorizontally),
-            modifier = Modifier.fillMaxWidth(),
+    Surface(
+        shape = SurfaceShape,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(S4),
+            modifier = Modifier.padding(20.dp),
         ) {
-            SocialBadge(
-                iconRes = R.drawable.ic_whatsapp,
-                label = stringResource(R.string.pg_about_whatsapp),
-                url = AboutLinks.whatsapp,
-                onOpen = onOpenUrl,
+            Text(
+                text = stringResource(R.string.pg_about_connect_heading),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.semantics { heading() },
             )
-            SocialBadge(
-                iconRes = R.drawable.ic_instagram,
-                label = stringResource(R.string.pg_about_instagram),
-                url = AboutLinks.instagram,
-                onOpen = onOpenUrl,
-            )
-            SocialBadge(
-                iconRes = R.drawable.ic_github,
-                label = stringResource(R.string.pg_about_github),
-                url = AboutLinks.github,
-                onOpen = onOpenUrl,
-            )
-            SocialBadge(
-                iconRes = R.drawable.ic_linkedin,
-                label = stringResource(R.string.pg_about_linkedin),
-                url = AboutLinks.linkedin,
-                onOpen = onOpenUrl,
-            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(S3, Alignment.CenterHorizontally),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                SocialBadge(
+                    iconRes = R.drawable.ic_whatsapp,
+                    label = stringResource(R.string.pg_about_whatsapp),
+                    url = AboutLinks.whatsapp,
+                    onOpen = onOpenUrl,
+                )
+                SocialBadge(
+                    iconRes = R.drawable.ic_instagram,
+                    label = stringResource(R.string.pg_about_instagram),
+                    url = AboutLinks.instagram,
+                    onOpen = onOpenUrl,
+                )
+                SocialBadge(
+                    iconRes = R.drawable.ic_github,
+                    label = stringResource(R.string.pg_about_github),
+                    url = AboutLinks.github,
+                    onOpen = onOpenUrl,
+                )
+                SocialBadge(
+                    iconRes = R.drawable.ic_linkedin,
+                    label = stringResource(R.string.pg_about_linkedin),
+                    url = AboutLinks.linkedin,
+                    onOpen = onOpenUrl,
+                )
+            }
         }
     }
 }
 
-/**
- * One brand mark: 24 dp glyph centred in a 48 dp touch target.
- *
- * Owner device QA: labels removed — the marks are recognizable on their own,
- * and the row reads cleaner without captions. [label] now lives only in the
- * merged semantics, so TalkBack still announces the platform name once.
- */
 @Composable
 private fun SocialBadge(
     iconRes: Int,
@@ -285,23 +370,21 @@ private fun SocialBadge(
     }
     Box(
         modifier = Modifier
-            // mergeDescendants: TalkBack reads the platform name once.
             .semantics(mergeDescendants = true) { contentDescription = label }
             .clip(CircleShape)
             .then(gesture),
     ) {
         Surface(
             shape = CircleShape,
-            color = MaterialTheme.colorScheme.surfaceContainer,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             modifier = Modifier.size(BrandTouchTarget),
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(
                     painter = painterResource(iconRes),
-                    // The name is carried by the merged semantics above; a second
-                    // description here would be announced twice.
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.size(BrandIconSize),
                 )
             }
@@ -311,62 +394,82 @@ private fun SocialBadge(
 
 @Composable
 private fun AboutOpenSource(onOpenUrl: (String) -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(S2)) {
-        Text(
-            text = stringResource(R.string.pg_about_repo_heading),
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-        Text(
-            text = stringResource(R.string.pg_about_repo_line),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+    Surface(
+        shape = SurfaceShape,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(S3),
+            modifier = Modifier.padding(20.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.pg_about_repo_heading),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.semantics { heading() },
+            )
+            Text(
+                text = stringResource(R.string.pg_about_repo_line),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            AboutLinkRow(
+                iconRes = R.drawable.ic_github,
+                label = stringResource(R.string.pg_about_view_repo),
+                onClick = { onOpenUrl(AboutLinks.repository) },
+            )
+            AboutLinks.website?.let { url ->
+                PenguinOutlineButton(
+                    text = stringResource(R.string.pg_about_website),
+                    onClick = { onOpenUrl(url) },
+                    leadingIcon = PenguinIcons.MenuBook,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AboutLinkRow(
+    iconRes: Int,
+    label: String,
+    onClick: () -> Unit,
+) {
+    Surface(
+        onClick = onClick,
+        shape = ButtonShape,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = BrandTouchTarget),
+    ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = BrandTouchTarget)
-                .clip(RoundedCornerShape(S3))
-                .clickable(role = Role.Button) { onOpenUrl(AboutLinks.repository) }
-                .padding(vertical = S2),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
         ) {
             Icon(
-                painter = painterResource(R.drawable.ic_github),
+                painter = painterResource(iconRes),
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(20.dp),
             )
             Spacer(Modifier.width(S2))
             Text(
-                text = stringResource(R.string.pg_about_view_repo),
+                text = label,
                 style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.primary,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f),
             )
-        }
-        AboutLinks.website?.let { url ->
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = BrandTouchTarget)
-                    .clip(RoundedCornerShape(S3))
-                    .clickable(role = Role.Button) { onOpenUrl(url) }
-                    .padding(vertical = S2),
-            ) {
-                Icon(
-                    imageVector = PenguinIcons.MenuBook,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(20.dp),
-                )
-                Spacer(Modifier.width(S2))
-                Text(
-                    text = stringResource(R.string.pg_about_website),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-            }
+            Icon(
+                imageVector = PenguinIcons.ArrowFwd,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp),
+            )
         }
     }
 }
@@ -376,9 +479,6 @@ private fun AboutFooter() {
     Column(verticalArrangement = Arrangement.spacedBy(S3)) {
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         Text(
-            // Owner request: the separate icon-credit block is gone. The CC BY 4.0
-            // attribution for the Font Awesome brand icons lives inside this one
-            // quiet footer line instead — legally required, visually minimal.
             text = stringResource(R.string.pg_about_footer),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -386,23 +486,9 @@ private fun AboutFooter() {
     }
 }
 
-/**
- * Social destinations supplied by the owner. Filling one in here turns that
- * badge into a button — no other code changes. A null value deliberately
- * renders a non-clickable brand mark so no dead link can ship.
- *
- * [repository] is private today and will be made public after release; the row
- * intentionally stays live because the owner controls when that happens.
- */
 internal object AboutLinks {
     const val repository: String = "https://github.com/theSimpleCoder37/PenguinIQAI"
-    /**
-     * Official website, from the single configurable constant in
-     * net/RemoteConfig.kt. Null (empty constant) hides the row entirely,
-     * so the About screen never shows a dead link.
-     */
     val website: String? = OFFICIAL_WEBSITE_URL.ifBlank { null }
-
     val whatsapp: String? = "https://chat.whatsapp.com/D6hEVt2S6wOF2p5bdUp7Q3"
     val instagram: String? = "https://www.instagram.com/walkwithrehan"
     val github: String? = "https://github.com/theSimpleCoder37"

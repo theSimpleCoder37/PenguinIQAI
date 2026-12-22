@@ -1,6 +1,7 @@
 package com.penguiniq.ai.ui.components
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -19,6 +20,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -30,11 +32,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.activity.compose.BackHandler
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -47,7 +51,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
@@ -77,17 +83,22 @@ import com.penguiniq.ai.R
 import com.penguiniq.ai.data.AttachImage
 import com.penguiniq.ai.ui.theme.AttachChipNameMaxWidth
 import com.penguiniq.ai.ui.theme.AttachThumbSize
+import com.penguiniq.ai.ui.theme.BodyLargeMedium
 import com.penguiniq.ai.ui.theme.BubbleShape
 import com.penguiniq.ai.ui.theme.CaveatTitle
 import com.penguiniq.ai.ui.theme.CompactMaxWidthDp
 import com.penguiniq.ai.ui.theme.E1
+import com.penguiniq.ai.ui.theme.FieldShape
 import com.penguiniq.ai.ui.theme.InputBarMinHeight
+import com.penguiniq.ai.ui.theme.MotionFastMs
+import com.penguiniq.ai.ui.theme.MotionSwapMs
 import com.penguiniq.ai.ui.theme.LocalPenguinColors
 import com.penguiniq.ai.ui.theme.PenguinIQTheme
 import com.penguiniq.ai.ui.theme.PillShape
 import com.penguiniq.ai.ui.theme.ReplyModeChipHeight
 import com.penguiniq.ai.ui.theme.R_SM
 import com.penguiniq.ai.ui.theme.S2
+import com.penguiniq.ai.ui.theme.SmallCardShape
 import com.penguiniq.ai.ui.theme.SurfaceShape
 import com.penguiniq.ai.ui.theme.ThemePref
 import com.penguiniq.ai.ui.theme.AttachedImageSize
@@ -132,8 +143,8 @@ fun WaitingWords(
         // on device: "Drafting your answer" over "Searching chapter 3").
         // One line is always fully legible during the swap.
         transitionSpec = {
-            (slideInVertically(tween(220)) { it } + fadeIn(tween(220))) togetherWith
-                (slideOutVertically(tween(220)) { -it } + fadeOut(tween(220)))
+            (slideInVertically(tween(MotionSwapMs)) { it } + fadeIn(tween(MotionSwapMs))) togetherWith
+                (slideOutVertically(tween(MotionSwapMs)) { -it } + fadeOut(tween(MotionSwapMs)))
         },
         label = "waiting-words",
         modifier = modifier,
@@ -174,11 +185,12 @@ fun UserBubble(
     ) {
         Surface(
             shape = BubbleShape,
-            color = MaterialTheme.colorScheme.surfaceContainerHighest,
+            color = LocalPenguinColors.current.userBubble,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)),
             shadowElevation = E1,
             modifier = Modifier.widthIn(max = maxWidthFractionDp()),
         ) {
-            Column(Modifier.padding(12.dp)) {
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 13.dp)) {
                 if (image != null) {
                     val clickableModifier = if (onImageClick != null) {
                         Modifier
@@ -197,17 +209,67 @@ fun UserBubble(
                     }
                     AsyncImage(
                         model = image.uri,
-                        contentDescription = "attached image",
+                        contentDescription = stringResource(R.string.pg_attach_image_alt),
                         contentScale = ContentScale.Crop,
                         modifier = clickableModifier,
                     )
                 }
                 Text(
                     text = text,
-                    style = MaterialTheme.typography.bodyLarge,
+                    style = BodyLargeMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
             }
+        }
+    }
+}
+
+/**
+ * Phase 2 — AI message surface.
+ *
+ * Gives each settled or streaming answer a clear left-aligned container with a
+ * small tool badge. The body stays inside the caller-provided slot so the rich
+ * markdown, LaTeX and diagram pipeline is untouched.
+ */
+@Composable
+fun AiMessageCard(
+    badge: String,
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Surface(
+        shape = SurfaceShape,
+        color = LocalPenguinColors.current.aiCard,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(start = 16.dp, top = 14.dp, end = 16.dp, bottom = 10.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    modifier = Modifier.size(26.dp),
+                ) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = PenguinIcons.Sparkle,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.size(14.dp),
+                        )
+                    }
+                }
+                Spacer(Modifier.width(S2))
+                Text(
+                    text = badge,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+            Spacer(Modifier.height(10.dp))
+            content()
         }
     }
 }
@@ -264,22 +326,42 @@ fun AiError(
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier = modifier) {
-        Text(
-            text = error,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Text(
-            text = stringResource(R.string.pg_msg_action_retry),
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier
-                .heightIn(min = 48.dp)
-                .padding(horizontal = 8.dp, vertical = 4.dp)
-                .clickable(onClick = onRetry)
-                .semantics { role = Role.Button },
-        )
+    Surface(
+        shape = SmallCardShape,
+        color = MaterialTheme.colorScheme.errorContainer,
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Row(
+            verticalAlignment = Alignment.Top,
+            modifier = Modifier.padding(start = 14.dp, top = 12.dp, end = 8.dp, bottom = 8.dp),
+        ) {
+            Icon(
+                imageVector = PenguinIcons.Warning,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onErrorContainer,
+                modifier = Modifier
+                    .padding(top = 2.dp)
+                    .size(18.dp),
+            )
+            Spacer(Modifier.width(S2))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = error,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onErrorContainer,
+                )
+                Text(
+                    text = stringResource(R.string.pg_msg_action_retry),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onErrorContainer,
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .clickable(onClick = onRetry)
+                        .semantics { role = Role.Button }
+                        .padding(top = 12.dp, end = 12.dp),
+                )
+            }
+        }
     }
 }
 
@@ -315,6 +397,9 @@ fun AiMessageMetaRow(
     // or empty hides it (no visual change for messages without retrieval).
     citations: List<com.penguiniq.ai.net.Citation>? = null,
     onCitationClick: ((com.penguiniq.ai.net.Citation) -> Unit)? = null,
+    // Waterfall transparency: model that wrote this reply, shown as a tiny
+    // inline footer label (no extra row, no extra height).
+    modelId: String? = null,
 ) {
     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
     val copyText: () -> Unit = {
@@ -349,6 +434,14 @@ fun AiMessageMetaRow(
                             onCitationClick = onCitationClick,
                             modifier = Modifier.weight(1f),
                         )
+                        if (modelId != null) {
+                            Text(
+                                text = com.penguiniq.ai.net.geminiModelDisplayName(modelId),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(end = S2),
+                            )
+                        }
                         MetaActionIcons(
                             showCopy = showCopy,
                             onRegenerate = onRegenerate,
@@ -367,6 +460,7 @@ fun AiMessageMetaRow(
                         showCopy = showCopy,
                         onRegenerate = onRegenerate,
                         onCopy = copyText,
+                        modelId = modelId,
                     )
                 }
             } else {
@@ -375,6 +469,7 @@ fun AiMessageMetaRow(
                     showCopy = showCopy,
                     onRegenerate = onRegenerate,
                     onCopy = copyText,
+                    modelId = modelId,
                 )
             }
         }
@@ -387,6 +482,7 @@ private fun MetaActionRow(
     showCopy: Boolean,
     onRegenerate: (() -> Unit)?,
     onCopy: () -> Unit,
+    modelId: String? = null,
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -396,6 +492,14 @@ private fun MetaActionRow(
             Text(
                 text = stringResource(R.string.pg_msg_stopped_caption),
                 style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
+        } else if (modelId != null) {
+            // Tiny answering-model label: same footer row, no extra height.
+            Text(
+                text = com.penguiniq.ai.net.geminiModelDisplayName(modelId),
+                style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f),
             )
@@ -477,18 +581,18 @@ fun AttachChip(
 ) {
     val imageDescription = stringResource(R.string.pg_msg_image_view)
     Surface(
-        shape = SurfaceShape,
+        shape = SmallCardShape,
         color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = modifier,
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(4.dp),
+            modifier = Modifier.padding(start = 6.dp, top = 4.dp, end = 4.dp, bottom = 4.dp),
         ) {
             Box(
                 Modifier
-                    .size(AttachThumbSize)
-                    .clip(RoundedCornerShape(R_SM))
+                    .size(48.dp)
                     .then(
                         if (onImageClick != null) {
                             Modifier
@@ -500,7 +604,17 @@ fun AttachChip(
                             Modifier
                         }
                     ),
-            )
+                contentAlignment = Alignment.Center,
+            ) {
+                AsyncImage(
+                    model = image.uri,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .size(AttachThumbSize)
+                        .clip(RoundedCornerShape(R_SM)),
+                )
+            }
             Spacer(Modifier.width(8.dp))
             Text(
                 text = image.name,
@@ -512,7 +626,7 @@ fun AttachChip(
             )
             PenguinIconButton(
                 icon = PenguinIcons.Close,
-                contentDescription = "Remove attachment",
+                contentDescription = stringResource(R.string.pg_attach_remove),
                 onClick = onRemove,
                 small = true,
             )
@@ -534,7 +648,7 @@ fun FullscreenImageViewer(
     // Single 0→1 progress drives both fade and scale (one 200 ms tween).
     val progress by animateFloatAsState(
         targetValue = if (visible) 1f else 0f,
-        animationSpec = tween(durationMillis = 200),
+        animationSpec = tween(durationMillis = MotionFastMs),
         label = "viewer-entry",
     )
     LaunchedEffect(Unit) { visible = true }
@@ -589,6 +703,12 @@ fun InputBar(
     coachText: String? = null,
     onCoachDismiss: () -> Unit = {},
 ) {
+    var inputFocused by remember { mutableStateOf(false) }
+    val composerBorder by animateColorAsState(
+        targetValue = if (inputFocused) MaterialTheme.colorScheme.primary
+        else MaterialTheme.colorScheme.outlineVariant,
+        label = "composer-border",
+    )
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -609,9 +729,9 @@ fun InputBar(
         // slightly lighter slate (dark) / white (light), paired with the
         // existing grey outline to keep the field obvious as an input area.
         Surface(
-            shape = SurfaceShape,
+            shape = FieldShape,
             color = LocalPenguinColors.current.inputSurface,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+            border = BorderStroke(if (inputFocused) 1.5.dp else 1.dp, composerBorder),
             shadowElevation = E1,
             modifier = Modifier
                 .fillMaxWidth()
@@ -619,9 +739,9 @@ fun InputBar(
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(4.dp),
+                modifier = Modifier.padding(5.dp),
             ) {
-                PenguinIconButton(
+                ComposerActionButton(
                     icon = PenguinIcons.Attach,
                     contentDescription = stringResource(R.string.pg_msg_attach_image),
                     onClick = onAttach,
@@ -658,27 +778,25 @@ fun InputBar(
                     },
                     modifier = Modifier
                         .weight(1f)
+                        .onFocusChanged { inputFocused = it.isFocused }
                         .testTag("chat_input") // Phase 11-Step 0: placeholder is a plain Text, not the editable node — tests target this tag
                         .padding(vertical = 8.dp),
                 )
                 if (streaming) {
-                    // Batch 2 (#6): while a response is streaming, Send becomes Stop.
-                    // Same slot, same size, primary tint — one-tap cancel that keeps
-                    // any partial text (ViewModel's stopGeneration handles the rest).
-                    PenguinIconButton(
+                    ComposerActionButton(
                         icon = PenguinIcons.Stop,
                         contentDescription = stringResource(R.string.pg_msg_stop),
                         onClick = onStop,
-                        tint = MaterialTheme.colorScheme.primary,
+                        emphasized = true,
+                        stopStyle = true,
                     )
                 } else {
-                    PenguinIconButton(
+                    ComposerActionButton(
                         icon = PenguinIcons.Send,
                         contentDescription = stringResource(R.string.pg_msg_send),
                         onClick = onSend,
                         enabled = sendEnabled,
-                        tint = if (sendEnabled) MaterialTheme.colorScheme.primary
-                               else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
+                        emphasized = true,
                     )
                 }
             }
@@ -708,6 +826,57 @@ fun InputBar(
  * buddyMode state. It is absent on Answer and Exercise because their InputBar call
  * leaves replyModeHinglish null.
  */
+/**
+ * 48 dp hit target around a 40 dp circular action. The visual button is compact
+ * while the touch area still meets the Material minimum.
+ */
+@Composable
+private fun ComposerActionButton(
+    icon: ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+    emphasized: Boolean = false,
+    stopStyle: Boolean = false,
+) {
+    val container = when {
+        stopStyle -> MaterialTheme.colorScheme.errorContainer
+        emphasized && enabled -> MaterialTheme.colorScheme.primary
+        else -> MaterialTheme.colorScheme.surfaceContainerHigh
+    }
+    val content = when {
+        stopStyle -> MaterialTheme.colorScheme.onErrorContainer
+        emphasized && enabled -> MaterialTheme.colorScheme.onPrimary
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    Box(
+        modifier = Modifier
+            .size(48.dp)
+            .clip(CircleShape)
+            .clickable(
+                enabled = enabled,
+                role = Role.Button,
+                onClick = onClick,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Surface(
+            shape = CircleShape,
+            color = container,
+            modifier = Modifier.size(40.dp),
+        ) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = contentDescription,
+                    tint = content,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
+    }
+}
+
 @Composable
 private fun ReplyModeChip(
     hinglish: Boolean,
@@ -730,18 +899,17 @@ private fun ReplyModeChip(
     ) {
         Surface(
             shape = PillShape,
-            color = Color.Transparent,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+            color = MaterialTheme.colorScheme.secondaryContainer,
             modifier = Modifier.heightIn(min = ReplyModeChipHeight),
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
             ) {
                 Text(
                     text = replyModeLabel(hinglish),
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
                     maxLines = 1,
                 )
             }

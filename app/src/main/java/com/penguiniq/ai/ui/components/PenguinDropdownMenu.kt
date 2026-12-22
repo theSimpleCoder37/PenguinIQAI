@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -20,8 +21,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
@@ -29,19 +30,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import com.penguiniq.ai.ui.theme.DropdownMinWidth
-import com.penguiniq.ai.ui.theme.SurfaceShape
+import com.penguiniq.ai.ui.theme.E2
+import com.penguiniq.ai.ui.theme.SmallCardShape
 
 /*
- * Dropdown menu (frontend.md §3.10; roadmap 7.5) — tool switcher + class.
- * min-w 120 (or anchor width if wider), padding 8/0, r16, border outline,
- * surface-container, e2.
+ * Dropdown menu — Phase 2.
  *
- * F4 FIX: this is now a real window-level `Popup`, not a plain Surface:
- *  - outside tap dismisses (PopupProperties.focusable + onDismissRequest)
- *  - anchored BELOW the trigger with a 4 dp gap (was TopCenter = overlapping it)
- *  - enters with a 150 ms fade + scale .95 (M3 dropdown default feel)
- *  - floats above sheets (Popup renders in its own window → z 60 per spec)
- *  - horizontal position clamps inside [8, screenWidth − width − 8]
+ * A raised 16 dp panel with inset rounded rows. Notes (for example "Coming
+ * soon") now sit on their own line instead of being appended with spaces, so
+ * disabled choices stay readable and cannot be mistaken for part of the label.
  */
 data class PenguinMenuItem(
     val label: String,
@@ -55,12 +52,9 @@ fun PenguinMenuPopup(
     items: List<PenguinMenuItem>,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
-    alignment: Alignment = Alignment.TopStart,
-    // Phase 11-Step 2: y gap below the anchor. Default 4 dp keeps the
-    // Settings class-menu behavior byte-identical; the tool pill passes 36 dp.
-    popupOffsetY: androidx.compose.ui.unit.Dp = 4.dp,
+    alignment: androidx.compose.ui.Alignment = androidx.compose.ui.Alignment.TopStart,
+    popupOffsetY: androidx.compose.ui.unit.Dp = 8.dp,
 ) {
-    // Track the popup's own width for screen-edge clamping (7.5).
     val density = LocalDensity.current
 
     Popup(
@@ -72,61 +66,54 @@ fun PenguinMenuPopup(
         ),
         properties = PopupProperties(focusable = true),
     ) {
-        // Enter: 150 ms fade + scale .95 (7.5).
         var shown by remember { mutableStateOf(false) }
-        val alpha by animateFloatAsState(if (shown) 1f else 0f, tween(150), label = "dd-alpha")
-        val scale by animateFloatAsState(if (shown) 1f else 0.95f, tween(150), label = "dd-scale")
+        val alpha by animateFloatAsState(if (shown) 1f else 0f, tween(160), label = "dd-alpha")
+        val scale by animateFloatAsState(if (shown) 1f else 0.96f, tween(160), label = "dd-scale")
         LaunchedEffect(Unit) { shown = true }
 
         Surface(
-            shape = SurfaceShape,
-            color = MaterialTheme.colorScheme.surfaceContainer,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-            shadowElevation = com.penguiniq.ai.ui.theme.E2,
+            shape = SmallCardShape,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            shadowElevation = E2,
             modifier = modifier
                 .widthIn(min = DropdownMinWidth)
-                // FIX (tablet report): Popup renders in its own window, so the
-                // incoming max width is the full screen — item rows using
-                // fillMaxWidth() stretched the menu edge-to-edge (min-width
-                // tokens can never fix that). IntrinsicSize.Max sizes the menu
-                // to its widest item instead; rows keep fillMaxWidth() so they
-                // stay uniform *within* the menu. Tiny menu → negligible cost.
                 .width(IntrinsicSize.Max)
                 .graphicsLayer {
                     this.alpha = alpha
                     scaleX = scale
                     scaleY = scale
-                    // Clamp so the popup never hangs off-screen (7.5: [8, 360−w−8]).
-                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f)
+                    transformOrigin = TransformOrigin(0f, 0f)
                 },
         ) {
-            Column(Modifier.padding(vertical = 8.dp)) {
+            Column(Modifier.padding(6.dp)) {
                 items.forEach { item ->
                     Surface(
                         onClick = { item.onClick(); onDismiss() },
                         enabled = item.enabled,
-                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column(
                             modifier = Modifier
-                                .heightIn(min = 48.dp)
-                                .padding(horizontal = 16.dp, vertical = 8.dp),
+                                .heightIn(min = 52.dp)
+                                .padding(horizontal = 14.dp, vertical = 9.dp),
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
+                            Row {
                                 Text(
                                     text = item.label,
-                                    style = MaterialTheme.typography.labelLarge,
+                                    style = MaterialTheme.typography.titleSmall,
                                     color = if (item.enabled) MaterialTheme.colorScheme.onSurface
-                                            else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f),
+                                    else MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
-                                item.note?.let {
-                                    Text(
-                                        text = "  $it",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
+                            }
+                            item.note?.let {
+                                Text(
+                                    text = it,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
                             }
                         }
                     }

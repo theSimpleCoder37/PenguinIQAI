@@ -352,6 +352,25 @@ fun retrievalFailureNote(failedPositions: List<Int>): String =
         "⚠ Couldn't load textbook sources for question $position. Tap Retry to try again."
     }
 
+/**
+ * Buddy whole-reply language guard (same rule for every provider).
+ * Stated after the language line and repeated after the textbook units so
+ * English source wording cannot wash out the selected output language.
+ */
+private fun buddyResponseLanguageRule(language: String): String = when (language) {
+    "Simple Hinglish" -> "RESPONSE LANGUAGE: Write the ENTIRE reply in Simple Hinglish " +
+        "(natural Roman Hindi + English). The textbook units are source material only - take facts " +
+        "from them, never copy their English wording. Headings, explanations, examples, recap and " +
+        "follow-up questions must all be in Simple Hinglish; keep scientific terms, formulas and " +
+        "citation labels in English."
+    "Simple English" -> "RESPONSE LANGUAGE: Write the ENTIRE reply in Simple English. " +
+        "The textbook units are source material only - take facts from them, never copy their " +
+        "wording verbatim. Headings, explanations, examples, recap and follow-up questions must " +
+        "all be in Simple English; keep scientific terms, formulas and citation labels accurate."
+    else -> "RESPONSE LANGUAGE: Write the ENTIRE reply in $language. The textbook units are " +
+        "source material only - take facts from them, never copy their wording verbatim."
+}
+
 /** Builds the separate Buddy variable block. */
 fun buddyVariables(
     subject: String,
@@ -367,6 +386,7 @@ fun buddyVariables(
     appendLine("class: $classNumber")
     appendLine("chapter: ${chapter?.toString() ?: "not specified"}")
     appendLine("language: $language")
+    appendLine(buddyResponseLanguageRule(language))
     appendLine("messages:")
     val turns = history.takeLast(BUDDY_MAX_HISTORY_TURNS)
     if (turns.isEmpty()) {
@@ -385,6 +405,8 @@ fun buddyVariables(
     } else {
         append(units.mapIndexed { index, unit -> buddyUnitBlock("B${index + 1}", unit) }.joinToString("\n\n"))
     }
+    appendLine()
+    appendLine(buddyResponseLanguageRule(language))
     append(RENDER_SAFETY)
 }
 
@@ -412,6 +434,7 @@ data class AnsweredQuestion(
     val rawAnswer: String,
     val hasSourcesSection: Boolean,
     val retrievalTopScore: Double,
+    val modelId: String? = null,
 )
 
 /** Marker-free presence check: does the response contain a sources section? */
@@ -485,7 +508,7 @@ class AnswerMaker(
                             send(
                                 QuestionEvent.Completed(
                                     id, question.questionId,
-                                    AnsweredQuestion(question, citations, event.result.text, hasSourcesSection(event.result.text), retrieval.topScore),
+                                    AnsweredQuestion(question, citations, event.result.text, hasSourcesSection(event.result.text), retrieval.topScore, event.result.modelId),
                                 ),
                             )
                         }
@@ -694,6 +717,7 @@ class AnswerMaker(
                                     hasSourcesSection = hasSourcesSection(raw),
                                     failedPositions = failedPositions.toList(),
                                     topScore = retrievals.filterNotNull().maxOfOrNull { it.topScore } ?: 0.0,
+                                    modelId = event.result.modelId,
                                 ),
                             ),
                         )
@@ -754,6 +778,8 @@ class AnswerMaker(
         /** 1-based input positions excluded from generation. */
         val failedPositions: List<Int>,
         val topScore: Double,
+        /** Actual generation model (waterfall winner), if known. */
+        val modelId: String? = null,
     )
 
     sealed interface CombinedEvent {
@@ -875,6 +901,7 @@ data class BuddyTurnResult(
     val anchorUsed: Boolean,
     val queryOnlyTopScore: Double,
     val state: BuddyState,
+    val modelId: String? = null,
 )
 
 class LearnerBuddy(
@@ -905,7 +932,7 @@ class LearnerBuddy(
     ): BuddyTurnResult {
         val resolved = resolveTurn(query, subject, state, classNumber, chapter, language, imageDescription, requestId)
         val generated = generator.generateText(resolved.variables, "${resolved.id}:gen", resolved.system, params)
-        return commitTurn(resolved, generated.text)
+        return commitTurn(resolved, generated.text, generated.modelId)
     }
 
     /**
@@ -948,7 +975,7 @@ class LearnerBuddy(
                     is GenerationEvent.Delta -> send(BuddyStreamEvent.Delta(id, event.delta))
                     is GenerationEvent.Completed -> {
                         sawTerminal = true
-                        send(BuddyStreamEvent.Completed(id, commitTurn(resolved, event.result.text)))
+                        send(BuddyStreamEvent.Completed(id, commitTurn(resolved, event.result.text, event.result.modelId)))
                     }
                     is GenerationEvent.Failed -> {
                         sawTerminal = true
@@ -1086,7 +1113,7 @@ class LearnerBuddy(
     }
 
     /** Commits anchor/history AFTER successful generation (both paths). */
-    private fun commitTurn(resolved: ResolvedBuddyTurn, generatedText: String): BuddyTurnResult {
+    private fun commitTurn(resolved: ResolvedBuddyTurn, generatedText: String, modelId: String? = null): BuddyTurnResult {
         val working = resolved.working
         val anchorAfter = resolved.chosen.units.firstOrNull()?.let { topicFromUnit(it) } ?: resolved.anchorBefore
         val next = working.copy(
@@ -1107,6 +1134,7 @@ class LearnerBuddy(
             anchorUsed = resolved.anchorUsed,
             queryOnlyTopScore = resolved.queryOnlyTopScore,
             state = next,
+            modelId = modelId,
         )
     }
 
@@ -1143,6 +1171,7 @@ data class ExerciseSet(
     val eligibleCount: Int,
     val sectionCount: Int,
     val budget: Int,
+    val modelId: String? = null,
 )
 
 class ExerciseMaker(
@@ -1182,6 +1211,7 @@ class ExerciseMaker(
             eligibleCount = selection.eligibleCount,
             sectionCount = selection.sectionCount,
             budget = selection.budget,
+            modelId = generated.modelId,
         )
     }
 
@@ -1228,6 +1258,7 @@ class ExerciseMaker(
                             eligibleCount = selection.eligibleCount,
                             sectionCount = selection.sectionCount,
                             budget = selection.budget,
+                            modelId = event.result.modelId,
                         )))
                     }
                     is GenerationEvent.Failed -> {
