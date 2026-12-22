@@ -131,7 +131,7 @@ def build_payload(
     config_version: str,
     prompt_version: str,
     min_app_version_code: int,
-    update_latest_version_code: int = 1,
+    update_latest_version_code: int = 2,
     update_title: str = "",
     update_body: str = "",
     update_url: str = "https://github.com/theSimpleCoder37/PenguinIQAI/releases",
@@ -197,7 +197,7 @@ def main() -> int:
         default=DEFAULT_MIN_APP_VERSION_CODE,
         help=f"Minimum app version code (default: {DEFAULT_MIN_APP_VERSION_CODE}).",
     )
-    parser.add_argument("--update-latest-version-code", type=int, default=1)
+    parser.add_argument("--update-latest-version-code", type=int, default=2)
     parser.add_argument("--update-title", default="")
     parser.add_argument("--update-body", default="")
     parser.add_argument(

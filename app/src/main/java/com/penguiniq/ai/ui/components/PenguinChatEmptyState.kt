@@ -106,11 +106,11 @@ private fun ChatHeroEmptyState(
         )
         Text(
             text = text,
-            style = MaterialTheme.typography.bodyMedium,
+            style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
             modifier = Modifier
-                .widthIn(max = 480.dp)
+                .widthIn(max = 420.dp)
                 .fillMaxWidth()
                 .padding(horizontal = S4),
         )

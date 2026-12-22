@@ -1,12 +1,11 @@
 package com.penguiniq.ai.ui.components
 
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -14,53 +13,57 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.rememberDrawerState
-import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.penguiniq.ai.R
 import com.penguiniq.ai.data.Session
 import com.penguiniq.ai.data.Tool
-import androidx.compose.ui.res.stringResource
-import com.penguiniq.ai.R
 import com.penguiniq.ai.data.fmtDate
 import com.penguiniq.ai.data.toolLabel
-import com.penguiniq.ai.ui.theme.E1
-import com.penguiniq.ai.ui.theme.E2
 import com.penguiniq.ai.ui.theme.IconSizeSm
 import com.penguiniq.ai.ui.theme.PenguinIQTheme
-import com.penguiniq.ai.ui.theme.SurfaceShape
+import com.penguiniq.ai.ui.theme.S1
 import com.penguiniq.ai.ui.theme.S2
 import com.penguiniq.ai.ui.theme.S3
+import com.penguiniq.ai.ui.theme.S4
 import com.penguiniq.ai.ui.theme.S5
+import com.penguiniq.ai.ui.theme.SmallCardShape
 import com.penguiniq.ai.ui.theme.ThemePref
 import com.penguiniq.ai.ui.theme.drawerWidthDp
 
 /*
- * Drawer (frontend.md §3.6; roadmap 7.1) — responsive width (~82 % of window,
- * clamped 260–400 dp; phone look ≈ old 296 preserved), inset 8, shared surface radius, e2, bg --bg.
- * Header "PenguinIQ AI" + ChevronLeft close; per-tool heading (→ history) +
- * last-3 session rows (→ resume); footer About/Help (→ About and Help screens).
+ * Navigation drawer — Phase 2.
+ *
+ * A flush-left raised panel with 28 dp right corners, the app badge, tonal
+ * tool icons, compact session cards and two clear footer destinations. Width
+ * limits and the swipe/back behaviour are unchanged.
  */
 @Composable
 fun PenguinDrawer(
@@ -78,34 +81,32 @@ fun PenguinDrawer(
     ModalNavigationDrawer(
         drawerContent = {
             ModalDrawerSheet(
-                drawerShape = SurfaceShape,
-                drawerContainerColor = MaterialTheme.colorScheme.background,
-                drawerTonalElevation = E2,
+                drawerShape = RoundedCornerShape(topEnd = 28.dp, bottomEnd = 28.dp),
+                drawerContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                drawerContentColor = MaterialTheme.colorScheme.onSurface,
+                drawerTonalElevation = 0.dp,
                 windowInsets = WindowInsets(0, 0, 0, 0),
                 modifier = Modifier
-                    // Sheet starts below the status bar (tablet report fix);
-                    // width is responsive (~82 % clamped 260–400), remeasured
-                    // on rotation/multi-window via LocalConfiguration.
-                    // 8 dp padding / 1 dp border / elevation untouched.
                     .statusBarsPadding()
                     .width(drawerWidthDp(LocalConfiguration.current.screenWidthDp).dp)
                     .fillMaxHeight()
-                    .padding(8.dp)
-                    .border(1.dp, MaterialTheme.colorScheme.outline, SurfaceShape),
+                    .padding(top = 8.dp, bottom = 8.dp),
             ) {
-                // Content root: bottom (+ gesture sides) inset only — the top
-                // inset lives on the sheet above, so no double top padding.
-                // Footer (About/Help) clears the 3-button nav bar.
                 Column(
                     modifier = Modifier
                         .navigationBarsPadding()
                         .weight(1f),
                 ) {
                     DrawerHeader(klass = klass, onClose = onClose)
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     DrawerBody(
                         sessionsByTool = sessionsByTool,
                         onOpenHistory = onOpenHistory,
                         onResume = onResume,
+                    )
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant,
+                        modifier = Modifier.padding(horizontal = S4),
                     )
                     DrawerFooter(onOpenInfo = onOpenInfo)
                 }
@@ -120,7 +121,6 @@ fun PenguinDrawer(
     }
 }
 
-/** Drawer footer destinations (About / Help / Learn real screens). */
 enum class DrawerLink { ABOUT, HELP }
 
 @Composable
@@ -129,23 +129,29 @@ private fun DrawerHeader(klass: String?, onClose: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = S5, top = S3, end = S2, bottom = S2),
+            .padding(start = S5, top = S4, end = S2, bottom = S4),
     ) {
+        Image(
+            painter = painterResource(R.drawable.penguin_logo_badge),
+            contentDescription = null,
+            modifier = Modifier.size(44.dp),
+        )
+        Spacer(Modifier.width(S3))
         Column(Modifier.weight(1f)) {
             Text(
                 text = stringResource(R.string.app_name),
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleLarge,
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.semantics { heading() },
             )
             Text(
                 text = if (klass != null) {
-                    (if (klass.startsWith("Class")) klass else "Class " + klass) + " · HSC Science"
+                    (if (klass.startsWith("Class")) klass else "Class $klass") + " · HSC Science"
                 } else {
                     stringResource(R.string.pg_drawer_setup_pending)
                 },
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = MaterialTheme.colorScheme.primary,
             )
         }
         PenguinIconButton(
@@ -166,7 +172,8 @@ private fun ColumnScope.DrawerBody(
         modifier = Modifier
             .weight(1f)
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = S3, vertical = S2),
+            .padding(horizontal = S3, vertical = S3),
+        verticalArrangement = Arrangement.spacedBy(S2),
     ) {
         Tool.entries.forEach { tool ->
             DrawerHeading(tool, onClick = { onOpenHistory(tool) })
@@ -178,69 +185,84 @@ private fun ColumnScope.DrawerBody(
                     text = stringResource(R.string.pg_drawer_no_sessions),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(8.dp),
+                    modifier = Modifier.padding(start = S2, bottom = S2),
                 )
             } else {
                 recent.forEach { session ->
                     DrawerSessionRow(session, onClick = { onResume(tool, session.id) })
                 }
             }
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(S2))
         }
     }
 }
 
 @Composable
 private fun DrawerFooter(onOpenInfo: (DrawerLink) -> Unit) {
-    // Alignment fix: footer start is S2 (8 dp) + TextButton's own 16 dp
-    // content padding = labels at 24 dp — exactly aligned with the header
-    // title and the session-row titles (12 body margin + 12 row padding).
-    Column(
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(S2),
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = S2, end = S5, bottom = S5, top = S3),
+            .padding(horizontal = S4, vertical = S3),
     ) {
-        listOf(
-            stringResource(R.string.pg_drawer_about) to DrawerLink.ABOUT,
-            stringResource(R.string.pg_drawer_help) to DrawerLink.HELP,
-        ).forEach { (label, kind) ->
-            TextButton(
-                onClick = { onOpenInfo(kind) },
-                modifier = Modifier.heightIn(min = 48.dp),
-            ) {
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
+        PenguinOutlineButton(
+            text = stringResource(R.string.pg_drawer_about),
+            onClick = { onOpenInfo(DrawerLink.ABOUT) },
+            leadingIcon = PenguinIcons.Sparkle,
+            modifier = Modifier.weight(1f),
+        )
+        PenguinOutlineButton(
+            text = stringResource(R.string.pg_drawer_help),
+            onClick = { onOpenInfo(DrawerLink.HELP) },
+            leadingIcon = PenguinIcons.Answer,
+            modifier = Modifier.weight(1f),
+        )
     }
 }
 
 @Composable
 private fun DrawerHeading(tool: Tool, onClick: () -> Unit) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
+    Surface(
+        onClick = onClick,
+        shape = SmallCardShape,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
-            .semantics { contentDescription = toolLabel(tool.id) + " history" }
-            .clickable(onClick = onClick),
+            .semantics { contentDescription = toolLabel(tool.id) + " history" },
     ) {
-        Text(
-            text = toolLabel(tool.id),
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.weight(1f),
-        )
-        Icon(
-            imageVector = PenguinIcons.ArrowFwd,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(IconSizeSm),
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(horizontal = S2, vertical = S1),
+        ) {
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = MaterialTheme.colorScheme.primaryContainer,
+                modifier = Modifier.size(30.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = toolIcon(tool),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+            }
+            Spacer(Modifier.width(S2))
+            Text(
+                text = toolLabel(tool.id),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f),
+            )
+            Icon(
+                imageVector = PenguinIcons.ArrowFwd,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(IconSizeSm),
+            )
+        }
     }
 }
 
@@ -248,17 +270,15 @@ private fun DrawerHeading(tool: Tool, onClick: () -> Unit) {
 private fun DrawerSessionRow(session: Session, onClick: () -> Unit) {
     Surface(
         onClick = onClick,
-        shape = SurfaceShape,
+        shape = SmallCardShape,
         color = MaterialTheme.colorScheme.surfaceContainer,
-        shadowElevation = E1,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.fillMaxWidth(),
     ) {
-        Column(Modifier.padding(S3)) {
+        Column(Modifier.padding(horizontal = S3, vertical = 11.dp)) {
             Text(
                 text = session.title,
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

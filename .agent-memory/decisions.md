@@ -1199,3 +1199,23 @@ existing footer meta row — never a new block or extra screen space.
 **Files:** `net/GeminiClient.kt`, `net/Generation.kt`, `net/ToolsEngine.kt`, `net/RealFacade.kt`,
 `data/Models.kt`, `ui/state/SessionRepository.kt` (v7), `ui/state/AppViewModel.kt`,
 `ui/components/ChatWidgets.kt`, `ui/components/PenguinSheets.kt`.
+
+## D-064 — "Ink & Ice" visual design language (Phase 2)
+
+**Date:** 2026-12-21 · **Status:** ACCEPTED
+
+**Context:** Phase 1 improved accessibility and tokens but kept the old low-contrast palette,
+16 dp surfaces, flat hierarchy and minimally changed screens, so the app looked almost the same.
+
+**Decision:** adopt one cohesive "Ink & Ice" system while keeping token names stable: deep ink
+page (`#080D14` dark / `#F4F7FA` light), card (`#101923` / white), raised control
+(`#16212E` / `#EDF3F7`) and glacier-cyan primary, warm amber secondary and aurora-violet tertiary;
+explicit surface-container roles in both schemes; editorial Manrope/Caveat typography; a five-level
+shape family plus a 6 dp user-bubble tail and 28 dp sheet top; 20 dp screen padding, 12 dp card
+gap, 28 dp section gap and 52 dp buttons. Every screen and shared component was rebuilt on this
+system, with reusable `AiMessageCard` / `PenguinAlertDialog` and no changes to business logic,
+navigation, persistence, API contracts or dynamic copy placeholders. Visual verification is the
+owner's on-device responsibility; no screenshots are part of the workflow.
+
+**Files:** `ui/theme/{Color,Theme,Type,Shape,Dimens}.kt`, `ui/components/*`, `ui/screens/*`,
+`ui/shell/RootShell.kt`, `res/values/strings.xml`, `test/.../PenguinTokenTest.kt`.

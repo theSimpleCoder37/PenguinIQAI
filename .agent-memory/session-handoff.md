@@ -1,5 +1,16 @@
 # Session Handoff — PenguinIQ AI
 
+## Phase 2 review gate — 2026-12-21 (About logo frame fix added 2026-12-22)
+
+**v1.1.0 SHIPPED (2026-12-22):** `main` = `f3fb86b` + one consolidated commit `2b97eab` (`release: v1.1.0`); tag `v1.1.0`; GitHub Release published with signed `PenguinIQAI-v1.1.0.apk`. `test-branch` untouched. **NEXT:** owner manual device QA on TB336FU (release APK installed there 2026-12-22 after debug uninstall; API key to re-enter) + Firebase Remote Config Step 1 PUBLISHED by owner 2026-12-22 (schema2 announce live); Step 2 schema3 rc-v4 still pending (file in `~/PenguinIQAI-signing/release-v1.1.0/`).
+
+**Last session:** 2026-12-22 · **Branch:** `test-branch` at `4441344` (matches `origin/test-branch`).
+**Last completed task:** app-wide Phase 2 "Ink & Ice" visual redesign across theme tokens, all shared components, Home/Chat/Exercise/History/Splash, About, Help and root dialogs; `PenguinTokenTest` updated deliberately for the new values. Build, JVM tests and lint pass and the debug APK exists at `app/build/outputs/apk/debug/app-debug.apk` (SHA-256 `dd9b0182…`).
+**Latest fix (2026-12-22):** About identity logo frame `CircleShape` → `RoundedCornerShape(26.dp)` (`AppLogoFrameRadius` in `AboutScreen.kt`), concentric with the badge plate corner (~175/1024 ≈ 17%; 96 dp logo plate ~16.4 dp + ~9.6 dp gap). No size/colour/content/semantics change. JVM 722 green (12 skipped), `assembleDebug` + `lintDebug` successful (0 lint errors / 52 warnings / 3 hints), APK SHA-256 `df24d329…`. Included in the uncommitted Phase 2 tree; nothing committed/pushed/installed.
+**Current focus:** owner device review (check the About logo frame shape in light/dark). All Phase 2 changes are **uncommitted and unpushed**; do not commit, push, merge, reset, stash or install anything.
+**Incomplete work:** manual visual/functional QA on the owner's physical device (light/dark, chat, sheets, dialogs, IME, font scale, long text, TalkBack); instrumented/Compose UI tests were not run because they install on the device.
+**Exact next action:** wait for the owner's device feedback. Only after the exact approval message `Phase 2 approved. Commit and push to test-branch.` recheck status/diff, stage only approved Phase 2 changes, commit, push to `origin/test-branch`, verify, and report hashes. Otherwise make requested fixes and re-verify.
+
 > **Purpose:** let a fresh agent continue with zero ambiguity. Keep it short; history belongs in
 > `changelog.md`. Update this file at the end of every meaningful session.
 >

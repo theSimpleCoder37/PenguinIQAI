@@ -10,86 +10,103 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 
 /*
- * Theme — frontend.md §2.2 role tokens → Compose slots.
+ * Theme — Phase 2 "Ink & Ice" role tokens → Compose slots.
  *
- * Theming is a PURE TOKEN SWAP (roadmap Golden Rule 3): every component reads
- * MaterialTheme.colorScheme only; there is zero theme-conditional component code.
- * dynamicColor = false always.
+ * Every surface-container role is set explicitly in both schemes. The old
+ * scheme left the low/high containers to Material's defaults, which introduced
+ * unrelated warm-purple neutrals and made component surfaces drift by screen.
+ * Dynamic color stays disabled: the brand palette is exact and shared by every
+ * device.
  */
 
-/** DARK scheme (default) — frontend.md §2.2, DARK column. */
 internal val PenguinDarkColors = darkColorScheme(
     primary = GlacierIce,
-    onPrimary = Color(0xFF05333E),
-    primaryContainer = FeatherDark,
-    onPrimaryContainer = BellyWhite,
-    inversePrimary = GlacierDeep,          // toast "Undo" (dark)
+    onPrimary = Color(0xFF042E3A),
+    primaryContainer = Color(0xFF0E3D4C),
+    onPrimaryContainer = Color(0xFFC8F2FB),
+    inversePrimary = GlacierIce,
     secondary = BeakOrange,
-    onSecondary = Color(0xFF3E2100),
-    secondaryContainer = FeatherMid,
-    onSecondaryContainer = BellyWhite,
+    onSecondary = Color(0xFF402300),
+    secondaryContainer = Color(0xFF3B2B18),
+    onSecondaryContainer = Color(0xFFFFE2C0),
     tertiary = AuroraViolet,
-    onTertiary = Color(0xFF1F1750),
-    tertiaryContainer = FeatherMid,
-    onTertiaryContainer = BellyWhite,
+    onTertiary = Color(0xFF241A55),
+    tertiaryContainer = Color(0xFF2E2752),
+    onTertiaryContainer = Color(0xFFE4DCFF),
     background = PolarNight,
     onBackground = BellyWhite,
     surface = PolarNight,
     onSurface = BellyWhite,
-    surfaceVariant = FeatherMid,           // pressed/active fills
-    onSurfaceVariant = MistGrey,           // on-surface-muted
-    surfaceContainer = FeatherDark,        // input bar, cards, drawer rows
-    surfaceContainerHighest = FlipperSlate, // custom user-bubble slot (§2.2 mapping note)
-    outline = OutlineStrongDark,           // accessible control border (>=3:1)
-    outlineVariant = Color(0xFF2F3E52),    // hairline dividers
+    surfaceVariant = FeatherMid,
+    onSurfaceVariant = MistGrey,
+    surfaceDim = PolarNight,
+    surfaceBright = Color(0xFF223142),
+    surfaceContainerLowest = Color(0xFF090F17),
+    surfaceContainerLow = Color(0xFF0D151E),
+    surfaceContainer = FeatherDark,
+    surfaceContainerHigh = Color(0xFF16212E),
+    surfaceContainerHighest = FlipperSlate,
+    outline = OutlineStrongDark,
+    outlineVariant = Color(0xFF243548),
     scrim = ScrimDark,
-    inverseSurface = SnowField,            // toast bg
-    inverseOnSurface = PenguinBack,        // toast text
+    inverseSurface = BellyWhite,
+    inverseOnSurface = Color(0xFF0C141D),
+    error = Color(0xFFFFB4AB),
+    onError = Color(0xFF690005),
+    errorContainer = Color(0xFF5C1A1A),
+    onErrorContainer = Color(0xFFFFDAD6),
 )
 
-/** LIGHT scheme — frontend.md §2.2, LIGHT column. surface-container = pure #FFFFFF. */
 internal val PenguinLightColors = lightColorScheme(
     primary = GlacierDeep,
     onPrimary = Color.White,
-    primaryContainer = IceMist,
-    onPrimaryContainer = PenguinBack,
-    inversePrimary = GlacierIce,           // toast "Undo" (light)
+    primaryContainer = Color(0xFFD5EFF7),
+    onPrimaryContainer = Color(0xFF06313C),
+    inversePrimary = GlacierIce,
     secondary = BeakDeep,
     onSecondary = Color.White,
-    secondaryContainer = IceMist,
-    onSecondaryContainer = PenguinBack,
+    secondaryContainer = Color(0xFFFFE7CE),
+    onSecondaryContainer = Color(0xFF3B2204),
     tertiary = AuroraDeep,
     onTertiary = Color.White,
-    tertiaryContainer = IceMist,
-    onTertiaryContainer = PenguinBack,
+    tertiaryContainer = Color(0xFFE8E2FF),
+    onTertiaryContainer = Color(0xFF21164F),
     background = SnowField,
     onBackground = PenguinBack,
     surface = SnowField,
     onSurface = PenguinBack,
     surfaceVariant = IceMist,
     onSurfaceVariant = StoneGrey,
-    surfaceContainer = Color.White,        // pure #FFFFFF (§12 checklist)
-    surfaceContainerHighest = IceFloe,     // custom user-bubble slot
-    outline = OutlineStrongLight,          // accessible control border (>=3:1)
-    outlineVariant = Color(0xFFC0D3DF),    // hairline dividers
+    surfaceDim = Color(0xFFDCE6ED),
+    surfaceBright = Color.White,
+    surfaceContainerLowest = Color.White,
+    surfaceContainerLow = Color(0xFFFAFCFD),
+    surfaceContainer = Color.White,
+    surfaceContainerHigh = Color(0xFFEDF3F7),
+    surfaceContainerHighest = IceFloe,
+    outline = OutlineStrongLight,
+    outlineVariant = Color(0xFFCBD9E4),
     scrim = ScrimLight,
-    inverseSurface = PolarNight,
+    inverseSurface = Color(0xFF0C141D),
     inverseOnSurface = BellyWhite,
+    error = Color(0xFFB3261E),
+    onError = Color.White,
+    errorContainer = Color(0xFFFFDAD6),
+    onErrorContainer = Color(0xFF410002),
 )
 
-/** Theme preference — persisted as "light" / "dark" / "system" (frontend.md §8). */
+/** Theme preference — persisted as "light" / "dark" / "system". */
 enum class ThemePref { LIGHT, DARK, SYSTEM }
 
 /**
- * Local holder for the resolved user-bubble role. frontend.md maps the custom
- * `--user-bubble` role onto `surfaceContainerHighest` (§2.2); this CompositionLocal
- * gives components an explicit, theme-safe alias so the mapping is not scattered.
+ * Local holder for custom roles that do not map 1:1 to a Material slot.
  */
 data class PenguinColors(
     val userBubble: Color,
     val mascotPlate: Color,
     val lottieGlow: Color,
     val inputSurface: Color,
+    val aiCard: Color,
 )
 
 val LocalPenguinColors = staticCompositionLocalOf {
@@ -97,18 +114,14 @@ val LocalPenguinColors = staticCompositionLocalOf {
         userBubble = FlipperSlate,
         mascotPlate = MascotPlateDark,
         lottieGlow = LottieGlowDark,
-        inputSurface = FeatherMid,
+        inputSurface = Color(0xFF16212E),
+        aiCard = FeatherDark,
     )
 }
 
 /**
- * Root theme composable. Replaces the template `PenguinIQAITheme`.
- *
- * Dynamic color is intentionally NOT a parameter: brand colors are exact tokens
- * and `dynamicColor = false` always (frontend.md §2.2) — there is no code path
- * that could ever substitute a Material You palette.
- *
- * SYSTEM follows the OS live via [isSystemInDarkTheme] recomposition.
+ * Root theme composable. Dynamic color is intentionally absent.
+ * SYSTEM follows the OS live via [isSystemInDarkTheme].
  */
 @Composable
 fun PenguinIQTheme(
@@ -132,7 +145,8 @@ fun PenguinIQTheme(
                 userBubble = colorScheme.surfaceContainerHighest,
                 mascotPlate = if (darkTheme) MascotPlateDark else MascotPlateLight,
                 lottieGlow = if (darkTheme) LottieGlowDark else LottieGlowLight,
-                inputSurface = if (darkTheme) FeatherMid else Color.White,
+                inputSurface = if (darkTheme) colorScheme.surfaceContainerHigh else Color.White,
+                aiCard = if (darkTheme) colorScheme.surfaceContainer else Color.White,
             ),
             content = content,
         )

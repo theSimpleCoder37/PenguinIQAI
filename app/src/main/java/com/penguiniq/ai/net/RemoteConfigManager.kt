@@ -195,7 +195,7 @@ fun bundledPayload(assets: AssetTextReader): WirePayload {
         // Bundled: announce nothing (latest == current build). The owner
         // raises these in Remote Config when a release ships. Empty URL
         // falls back to OFFICIAL_WEBSITE_URL in the announcement decision.
-        updateLatestVersionCode = 1,
+        updateLatestVersionCode = 2,
         updateTitle = "",
         updateBody = "",
         updateUrl = "",

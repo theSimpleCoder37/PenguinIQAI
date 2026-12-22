@@ -1,5 +1,6 @@
 package com.penguiniq.ai.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -7,7 +8,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -43,9 +44,10 @@ fun EmptyState(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Surface(
-            shape = CircleShape,
+            shape = RoundedCornerShape(28.dp),
             color = mascotPlate,
-            modifier = Modifier.size(penguinSize + 32.dp),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            modifier = Modifier.size(penguinSize + 36.dp),
         ) {
             Box(
                 contentAlignment = Alignment.Center,
@@ -53,7 +55,7 @@ fun EmptyState(
             ) {
                 Image(
                     painter = painterResource(R.drawable.penguin_nobg),
-                    contentDescription = null, // decorative; caption and body carry the message
+                    contentDescription = null,
                     modifier = Modifier.size(penguinSize),
                 )
             }
@@ -80,7 +82,7 @@ fun EmptyState(
     }
 }
 
-@Preview(name = "EmptyState — Dark (360×800)", showBackground = true, widthDp = 360, heightDp = 800)
+@Preview(name = "EmptyState — Dark", showBackground = true, widthDp = 360, heightDp = 500)
 @Composable
 private fun EmptyStateDarkPreview() {
     PenguinIQTheme(themePref = ThemePref.DARK) {
@@ -94,7 +96,7 @@ private fun EmptyStateDarkPreview() {
     }
 }
 
-@Preview(name = "EmptyState — Light (360×800)", showBackground = true, widthDp = 360, heightDp = 800)
+@Preview(name = "EmptyState — Light", showBackground = true, widthDp = 360, heightDp = 500)
 @Composable
 private fun EmptyStateLightPreview() {
     PenguinIQTheme(themePref = ThemePref.LIGHT) {
@@ -104,44 +106,6 @@ private fun EmptyStateLightPreview() {
                 .padding(16.dp),
         ) {
             EmptyState(caption = "Let's begin!", text = "Pick a subject above, then ask your question.")
-        }
-    }
-}
-
-@Preview(name = "EmptyState compact — Dark", showBackground = true, widthDp = 360, heightDp = 400)
-@Composable
-private fun EmptyStateCompactDarkPreview() {
-    PenguinIQTheme(themePref = ThemePref.DARK) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-        ) {
-            EmptyState(
-                caption = "Hmm…",
-                text = "No matches for “zzz”",
-                penguinSize = 56.dp,
-                compact = true,
-            )
-        }
-    }
-}
-
-@Preview(name = "EmptyState compact — Light", showBackground = true, widthDp = 360, heightDp = 400)
-@Composable
-private fun EmptyStateCompactLightPreview() {
-    PenguinIQTheme(themePref = ThemePref.LIGHT) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-        ) {
-            EmptyState(
-                caption = "Hmm…",
-                text = "No matches for “zzz”",
-                penguinSize = 56.dp,
-                compact = true,
-            )
         }
     }
 }

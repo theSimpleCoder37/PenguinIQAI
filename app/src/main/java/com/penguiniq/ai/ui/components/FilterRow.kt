@@ -29,6 +29,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -39,7 +40,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.res.stringResource
 import com.penguiniq.ai.R
 import com.penguiniq.ai.ui.theme.CompactMaxWidthDp
 import com.penguiniq.ai.ui.theme.PenguinIQTheme
@@ -56,16 +56,12 @@ import com.penguiniq.ai.ui.theme.selectorChipMaxWidthDp
 import kotlin.math.roundToInt
 
 /*
- * Phase 18.12 — compact selector row.
+ * Compact selector row — Phase 2.
  *
- * Two independent chips, both always visible: Subject and Chapter. The chip shows only the
- * current value (or its empty state); the old floating captions are gone. The visible control is
- * a 32 dp filled 12 dp chip (not a nav pill), while the whole 48 dp box is tappable. Press
- * feedback is confined to the visible chip, so the 48 dp rectangle never flashes. A compact phone
- * caps each chip at 45% of the row so two caps plus the 8 dp gap always fit; a wide tablet gets
- * 55%. Long real chapter names ellipsize inside the cap, and TalkBack still receives the full value.
- *
- * The existing PickerSheet (search + scroll) remains the menu for both chips; no new popup.
+ * Still two independent chips in one row, still capped at 45% on phones, but
+ * a selected value now carries the primary tonal fill while an unselected
+ * chip sits on a raised neutral surface. That makes the active subject and
+ * chapter readable at a glance without adding another line of labels.
  */
 @Composable
 fun FilterRow(
@@ -75,13 +71,9 @@ fun FilterRow(
     onOpenChapterPicker: () -> Unit,
     modifier: Modifier = Modifier,
     chapterOptional: Boolean = true,
-    // H: one-time coach mark shown below the pills.
     coachText: String? = null,
     onCoachDismiss: () -> Unit = {},
 ) {
-    // Owner QA (2026-12-09): this was a Box with the coach bubble as a second
-    // child — the bubble stacked ON TOP of the selector pills and hid them.
-    // A Column keeps the pills visible with the coach mark below them.
     Column(modifier = modifier.fillMaxWidth()) {
         BoxWithConstraints(
             modifier = Modifier
@@ -91,44 +83,40 @@ fun FilterRow(
         ) {
             val compact = LocalConfiguration.current.screenWidthDp < CompactMaxWidthDp
             val maxChipWidth = selectorChipMaxWidthDp(maxWidth.value.roundToInt(), compact).dp
-            // Owner QA (2026-12-09): the chips hug the left edge and the row
-            // looks unbalanced on wide screens. Centre the row as a group:
-            // when both chips fit, the Box centres their combined width; when
-            // they do not fit, the Row caps at the container width and still
-            // scrolls from the start edge.
             Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-              Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(S2),
-                verticalAlignment = Alignment.CenterVertically,
-              ) {
-                SelectorChip(
-                    text = selectorChipLabel(subject, isChapter = false, chapterOptional = true),
-                    contentDescription = selectorChipDescription(
-                        value = subject,
-                        isChapter = false,
-                        chapterOptional = true,
-                    ),
-                    maxWidth = maxChipWidth,
-                    onOpen = onOpenSubjectPicker,
-                )
-                SelectorChip(
-                    text = selectorChipLabel(chapter, isChapter = true, chapterOptional = chapterOptional),
-                    contentDescription = selectorChipDescription(
-                        value = chapter,
-                        isChapter = true,
-                        chapterOptional = chapterOptional,
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(S2),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    SelectorChip(
+                        text = selectorChipLabel(subject, isChapter = false, chapterOptional = true),
+                        contentDescription = selectorChipDescription(
+                            value = subject,
+                            isChapter = false,
+                            chapterOptional = true,
+                        ),
+                        maxWidth = maxChipWidth,
+                        hasValue = subject != null,
+                        onOpen = onOpenSubjectPicker,
+                    )
+                    SelectorChip(
+                        text = selectorChipLabel(chapter, isChapter = true, chapterOptional = chapterOptional),
+                        contentDescription = selectorChipDescription(
+                            value = chapter,
+                            isChapter = true,
+                            chapterOptional = chapterOptional,
+                            enabled = subject != null,
+                        ),
+                        maxWidth = maxChipWidth,
+                        hasValue = chapter != null,
                         enabled = subject != null,
-                    ),
-                    maxWidth = maxChipWidth,
-                    enabled = subject != null,
-                    onOpen = onOpenChapterPicker,
-                )
-              }
+                        onOpen = onOpenChapterPicker,
+                    )
+                }
             }
         }
         if (coachText != null) {
-            // Same centring + width cap the pills row uses.
             Box(
                 modifier = Modifier.fillMaxWidth(),
                 contentAlignment = Alignment.TopCenter,
@@ -150,37 +138,43 @@ private fun SelectorChip(
     text: String,
     contentDescription: String,
     maxWidth: Dp,
+    hasValue: Boolean,
     onOpen: () -> Unit,
     enabled: Boolean = true,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
-    val outline = MaterialTheme.colorScheme.outline
 
-    // Filled form-control chip, not a nav pill: 12 dp shape + tinted neutral fill.
-    // Press feedback is a color change INSIDE the visible chip only. A default
-    // ripple would paint the outer 48 dp rectangle and expose the touch target.
     val containerColor by animateColorAsState(
         targetValue = when {
             !enabled -> MaterialTheme.colorScheme.surfaceContainer
+            hasValue -> MaterialTheme.colorScheme.primaryContainer
             pressed -> MaterialTheme.colorScheme.surfaceContainerHighest
-            else -> MaterialTheme.colorScheme.surfaceVariant
+            else -> MaterialTheme.colorScheme.surfaceContainer
         },
         label = "selector-chip-container",
     )
-    val borderColor = when {
-        !enabled -> outline.copy(alpha = 0.45f)
-        pressed -> MaterialTheme.colorScheme.primary
-        else -> outline
+    val borderColor by animateColorAsState(
+        targetValue = when {
+            !enabled -> MaterialTheme.colorScheme.outlineVariant
+            hasValue || pressed -> MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+            else -> MaterialTheme.colorScheme.outlineVariant
+        },
+        label = "selector-chip-border",
+    )
+    val textColor = when {
+        !enabled -> MaterialTheme.colorScheme.onSurfaceVariant
+        hasValue -> MaterialTheme.colorScheme.onPrimaryContainer
+        else -> MaterialTheme.colorScheme.onSurface
     }
-    // Disabled Chapter keeps AA text; only the fill/border recede.
-    val textColor = if (enabled) MaterialTheme.colorScheme.onSurface
-    else MaterialTheme.colorScheme.onSurfaceVariant
-    val caretColor = if (enabled && pressed) MaterialTheme.colorScheme.primary
-    else MaterialTheme.colorScheme.onSurfaceVariant
+    val caretColor = when {
+        !enabled -> MaterialTheme.colorScheme.onSurfaceVariant
+        hasValue || pressed -> MaterialTheme.colorScheme.primary
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
     val textMaxWidth = (maxWidth - 46.dp).coerceAtLeast(0.dp)
-
     val changeLabel = stringResource(R.string.pg_filter_change)
+
     Box(
         modifier = Modifier
             .heightIn(min = SelectorChipTouchMinHeight)
@@ -215,7 +209,7 @@ private fun SelectorChip(
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(horizontal = S3, vertical = 6.dp),
+                modifier = Modifier.padding(horizontal = S3, vertical = 7.dp),
             ) {
                 Text(
                     text = text,
@@ -237,12 +231,12 @@ private fun SelectorChip(
     }
 }
 
-@Preview(name = "FilterRow — empty (360×800)", showBackground = true, widthDp = 360, heightDp = 800)
+@Preview(name = "FilterRow — selected (360×800)", showBackground = true, widthDp = 360, heightDp = 160)
 @Composable
-private fun FilterRowEmptyPreview() {
-    PenguinIQTheme(themePref = ThemePref.LIGHT) {
+private fun FilterRowSelectedPreview() {
+    PenguinIQTheme(themePref = ThemePref.DARK) {
         FilterRow(
-            subject = null,
+            subject = "Chemistry",
             chapter = null,
             onOpenSubjectPicker = {},
             onOpenChapterPicker = {},
@@ -266,7 +260,7 @@ private fun FilterRowLongPreview() {
 @Preview(name = "FilterRow — required chapter (360×120)", showBackground = true, widthDp = 360, heightDp = 120)
 @Composable
 private fun FilterRowRequiredPreview() {
-    PenguinIQTheme(themePref = ThemePref.DARK) {
+    PenguinIQTheme(themePref = ThemePref.LIGHT) {
         FilterRow(
             subject = "Physics",
             chapter = null,

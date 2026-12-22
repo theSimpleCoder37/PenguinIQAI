@@ -22,6 +22,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -147,6 +148,14 @@ fun PenguinLottieStage(
                         ),
                         radius = glowRadius,
                         center = center,
+                    )
+                    // A quiet orbit ring gives the floating artwork a designed
+                    // edge without adding a solid plate or a rectangular shadow.
+                    drawCircle(
+                        color = glow.copy(alpha = (glow.alpha * 2.1f).coerceAtMost(0.5f)),
+                        radius = glowRadius * 0.82f,
+                        center = center,
+                        style = Stroke(width = 1.5.dp.toPx()),
                     )
                 },
         )

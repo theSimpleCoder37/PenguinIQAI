@@ -1,5 +1,6 @@
 package com.penguiniq.ai.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -13,12 +14,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -29,26 +31,18 @@ import com.penguiniq.ai.R
 import com.penguiniq.ai.net.Citation
 import com.penguiniq.ai.ui.theme.IconButtonSize
 import com.penguiniq.ai.ui.theme.PenguinIQTheme
-import com.penguiniq.ai.ui.theme.R_SM
 import com.penguiniq.ai.ui.theme.S1
 import com.penguiniq.ai.ui.theme.SourceIndexLinkMinWidth
 import com.penguiniq.ai.ui.theme.ThemePref
 
 /*
- * Batch 4B (#17) → UI refresh: citations are secondary metadata, not actions.
+ * Citation index — Phase 2.
  *
- * The earlier 48 dp filled pills carried a 140 dp truncated title each. Six
- * sources therefore outweighed a three-line answer, looked like buttons and
- * wrapped a lone S6 onto a second row. This is a footnote-style index now:
- * no container, no truncated title, one row of S1…S6 links. The full title
- * stays available to TalkBack and in CitationDetailSheet on tap.
+ * Still a quiet secondary index rather than action buttons, but each source id
+ * now sits on a small tonal chip (32 dp visual inside a 40 × 48 dp target), so
+ * the links are recognisably tappable in both themes.
  */
 
-/**
- * One source link: visually just the citation id, with a 40 × 48 dp hit area.
- * The fill/background was removed deliberately; the height keeps the tap
- * target comfortable while the row stays visually quiet.
- */
 @Composable
 private fun CitationLink(
     citation: Citation,
@@ -64,33 +58,34 @@ private fun CitationLink(
         modifier = Modifier
             .heightIn(min = IconButtonSize)
             .widthIn(min = SourceIndexLinkMinWidth)
-            .clip(RoundedCornerShape(R_SM))
+            .clip(RoundedCornerShape(12.dp))
             .clickable(
                 onClickLabel = stringResource(R.string.pg_citation_open),
                 role = Role.Button,
                 onClick = onClick,
             )
             .semantics { contentDescription = description }
-            .padding(horizontal = S1),
+            .padding(horizontal = 3.dp, vertical = 4.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text = citation.citationId,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.primary,
-            maxLines = 1,
-            // The link's full description above replaces the bare "S1"
-            // text for screen readers; avoid announcing both.
-            modifier = Modifier.clearAndSetSemantics { },
-        )
+        Surface(
+            shape = RoundedCornerShape(10.dp),
+            color = MaterialTheme.colorScheme.primaryContainer,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)),
+        ) {
+            Text(
+                text = citation.citationId,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                maxLines = 1,
+                modifier = Modifier
+                    .padding(horizontal = 9.dp, vertical = 5.dp)
+                    .clearAndSetSemantics { },
+            )
+        }
     }
 }
 
-/**
- * Wrapping row of citation links, prefixed by a quiet Source/Sources label.
- * No-op when empty. FlowRow is only a narrow-window fallback; six links fit
- * on one line at 360 dp, and the full-width tablet footer fits all of them.
- */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CitationChips(
@@ -123,7 +118,7 @@ private fun citationDisplayTitle(citation: Citation): String =
         ?: citation.section?.substringAfterLast(">")?.trim()?.takeIf { it.isNotBlank() }
         ?: ""
 
-@Preview(name = "Citation index — Dark (360×800)", showBackground = true, widthDp = 360, heightDp = 160)
+@Preview(name = "Citation index — Dark (360×160)", showBackground = true, widthDp = 360, heightDp = 160)
 @Composable
 private fun CitationChipsDarkPreview() {
     PenguinIQTheme(themePref = ThemePref.DARK) {
@@ -135,7 +130,7 @@ private fun CitationChipsDarkPreview() {
     }
 }
 
-@Preview(name = "Citation index — Light (360×800)", showBackground = true, widthDp = 360, heightDp = 160)
+@Preview(name = "Citation index — Light (360×160)", showBackground = true, widthDp = 360, heightDp = 160)
 @Composable
 private fun CitationChipsLightPreview() {
     PenguinIQTheme(themePref = ThemePref.LIGHT) {
@@ -162,20 +157,5 @@ private fun previewCitations(): List<Citation> = listOf(
         citationId = "S3", unitId = "u3", chapter = null,
         section = "Physics > Ch7 > 7.5.5", pageStart = 117, pageEnd = 117,
         title = "Circuit Diagram", unitType = "diagram", text = null,
-    ),
-    Citation(
-        citationId = "S4", unitId = "u4", chapter = null,
-        section = "Physics > Ch7 > 7.5.6", pageStart = 118, pageEnd = 118,
-        title = "Resistance", unitType = "concept", text = null,
-    ),
-    Citation(
-        citationId = "S5", unitId = "u5", chapter = null,
-        section = "Physics > Ch7 > 7.5.7", pageStart = 119, pageEnd = 120,
-        title = "Series and parallel circuits", unitType = "concept", text = null,
-    ),
-    Citation(
-        citationId = "S6", unitId = "u6", chapter = null,
-        section = "Physics > Ch7 > 7.5.8", pageStart = 121, pageEnd = 121,
-        title = "Electrical power", unitType = "concept", text = null,
     ),
 )

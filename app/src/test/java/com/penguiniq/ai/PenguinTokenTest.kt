@@ -59,8 +59,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /*
- * Phase 2 verification: exact token values from frontend.md §2.1–§2.4.
- * If any hex/size/weight drifts from the spec, these tests fail at build time.
+ * Phase 2 "Ink & Ice" verification: exact palette, role, shape, spacing and
+ * typography values. If a token drifts from the design system, these tests
+ * fail at build time.
  */
 class PenguinTokenTest {
 
@@ -68,31 +69,31 @@ class PenguinTokenTest {
 
     @Test
     fun rawPalette_matchesExactHexes() {
-        assertEquals(Color(0xFF131B22), PenguinBack)
-        assertEquals(Color(0xFFF4F8FB), BellyWhite)
-        assertEquals(Color(0xFF80D3E6), GlacierIce)
-        assertEquals(Color(0xFF0B7895), GlacierDeep)
-        assertEquals(Color(0xFFF7A44F), BeakOrange)
-        assertEquals(Color(0xFFB85C00), BeakDeep)
-        assertEquals(Color(0xFFBCA6FF), AuroraViolet)
-        assertEquals(Color(0xFF6651D8), AuroraDeep)
-        assertEquals(Color(0xFF0C121A), PolarNight)
-        assertEquals(Color(0xFF131B26), FeatherDark)
-        assertEquals(Color(0xFF1B2634), FeatherMid)
-        assertEquals(Color(0xFF263345), FlipperSlate)
-        assertEquals(Color(0xFFEFF5F9), SnowField)
-        assertEquals(Color(0xFFDFEAF2), IceMist)
-        assertEquals(Color(0xFFC9E1F0), IceFloe)
-        assertEquals(Color(0xFF97A7B8), MistGrey)
-        assertEquals(Color(0xFF4F6579), StoneGrey)
+        assertEquals(Color(0xFF0D1822), PenguinBack)
+        assertEquals(Color(0xFFF3F7FB), BellyWhite)
+        assertEquals(Color(0xFF8AD9EC), GlacierIce)
+        assertEquals(Color(0xFF076C86), GlacierDeep)
+        assertEquals(Color(0xFFFFB86B), BeakOrange)
+        assertEquals(Color(0xFFA85500), BeakDeep)
+        assertEquals(Color(0xFFC0ADFF), AuroraViolet)
+        assertEquals(Color(0xFF5946C9), AuroraDeep)
+        assertEquals(Color(0xFF080D14), PolarNight)
+        assertEquals(Color(0xFF101923), FeatherDark)
+        assertEquals(Color(0xFF1A2635), FeatherMid)
+        assertEquals(Color(0xFF1D3040), FlipperSlate)
+        assertEquals(Color(0xFFF4F7FA), SnowField)
+        assertEquals(Color(0xFFE7EFF5), IceMist)
+        assertEquals(Color(0xFFD6EAF3), IceFloe)
+        assertEquals(Color(0xFFA2B2C4), MistGrey)
+        assertEquals(Color(0xFF4C6073), StoneGrey)
     }
 
     @Test
     fun scrimColors_matchRgbaConversion() {
-        // rgba(4,8,14,.60) → 0x99 alpha ≈ 153/255
-        assertEquals(Color(0x9904080E), ScrimDark)
-        // rgba(19,27,34,.42) → 0x6B alpha ≈ 107/255
-        assertEquals(Color(0x6B131B22), ScrimLight)
+        // rgba(8,13,20,.70) → 0xB3 alpha ≈ 179/255
+        assertEquals(Color(0xB3080D14), ScrimDark)
+        // rgba(16,24,34,.45) → 0x73 alpha ≈ 115/255
+        assertEquals(Color(0x73101822), ScrimLight)
     }
 
     // ---- §2.2 role slots (dark + light schemes) ----
@@ -100,44 +101,58 @@ class PenguinTokenTest {
     @Test
     fun darkScheme_roleTokensMatchSpec() {
         val dark = com.penguiniq.ai.ui.theme.PenguinDarkColors
-        assertEquals(Color(0xFF80D3E6), dark.primary)      // glacier-ice
-        assertEquals(Color(0xFF05333E), dark.onPrimary)
-        assertEquals(Color(0xFFF7A44F), dark.secondary)    // beak-orange
-        assertEquals(Color(0xFF3E2100), dark.onSecondary)
-        assertEquals(Color(0xFFBCA6FF), dark.tertiary)     // aurora-violet
-        assertEquals(Color(0xFF1F1750), dark.onTertiary)
-        assertEquals(Color(0xFF0C121A), dark.background)   // polar-night
-        assertEquals(Color(0xFFF4F8FB), dark.onSurface)    // belly-white
-        assertEquals(Color(0xFF131B26), dark.surfaceContainer) // feather-dark
-        assertEquals(Color(0xFF1B2634), dark.surfaceVariant)   // feather-mid
-        assertEquals(Color(0xFF263345), dark.surfaceContainerHighest) // flipper-slate = user bubble
-        assertEquals(Color(0xFF97A7B8), dark.onSurfaceVariant) // mist-grey
-        assertEquals(Color(0xFF5C7187), dark.outline)
-        assertEquals(Color(0xFFEFF5F9), dark.inverseSurface)   // toast bg
-        assertEquals(Color(0xFF131B22), dark.inverseOnSurface) // toast text
-        assertEquals(Color(0xFF0B7895), dark.inversePrimary)   // toast Undo
+        assertEquals(Color(0xFF8AD9EC), dark.primary)      // glacier-ice
+        assertEquals(Color(0xFF042E3A), dark.onPrimary)
+        assertEquals(Color(0xFF0E3D4C), dark.primaryContainer)
+        assertEquals(Color(0xFFC8F2FB), dark.onPrimaryContainer)
+        assertEquals(Color(0xFFFFB86B), dark.secondary)    // beak-orange
+        assertEquals(Color(0xFF402300), dark.onSecondary)
+        assertEquals(Color(0xFFC0ADFF), dark.tertiary)     // aurora-violet
+        assertEquals(Color(0xFF241A55), dark.onTertiary)
+        assertEquals(Color(0xFF2E2752), dark.tertiaryContainer)
+        assertEquals(Color(0xFFE4DCFF), dark.onTertiaryContainer)
+        assertEquals(Color(0xFF080D14), dark.background)   // polar-night
+        assertEquals(Color(0xFFF3F7FB), dark.onSurface)    // belly-white
+        assertEquals(Color(0xFF101923), dark.surfaceContainer) // feather-dark
+        assertEquals(Color(0xFF1A2635), dark.surfaceVariant)   // feather-mid
+        assertEquals(Color(0xFF1D3040), dark.surfaceContainerHighest) // flipper-slate = user bubble
+        assertEquals(Color(0xFF0D151E), dark.surfaceContainerLow)
+        assertEquals(Color(0xFF16212E), dark.surfaceContainerHigh)
+        assertEquals(Color(0xFFA2B2C4), dark.onSurfaceVariant) // mist-grey
+        assertEquals(Color(0xFF6F879C), dark.outline)
+        assertEquals(Color(0xFF243548), dark.outlineVariant)
+        assertEquals(Color(0xFFF3F7FB), dark.inverseSurface)   // toast bg
+        assertEquals(Color(0xFF0C141D), dark.inverseOnSurface) // toast text
+        assertEquals(Color(0xFF8AD9EC), dark.inversePrimary)   // toast Undo
         assertEquals(ScrimDark, dark.scrim)
     }
 
     @Test
     fun lightScheme_roleTokensMatchSpec() {
         val light = com.penguiniq.ai.ui.theme.PenguinLightColors
-        assertEquals(Color(0xFF0B7895), light.primary)     // glacier-deep
+        assertEquals(Color(0xFF076C86), light.primary)     // glacier-deep
         assertEquals(Color.White, light.onPrimary)
-        assertEquals(Color(0xFFB85C00), light.secondary)   // beak-deep
+        assertEquals(Color(0xFFD5EFF7), light.primaryContainer)
+        assertEquals(Color(0xFF06313C), light.onPrimaryContainer)
+        assertEquals(Color(0xFFA85500), light.secondary)   // beak-deep
         assertEquals(Color.White, light.onSecondary)
-        assertEquals(Color(0xFF6651D8), light.tertiary)    // aurora-deep
+        assertEquals(Color(0xFF5946C9), light.tertiary)    // aurora-deep
         assertEquals(Color.White, light.onTertiary)
-        assertEquals(Color(0xFFEFF5F9), light.background)  // snow-field
-        assertEquals(Color(0xFF131B22), light.onSurface)   // penguin-back
-        assertEquals(Color.White, light.surfaceContainer)  // §12: pure #FFFFFF
-        assertEquals(Color(0xFFDFEAF2), light.surfaceVariant)  // ice-mist
-        assertEquals(Color(0xFFC9E1F0), light.surfaceContainerHighest) // ice-floe = user bubble
-        assertEquals(Color(0xFF4F6579), light.onSurfaceVariant) // stone-grey
-        assertEquals(Color(0xFF6B8496), light.outline)
-        assertEquals(Color(0xFF0C121A), light.inverseSurface)
-        assertEquals(Color(0xFFF4F8FB), light.inverseOnSurface)
-        assertEquals(Color(0xFF80D3E6), light.inversePrimary)
+        assertEquals(Color(0xFFE8E2FF), light.tertiaryContainer)
+        assertEquals(Color(0xFF21164F), light.onTertiaryContainer)
+        assertEquals(Color(0xFFF4F7FA), light.background)  // snow-field
+        assertEquals(Color(0xFF0D1822), light.onSurface)   // penguin-back
+        assertEquals(Color.White, light.surfaceContainer)
+        assertEquals(Color(0xFFE7EFF5), light.surfaceVariant)  // ice-mist
+        assertEquals(Color(0xFFD6EAF3), light.surfaceContainerHighest) // ice-floe = user bubble
+        assertEquals(Color(0xFFFAFCFD), light.surfaceContainerLow)
+        assertEquals(Color(0xFFEDF3F7), light.surfaceContainerHigh)
+        assertEquals(Color(0xFF4C6073), light.onSurfaceVariant) // stone-grey
+        assertEquals(Color(0xFF647F94), light.outline)
+        assertEquals(Color(0xFFCBD9E4), light.outlineVariant)
+        assertEquals(Color(0xFF0C141D), light.inverseSurface)
+        assertEquals(Color(0xFFF3F7FB), light.inverseOnSurface)
+        assertEquals(Color(0xFF8AD9EC), light.inversePrimary)
         assertEquals(ScrimLight, light.scrim)
     }
 
@@ -160,6 +175,9 @@ class PenguinTokenTest {
         assertEquals(16.dp, R_LG)
         assertEquals(24.dp, R_XL)
         assertEquals(999.dp, R_FULL)
+        assertEquals(20.dp, com.penguiniq.ai.ui.theme.ScreenPadding)
+        assertEquals(12.dp, com.penguiniq.ai.ui.theme.CardGap)
+        assertEquals(52.dp, com.penguiniq.ai.ui.theme.ButtonHeight)
     }
 
     @Test
@@ -201,49 +219,59 @@ class PenguinTokenTest {
         (shape as RoundedCornerShape).bottomStart.toPx(Size(100f, 100f), Density(1f))
 
     @Test
-    fun phase18_12_shapeSlots_allUseTheSurfaceRole() {
-        assertEquals(16f, topLeftRadiusPx(PenguinShapes.extraSmall))
-        assertEquals(16f, topLeftRadiusPx(PenguinShapes.small))
+    fun phase2_shapeSlots_followTheFiveLevelFamily() {
+        assertEquals(8f, topLeftRadiusPx(PenguinShapes.extraSmall))
+        assertEquals(12f, topLeftRadiusPx(PenguinShapes.small))
         assertEquals(16f, topLeftRadiusPx(PenguinShapes.medium))
-        assertEquals(16f, topLeftRadiusPx(PenguinShapes.large))
-        assertEquals(16f, topLeftRadiusPx(PenguinShapes.extraLarge))
+        assertEquals(20f, topLeftRadiusPx(PenguinShapes.large))
+        assertEquals(28f, topLeftRadiusPx(PenguinShapes.extraLarge))
     }
 
     @Test
-    fun phase18_12_bubbleAndSheetShapes_useSurfaceRole() {
-        assertEquals(16f, topLeftRadiusPx(SurfaceShape))
-        assertEquals(16f, topLeftRadiusPx(BubbleShape))
-        assertEquals(16f, topLeftRadiusPx(SheetTopShape))
+    fun phase2_bubbleAndSheetShapes_haveDistinctRoles() {
+        assertEquals(20f, topLeftRadiusPx(SurfaceShape))
+        assertEquals(20f, topLeftRadiusPx(BubbleShape))
+        assertEquals(6f, (BubbleShape as RoundedCornerShape).bottomEnd.toPx(Size(100f, 100f), Density(1f)))
+        assertEquals(28f, topLeftRadiusPx(SheetTopShape))
         assertEquals(0f, bottomLeftRadiusPx(SheetTopShape)) // top corners only
+        assertEquals(16f, topLeftRadiusPx(com.penguiniq.ai.ui.theme.ButtonShape))
+        assertEquals(24f, topLeftRadiusPx(com.penguiniq.ai.ui.theme.DialogShape))
+        assertEquals(16f, topLeftRadiusPx(com.penguiniq.ai.ui.theme.SmallCardShape))
+        assertEquals(12f, topLeftRadiusPx(SelectorChipShape))
     }
 
     // ---- §2.3 typography slots ----
 
     @Test
     fun typographySlots_matchSpecSizesWeightsLineHeights() {
-        Typography.headlineSmall.let {
-            assertEquals(24.sp, it.fontSize)
+        Typography.headlineMedium.let {
+            assertEquals(26.sp, it.fontSize)
             assertEquals(32.sp, it.lineHeight)
             assertEquals(androidx.compose.ui.text.font.FontWeight.Bold, it.fontWeight)
         }
+        Typography.headlineSmall.let {
+            assertEquals(25.sp, it.fontSize)
+            assertEquals(31.sp, it.lineHeight)
+            assertEquals(androidx.compose.ui.text.font.FontWeight.ExtraBold, it.fontWeight)
+        }
         Typography.titleLarge.let {
-            assertEquals(19.sp, it.fontSize)
+            assertEquals(20.sp, it.fontSize)
             assertEquals(26.sp, it.lineHeight)
             assertEquals(androidx.compose.ui.text.font.FontWeight.Bold, it.fontWeight)
         }
         Typography.titleMedium.let {
-            assertEquals(16.sp, it.fontSize)
+            assertEquals(17.sp, it.fontSize)
             assertEquals(24.sp, it.lineHeight)
             assertEquals(androidx.compose.ui.text.font.FontWeight.Bold, it.fontWeight)
         }
         Typography.bodyLarge.let { // --t-ai-body
             assertEquals(16.sp, it.fontSize)
-            assertEquals(26.sp, it.lineHeight)
+            assertEquals(27.sp, it.lineHeight)
             assertEquals(androidx.compose.ui.text.font.FontWeight.Normal, it.fontWeight)
         }
         Typography.bodyMedium.let {
             assertEquals(14.sp, it.fontSize)
-            assertEquals(21.sp, it.lineHeight)
+            assertEquals(22.sp, it.lineHeight)
         }
         Typography.labelLarge.let {
             assertEquals(14.sp, it.fontSize)
@@ -251,7 +279,7 @@ class PenguinTokenTest {
             assertEquals(androidx.compose.ui.text.font.FontWeight.Bold, it.fontWeight)
         }
         Typography.labelSmall.let {
-            assertEquals(12.sp, it.fontSize)
+            assertEquals(11.sp, it.fontSize)
             assertEquals(16.sp, it.lineHeight)
             assertEquals(androidx.compose.ui.text.font.FontWeight.SemiBold, it.fontWeight)
         }
@@ -265,11 +293,11 @@ class PenguinTokenTest {
     }
 
     @Test
-    fun caveatTitle_isCaveat600_22over28() {
+    fun caveatTitle_isCaveat600_24over30() {
         assertEquals(CaveatFamily, CaveatTitle.fontFamily)
         assertEquals(androidx.compose.ui.text.font.FontWeight.SemiBold, CaveatTitle.fontWeight)
-        assertEquals(22.sp, CaveatTitle.fontSize)
-        assertEquals(28.sp, CaveatTitle.lineHeight)
+        assertEquals(24.sp, CaveatTitle.fontSize)
+        assertEquals(30.sp, CaveatTitle.lineHeight)
     }
 
     // ---- ThemePref ----

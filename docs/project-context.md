@@ -5,7 +5,7 @@
 > to be careful about* by reading only this document. It is the stable-technical source of
 > truth; changing status lives in `.agent-memory/`.
 >
-> **Last verified against source:** 2026-12-21 (branch `test-branch`; v1.0 published —
+> **Last verified against source:** 2026-12-22 (branch `test-branch`; v1.0 published —
 > production-polish pass committed (`9c69b7e`), public `main` is a single clean commit,
 > signed release APK on GitHub Releases. New `about` and `help` routes (`AboutScreen.kt`, `HelpScreen.kt`) with four Font Awesome
 > brand VectorDrawables, the InfoSheet system retired (`InfoSheet`, `MockAi.INFO`,
@@ -330,7 +330,7 @@ Every document passes `SvgSanitizer` (allowlist incl. `symbol`/`use`, `clipPath`
 - Chat and Exercise use **instant** scroll following (no animated re-targeting during streams). The list anchors the **bottom** of the last item, follows only when the user is at the real list end (`!canScrollForward`), and a real user drag releases follow; a newly added message force-follows once.
 - `ChatWidgets.kt`: waiting words, bubbles, `AiText` (rich render), `AiError` + Retry, copy/regenerate meta row, attachment chip, fullscreen viewer, composer input bar.
 - `PenguinSheets.kt`: setup/settings sheet (class, key, theme, usage bars, test connection), info sheets, pickers. `PickerSheet` (opened from Home, Chat and Exercise) filters through `data/ChapterSearch.kt`: the chapter sheet matches **both** title text and the visible chapter number, so `4`, `12`, `#4`, `chapter 4`, `ch-4`, `unit 12` and `4th chapter` find that chapter; a numeric query is chapter-number-only (exact number first, then numbers starting with the typed digits, syllabus order) and never scans titles for digits, while text queries keep whole-word-before-substring ranking, root-locale lower-casing and diacritic folding. The subject sheet keeps plain substring matching. An unmatched query shows the same "No matches" empty state.
-- Branding assets: the official penguin logo (cleaned 2048 source at `docs/assets/penguin-logo.svg`) is rasterised into the adaptive launcher foreground (`drawable-xxxhdpi/ic_launcher_foreground.png`, artwork at 0.8× scale centred, backdrop `#D6E2EC`, no monochrome layer), legacy PNG mipmaps with circle-cropped rounds, and the About header badge (`penguin_logo_badge.png`). The transparent `penguin_nobg.xml` cutout remains the fallback inside `PenguinEmptyState`'s circle plate and the Lottie stages (D-057).
+- Branding assets: the official penguin logo (cleaned 2048 source at `docs/assets/penguin-logo.svg`) is rasterised into the adaptive launcher foreground (`drawable-xxxhdpi/ic_launcher_foreground.png`, artwork at 0.8× scale centred, backdrop `#D6E2EC`, no monochrome layer), legacy PNG mipmaps with circle-cropped rounds, and the About header badge (`penguin_logo_badge.png`, shown at 96 dp inside a 112 dp `RoundedCornerShape(26.dp)` frame — concentric with the artwork plate's ~17% corner radius; `AppLogoFrameRadius` in `AboutScreen.kt`). The transparent `penguin_nobg.xml` cutout remains the fallback inside `PenguinEmptyState`'s circle plate and the Lottie stages (D-057).
 
 ---
 
@@ -419,7 +419,7 @@ SettingsSheet input → UiEvent.SetApiKey
 | Animation | Lottie (Home + Chat no-subject + Chat subject-selected + Exercise no-subject + Exercise subject-selected + splash dotLottie) | 6.6.0 |
 | Tests | JUnit4 (+ Room migration testing, Compose UI test) | junit 4.13.2 |
 | SDK | minSdk 26, target/compile 37 | — |
-| Version | versionCode 1, versionName "1.0" | — |
+| Version | versionCode 2, versionName "1.1.0" | — |
 
 **External services:** Google Gemini API (generation + vision + embeddings; user's own key) and Supabase (Postgres + PostgREST + RPC; public anon key from `local.properties`).
 
@@ -601,7 +601,7 @@ python3 scripts/validate-memory.py            # validate memory docs
 - **Provider details are config, not code:** base URLs/model ids come from `WireProvider`; only the embedding model is a constant.
 - **Terminal events:** any new `Flow<GenerationEvent>` path must terminate exactly once, and the ViewModel must not throw inside `collect`.
 - **Errors:** always produce a `NetworkFailure` subtype + `friendlyMessage` branch; never surface raw provider text.
-- **Design tokens:** use `ui/theme/Dimens.kt` / `Color.kt` / `Type.kt`; do not hardcode dp/colors (360×800 frame, 1 px = 1 dp). The M3 typography scale is complete (display/headline/title/body/label slots all Manrope-explicit); shared motion constants live in `Dimens.kt` (`MotionFastMs`/`MotionStandardMs`/`MotionSwapMs`, border/handle/toast tokens). Interactive targets are 48dp minimum; visual glyphs may stay smaller inside a 48dp hit area.
+- **Design tokens (Phase 2 "Ink & Ice"):** use `ui/theme/Dimens.kt` / `Color.kt` / `Type.kt` / `Shape.kt`; do not hardcode dp/colors (360×800 frame, 1 px = 1 dp). Dark page `#080D14`, card `#101923`, raised control `#16212E`; light page `#F4F7FA`, card white, high container `#EDF3F7`; primary glacier cyan, secondary warm amber, tertiary aurora violet, with explicit surface-container roles in both schemes. Typography slots are all Manrope-explicit (headings 26/32 Bold, body 16/27, labels tracked; Caveat accent 24/30). Shapes: 8/12/16/20/28 family, 16 buttons/fields/cards-small, 20 surfaces, 24 dialogs, 28 sheet top, 6 dp user-bubble bottom-end, pill 999. Rhythm: `ScreenPadding=20dp`, `CardPadding=20dp`, `CardGap=12dp`, `SectionGap=28dp`, `ButtonHeight=52dp`, `FieldMinHeight=56dp`. Shared motion constants live in `Dimens.kt` (`MotionFastMs`/`MotionStandardMs`/`MotionSwapMs`). Interactive targets are 48dp minimum; visual glyphs may stay smaller inside a 48dp hit area.
 - **Naming:** `Penguin*` for shared UI components, `Phase*`/`Batch*` markers for historical notes, `Wire*` for config payload models, `*Entity`/`*Row` for persistence/wire shapes.
 - **Tests:** pure logic goes in `net/` so it can be JVM-tested; new behaviour needs a test in the matching phase file.
 

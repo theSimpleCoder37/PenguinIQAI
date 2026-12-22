@@ -14,6 +14,7 @@
     <string name="pg_home_ready_heading">What are you studying?</string>
     <string name="pg_home_klass_pill">Class 11 · HSC Science</string>
     <string name="pg_home_ready_footnote">Every answer shows the chapter and page it came from, so you can check it in your book.</string>
+    <string name="pg_home_tools_label">Your study tools</string>
 
     <!-- Tool card descriptors (labels come from Tool.label and must not change). -->
     <string name="pg_tool_answer_card">Ask a question, get an answer with chapter and page</string>
@@ -34,7 +35,8 @@
     <string name="pg_send_blocked_reason">Choose a subject above to send your question.</string>
 
     <!-- ========================== Exercise screen ========================= -->
-    <string name="pg_exercise_headline">PenguinIQ AI makes one practice paper at a time, from the chapter you choose.</string>
+    <string name="pg_exercise_screen_title">Practice paper</string>
+    <string name="pg_exercise_headline">One paper at a time, built from the chapter you choose.</string>
     <string name="pg_exercise_caption_no_subject">Choose a chapter</string>
     <string name="pg_exercise_caption_need_chapter">Almost set</string>
     <string name="pg_exercise_empty_no_subject">Step 1. Choose your subject and chapter above.</string>
@@ -49,6 +51,7 @@
     <!-- ============================ History ============================== -->
     <string name="pg_history_title">History</string>
     <string name="pg_history_empty">Nothing here yet. Your sessions appear here.</string>
+    <string name="pg_history_subtitle">Tap a session to continue.</string>
     <string name="pg_history_go_back">Back</string>
 
     <!-- ============================ Pickers ============================== -->
@@ -112,6 +115,7 @@
     <string name="pg_usage_budget_answers">Answers quota</string>
     <string name="pg_usage_budget_search">Textbook search quota</string>
     <string name="pg_usage_reset_note">Daily limits reset at %1$s (Indian time).</string>
+    <string name="pg_usage_left">%1$,d left</string>
     <string name="pg_gemini_model_active">Gemini model: %1$s</string>
     <string name="pg_usage_warn_general">Heads up</string>
     <string name="pg_usage_warn_critical">Almost out</string>
@@ -166,9 +170,9 @@
     <string name="pg_first_answer_title">Answers come from your textbook</string>
     <string name="pg_first_answer_body">Tap a source to see the chapter and page.</string>
     <string name="pg_first_answer_dismiss">Got it</string>
-    <string name="pg_coach_exercise">Set your subject and chapter above, then tap Generate.</string>
+    <string name="pg_coach_exercise">Set your subject and chapter above, then tap Generate paper.</string>
     <string name="pg_coach_buddy">Tap the chip to switch between Hinglish and English.</string>
-    <string name="pg_coach_filter">Tap a pill above to pick your class, subject and chapter.</string>
+    <string name="pg_coach_filter">Tap Subject or Chapter above to change what your answer uses.</string>
     <string name="pg_coach_dismiss">Dismiss</string>
 
     <!-- ========================== Feedback dialog ======================== -->
@@ -204,7 +208,7 @@
     <string name="pg_help_heading">Why answers here look different</string>
     <string name="pg_help_line1">PenguinIQ AI gives you answers straight from your Class 11 HSC textbook.</string>
     <string name="pg_help_line2">Every answer shows the chapter and page it came from.</string>
-    <string name="pg_help_line3">Tap a source chip below any answer to check its chapter and page in your book.</string>
+    <string name="pg_help_line3">Tap a source link below any answer to check its chapter and page in your book.</string>
     <string name="pg_help_faq_heading">Questions students ask</string>
     <string name="pg_help_faq1_q">Do I need the internet?</string>
     <string name="pg_help_faq1_a">Yes, for every answer. PenguinIQ AI checks your question against the textbook stored online, so it needs a working internet connection.</string>

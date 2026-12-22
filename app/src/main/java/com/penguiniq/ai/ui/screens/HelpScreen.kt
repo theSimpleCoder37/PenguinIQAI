@@ -1,16 +1,8 @@
 package com.penguiniq.ai.ui.screens
 
-/*
- * Help — a single scrollable page: the "why answers look different"
- * explainer, five questions first-time users actually ask, and the WhatsApp
- * community join button with its public-group pre-flight dialog.
- *
- * Owner decisions baked in: no email anywhere (WhatsApp is the only support
- * channel), social links open directly (no confirm), and only the WhatsApp
- * group gets a confirmation because it is a public room.
- */
-
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -22,13 +14,14 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -37,49 +30,42 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.penguiniq.ai.R
+import com.penguiniq.ai.ui.components.PenguinAlertDialog
 import com.penguiniq.ai.ui.components.PenguinIcons
 import com.penguiniq.ai.ui.components.PenguinTopBar
 import com.penguiniq.ai.ui.components.TopBarCenter
+import com.penguiniq.ai.ui.theme.ButtonShape
+import com.penguiniq.ai.ui.theme.PenguinIQTheme
+import com.penguiniq.ai.ui.theme.S2
+import com.penguiniq.ai.ui.theme.S3
+import com.penguiniq.ai.ui.theme.S4
+import com.penguiniq.ai.ui.theme.S5
+import com.penguiniq.ai.ui.theme.SmallCardShape
 import com.penguiniq.ai.ui.theme.SurfaceShape
+import com.penguiniq.ai.ui.theme.ThemePref
 
 /** FAQ entry: question + answer pair (strings from resources). */
 private data class Faq(val questionRes: Int, val answerRes: Int)
 
 @Composable
 private fun faqEntries(): List<Faq> = listOf(
-    Faq(
-        questionRes = R.string.pg_help_faq1_q,
-        answerRes = R.string.pg_help_faq1_a,
-    ),
-    Faq(
-        questionRes = R.string.pg_help_faq2_q,
-        answerRes = R.string.pg_help_faq2_a,
-    ),
-    Faq(
-        questionRes = R.string.pg_help_faq3_q,
-        answerRes = R.string.pg_help_faq3_a,
-    ),
-    Faq(
-        questionRes = R.string.pg_help_faq4_q,
-        answerRes = R.string.pg_help_faq4_a,
-    ),
-    Faq(
-        questionRes = R.string.pg_help_faq5_q,
-        answerRes = R.string.pg_help_faq5_a,
-    ),
+    Faq(R.string.pg_help_faq1_q, R.string.pg_help_faq1_a),
+    Faq(R.string.pg_help_faq2_q, R.string.pg_help_faq2_a),
+    Faq(R.string.pg_help_faq3_q, R.string.pg_help_faq3_a),
+    Faq(R.string.pg_help_faq4_q, R.string.pg_help_faq4_a),
+    Faq(R.string.pg_help_faq5_q, R.string.pg_help_faq5_a),
 )
 
+/**
+ * Help — Phase 2 reading layout. One hero explains the textbook-first idea,
+ * each FAQ is its own numbered card, and the community action closes the page.
+ */
 @Composable
 fun HelpScreen(
     onBack: () -> Unit,
@@ -101,148 +87,227 @@ fun HelpScreen(
             title = stringResource(R.string.pg_help_title),
             showSettings = false,
         )
-        LazyColumn(
+        Box(
             modifier = Modifier
-                .fillMaxSize(),
-            contentPadding = PaddingValues(horizontal = 24.dp, vertical = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(32.dp),
+                .weight(1f)
+                .fillMaxWidth(),
+            contentAlignment = Alignment.TopCenter,
         ) {
-            item { HelpDifferent() }
-            item { HelpFaq() }
-            item {
-                HelpCommunity(
-                    onJoin = { showWhatsAppConfirm = true },
-                )
+            LazyColumn(
+                modifier = Modifier
+                    .widthIn(max = HelpMaxWidthDp)
+                    .fillMaxSize(),
+                contentPadding = PaddingValues(horizontal = 20.dp, vertical = S5),
+                verticalArrangement = Arrangement.spacedBy(S5),
+            ) {
+                item { HelpDifferent() }
+                item { HelpFaq() }
+                item { HelpCommunity(onJoin = { showWhatsAppConfirm = true }) }
             }
         }
     }
 
     if (showWhatsAppConfirm) {
-        AlertDialog(
-            onDismissRequest = { showWhatsAppConfirm = false },
-            title = { Text(stringResource(R.string.pg_whatsapp_confirm_title)) },
-            text = { Text(stringResource(R.string.pg_whatsapp_confirm_body)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    showWhatsAppConfirm = false
-                    AboutLinks.whatsapp?.let { runCatching { uriHandler.openUri(it) } }
-                }) {
-                    Text(stringResource(R.string.pg_whatsapp_confirm_cta))
-                }
+        PenguinAlertDialog(
+            title = stringResource(R.string.pg_whatsapp_confirm_title),
+            body = stringResource(R.string.pg_whatsapp_confirm_body),
+            confirmLabel = stringResource(R.string.pg_whatsapp_confirm_cta),
+            dismissLabel = stringResource(R.string.pg_delete_cancel),
+            onConfirm = {
+                showWhatsAppConfirm = false
+                AboutLinks.whatsapp?.let { runCatching { uriHandler.openUri(it) } }
             },
-            dismissButton = {
-                TextButton(onClick = { showWhatsAppConfirm = false }) {
-                    Text(stringResource(R.string.pg_delete_cancel))
-                }
-            },
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            shape = SurfaceShape,
+            onDismiss = { showWhatsAppConfirm = false },
+            icon = PenguinIcons.Answer,
         )
     }
 }
 
+private val HelpMaxWidthDp = 640.dp
+
 @Composable
 private fun HelpDifferent() {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
-            text = stringResource(R.string.pg_help_heading),
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.semantics { heading() },
-        )
-        Text(
-            text = stringResource(R.string.pg_help_line1),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Text(
-            text = stringResource(R.string.pg_help_line2),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Text(
-            text = stringResource(R.string.pg_help_line3),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+    Surface(
+        shape = SurfaceShape,
+        color = MaterialTheme.colorScheme.primaryContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(S3),
+            modifier = Modifier.padding(S5),
+        ) {
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(44.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = PenguinIcons.MenuBook,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+            }
+            Text(
+                text = stringResource(R.string.pg_help_heading),
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                modifier = Modifier.semantics { heading() },
+            )
+            listOf(
+                R.string.pg_help_line1,
+                R.string.pg_help_line2,
+                R.string.pg_help_line3,
+            ).forEach { line ->
+                Row(verticalAlignment = Alignment.Top) {
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.65f),
+                        modifier = Modifier
+                            .padding(top = 8.dp)
+                            .size(5.dp),
+                    ) {}
+                    Spacer(Modifier.width(S2))
+                    Text(
+                        text = stringResource(line),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.9f),
+                    )
+                }
+            }
+        }
     }
 }
 
 @Composable
 private fun HelpFaq() {
-    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(S3)) {
         Text(
             text = stringResource(R.string.pg_help_faq_heading),
             style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.semantics { heading() },
         )
-        faqEntries().forEach { faq ->
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    text = stringResource(faq.questionRes),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Text(
-                    text = stringResource(faq.answerRes),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+        faqEntries().forEachIndexed { index, faq ->
+            Surface(
+                shape = SmallCardShape,
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(S2),
+                    modifier = Modifier.padding(16.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.Top) {
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            modifier = Modifier.size(30.dp),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = (index + 1).toString().padStart(2, '0'),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                )
+                            }
+                        }
+                        Spacer(Modifier.width(S3))
+                        Text(
+                            text = stringResource(faq.questionRes),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    Text(
+                        text = stringResource(faq.answerRes),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 42.dp),
+                    )
+                }
             }
         }
     }
 }
 
-
 @Composable
 private fun HelpCommunity(onJoin: () -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(
-            text = stringResource(R.string.pg_help_community_heading),
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.semantics { heading() },
-        )
-        Text(
-            text = stringResource(R.string.pg_help_community_body),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        // Owner QA (2026-12-09): the plain text button did not read as tappable.
-        // A filled button with the WhatsApp glyph and a trailing arrow is the
-        // clearest "this opens something" affordance in the app's vocabulary.
-        Surface(
-            onClick = onJoin,
-            shape = MaterialTheme.shapes.medium,
-            color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 52.dp),
+    Surface(
+        shape = SurfaceShape,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(S3),
+            modifier = Modifier.padding(S5),
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_whatsapp),
-                    contentDescription = null, // the label carries the meaning
-                    tint = MaterialTheme.colorScheme.onPrimary,
-                    modifier = Modifier.size(22.dp),
-                )
-                Spacer(Modifier.width(12.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    modifier = Modifier.size(40.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_whatsapp),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
+                Spacer(Modifier.width(S3))
                 Text(
-                    text = stringResource(R.string.pg_help_community_cta),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onPrimary,
-                    modifier = Modifier.weight(1f),
+                    text = stringResource(R.string.pg_help_community_heading),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.semantics { heading() },
                 )
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onPrimary,
-                    modifier = Modifier.size(18.dp),
-                )
+            }
+            Text(
+                text = stringResource(R.string.pg_help_community_body),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Surface(
+                onClick = onJoin,
+                shape = ButtonShape,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 54.dp),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_whatsapp),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.size(20.dp),
+                    )
+                    Spacer(Modifier.width(S3))
+                    Text(
+                        text = stringResource(R.string.pg_help_community_cta),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Icon(
+                        imageVector = PenguinIcons.ArrowFwd,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
             }
         }
     }

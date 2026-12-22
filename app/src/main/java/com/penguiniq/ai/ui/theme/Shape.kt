@@ -2,40 +2,47 @@ package com.penguiniq.ai.ui.theme
 
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Shapes
+import androidx.compose.ui.unit.dp
 
 /*
- * Shape roles — Phase 18.12 compact selector redesign.
+ * Shape roles — Phase 2.
  *
- * The app uses three visible rounded roles:
- *  - SurfaceShape (16 dp) for rounded-rectangle surfaces: user bubble, cards, sheet top,
- *    composer, drawer, exercise card, fields, buttons, menu rows, toast.
- *  - SelectorChipShape (12 dp) only for compact Subject/Chapter form chips. This is what
- *    separates them from the full tool pill; it is not a general surface radius.
- *  - PillShape (full) for interactive pills: tool pill, reply-mode chip, segmented controls,
- *    sheet handle.
+ * One family, five deliberate levels:
+ *  - Small marks / chips: 12 dp (SelectorChipShape).
+ *  - Buttons, fields, menu rows: 16 dp (ButtonShape / FieldShape).
+ *  - Cards and standard surfaces: 20 dp (SurfaceShape).
+ *  - Dialogs and large containers: 24 dp (DialogShape).
+ *  - Bottom sheets: 28 dp top corners only (SheetTopShape).
+ *  - Pills: fully rounded (PillShape).
  *
- * The M3 slots below all resolve to the surface role so a built-in component cannot
- * silently reintroduce the old 12/24 dp families. R_SM remains for inline marks such as
- * code spans (not a surface), and markdown/diagram internals keep their own local radii.
+ * User bubbles get a tighter 6 dp bottom-end corner so the message reads as
+ * a spoken prompt rather than a second card.
  */
-val SurfaceShape = RoundedCornerShape(R_LG)
-
-/** Compact form-control chip: 12 dp rounded rect, deliberately distinct from surfaces/pills. */
-val SelectorChipShape = RoundedCornerShape(R_MD)
+val SurfaceShape = RoundedCornerShape(20.dp)
+val ButtonShape = RoundedCornerShape(16.dp)
+val FieldShape = RoundedCornerShape(16.dp)
+val SelectorChipShape = RoundedCornerShape(12.dp)
+val SmallCardShape = RoundedCornerShape(16.dp)
+val DialogShape = RoundedCornerShape(24.dp)
 
 val PenguinShapes = Shapes(
-    extraSmall = SurfaceShape,
-    small = SurfaceShape,
-    medium = SurfaceShape,
+    extraSmall = RoundedCornerShape(8.dp),
+    small = RoundedCornerShape(12.dp),
+    medium = ButtonShape,
     large = SurfaceShape,
-    extraLarge = SurfaceShape,
+    extraLarge = RoundedCornerShape(28.dp),
 )
 
-/** User bubble: the shared surface radius (was 16; token kept as an alias). */
-val BubbleShape = SurfaceShape
+/** User bubble: rounded speech shape with a tighter bottom-end corner. */
+val BubbleShape = RoundedCornerShape(
+    topStart = 20.dp,
+    topEnd = 20.dp,
+    bottomStart = 20.dp,
+    bottomEnd = 6.dp,
+)
 
-/** Bottom-sheet top corners: shared surface radius, top corners only. */
-val SheetTopShape = RoundedCornerShape(topStart = R_LG, topEnd = R_LG)
+/** Bottom-sheet top corners: 28 dp only on the top edge. */
+val SheetTopShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
 
-/** Pills, icon buttons, segmented group, sheet handle: fully rounded (999). */
+/** Pills, icon buttons, segmented tracks, sheet handle: fully rounded. */
 val PillShape = RoundedCornerShape(R_FULL)
